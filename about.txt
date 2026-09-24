@@ -1,0 +1,39 @@
+Edit Script Information from Home Page
+
+On the Home page, each script already has a three-dot menu with:
+
+Open
+Move to Trash
+
+Add a third option:
+
+Edit
+
+When the user taps Edit:
+
+Reuse the existing script information editing popup/component already in the project.
+Do not create a new popup design.
+Allow editing these three fields:
+Title
+Description
+Author
+Save the updated information to the same existing script.
+The updated information must immediately appear in the Home page script list and anywhere else the script information is displayed.
+Show the popup as an overlay, without moving or shifting any existing Home page components.
+Important
+
+Use the existing components, styling, data model, and functionality wherever possible.
+
+In the existing **Character Name dropdown** in the Script Editor:
+
+* Add an **Edit/Pencil option** next to each character name.
+* Tapping Edit allows the user to rename that character.
+* Example: `Alex` → `John`.
+* When renamed, update **every occurrence of that character name throughout the entire screenplay**.
+* Save the change to the existing screenplay data.
+* The dropdown should immediately show the new character name.
+* Do not change any other character names or screenplay content.
+
+**Do not redesign, move, remove, or affect any existing code or functionality.**
+
+Do not affect, remove, move, or break any other existing code or functionality.

@@ -1,0 +1,168 @@
+### 1. App Menu
+
+Create a proper **Menu button** in the editor/top bar.
+
+When tapped, open a **left-side navigation drawer**.
+
+The menu must:
+
+* Slide smoothly from the left.
+* Open and close with animation.
+* Close when the Menu button is tapped again.
+* Close when tapping outside the menu.
+* Close with the Android back button.
+* Stay inside the device safe area.
+* Be fully responsive on phones and tablets.
+
+Menu items:
+
+* **About** → Info icon
+* **Router** → Route/navigation icon
+* **Trash** → Trash icon
+
+Use proper icon-library icons, not emojis.
+
+### 2. About Page
+
+Create a proper About page containing:
+
+* App logo/icon
+* App name
+* Short app description
+* App version
+* Copyright information
+
+Add a Back button with an icon.
+
+Keep the design consistent with the application.
+
+### 3. Trash and Router
+
+Move the existing **Trash** and **Router** buttons/functions into the left-side menu.
+
+Do not remove or break their existing functionality.
+
+Tapping each item should navigate to its correct page.
+
+### 4. Editor Search
+
+Add a **magnifying-glass Search icon** to the screenplay editor.
+
+Do not permanently show the search input.
+
+When the user taps the magnifying-glass icon, open a clean search field in the editor.
+
+The search experience should feel similar to a modern app such as Telegram.
+
+Search UI should include:
+
+* Search input
+* Search icon
+* Clear/close button
+* Current match indication
+* Match count if practical
+* Proper keyboard handling
+* Smooth opening/closing animation
+
+### 5. Search Functionality
+
+The search must search the **entire current screenplay text**, not just the currently visible portion.
+
+When the user enters text:
+
+* Find all matching occurrences.
+* Automatically scroll the editor to the first/current matching occurrence.
+* Highlight the matching text with a **subtle/minimal highlight color**.
+* Do not permanently change the screenplay formatting.
+
+If the same text appears multiple times, highlight all visible/current matches appropriately.
+
+Allow the user to move between matches if there are multiple results.
+
+When the user taps a search result/match, scroll directly to that occurrence and make it the active match.
+
+### 6. Search Highlight Behavior
+
+The active search match should have a slightly stronger but still minimal highlight.
+
+Other matching occurrences should have a subtle highlight.
+
+Do not use an aggressive bright color that makes the screenplay difficult to read.
+
+When:
+
+* Search is cancelled
+* Search field is closed
+* Search text is cleared
+
+all search highlights must disappear and the screenplay should return to its normal appearance.
+
+Do not permanently modify the screenplay content or formatting.
+
+### 7. Editor Navigation
+
+When a match is found, automatically scroll the editor so the matched text is visible on screen.
+
+Do not jump to an incorrect position.
+
+Make sure the keyboard does not hide the matched text.
+
+If there are no matches, clearly show something like:
+
+**No results**
+
+without breaking the editor.
+
+### 8. Responsive UI
+
+Make the search UI and menu work correctly on:
+
+* Small phones
+* Large phones
+* Tablets
+* Different screen sizes
+* Different aspect ratios
+* Light and dark themes
+
+Everything must remain inside the device **safe area**.
+
+Nothing should:
+
+* Go outside the screen
+* Overlap the status bar
+* Be hidden behind the keyboard
+* Overlap other buttons
+* Become unusably small
+
+### 9. Final Editor Layout
+
+The editor should have a clean top bar similar to:
+
+**☰  Screenplay Name                         🔍**
+
+When 🔍 is tapped:
+
+**☰  [ Search screenplay... ]  ✕**
+
+Keep the UI minimal and professional.
+
+Use proper icons from the existing icon library rather than emojis.
+
+### 10. Important
+
+Do not break any existing screenplay functionality.
+
+Preserve:
+
+* Screenplay elements
+* Character detection
+* Parentheticals
+* Formatting
+* Font styling
+* PDF/FDX/Fountain export
+* Export popup
+* Trash
+* Router
+* Existing navigation
+
+Implement the search as a proper editor feature rather than a separate screen.

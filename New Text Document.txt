@@ -1,0 +1,7 @@
+Add a "Developer" section int the About page  to the app with these links:
+
+GitHub: "https://github.com/Ezhil1931"
+Portfolio: "https://ezhil-portfolio.netlify.app/"
+
+Make both links clickable and open in the user's browser.
+Keep the design clean, simple, and consistent with the existing app UI.

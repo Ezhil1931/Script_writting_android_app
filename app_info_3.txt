@@ -1,0 +1,284 @@
+### Fix and improve the screenplay app
+
+Implement the following changes without breaking any existing functionality.
+
+### 1. Automatically detect characters in the current screenplay
+
+Inside each screenplay, users already create/write **Character** elements.
+
+Create a character list for each individual screenplay.
+
+The app should automatically scan the current script and collect all unique character names.
+
+For example, if the screenplay contains:
+
+```text
+JOHN
+MARY
+JOHN
+JOHN
+MARY
+DAVID
+```
+
+The character list should contain only:
+
+```text
+JOHN
+MARY
+DAVID
+```
+
+Do not show duplicate character names.
+
+The character list must belong to the individual screenplay, not be a global list shared between all scripts.
+
+When the screenplay is edited and characters are added, removed, or renamed, automatically update the character list.
+
+### 2. Show Characters on the Home/Script screen
+
+On the screenplay home/editor screen, add a **Characters** section.
+
+Example:
+
+**Characters**        `⌄`
+
+When the user taps the arrow/down button:
+
+```text
+Characters        ↑
+
+JOHN
+MARY
+DAVID
+SARAH
+```
+
+When collapsed:
+
+```text
+Characters        ↓
+```
+
+The arrow must toggle between expanded and collapsed states.
+
+The character list should be clean, compact, and mobile-friendly.
+
+Do not take unnecessary space when collapsed.
+
+### 3. Character names must use the same screenplay font
+
+The character names displayed in the Characters section must use the **same font family and typography already being used for Character elements/dialogue in the screenplay editor**.
+
+Do not introduce a random UI font for the character names.
+
+If the screenplay editor uses the bundled Courier-style screenplay font, use that same font appropriately for the character names.
+
+Keep the font size and weight visually consistent with the screenplay design.
+
+### 4. Fix export error
+
+The app currently shows:
+
+```text
+Export error
+[Error: Generated file was not created.]
+```
+
+Fix the underlying export implementation.
+
+Do not simply hide or suppress the error.
+
+When exporting:
+
+1. Generate the selected file.
+2. Save it to a valid accessible local app-storage location.
+3. Verify that the file was actually created.
+4. Verify that the file exists and can be read.
+5. Only after successful verification should the app continue to sharing.
+6. If file generation fails, provide a useful error message explaining the actual reason.
+
+Make sure the generated file uses a valid local `file://` URI when passed to `ExpoSharing.shareAsync()`.
+
+Support:
+
+* `.pdf`
+* `.fdx`
+* `.fountain`
+
+For example:
+
+```text
+file:///.../MyScreenplay.pdf
+file:///.../MyScreenplay.fdx
+file:///.../MyScreenplay.fountain
+```
+
+Do not call the sharing API before the file has successfully been created.
+
+### 5. PDF font must match the screenplay editor
+
+Use the **same screenplay font style used for the dialogue/editor** when generating the PDF.
+
+Do not use one font in the editor and another unrelated font in the exported PDF.
+
+The PDF should preserve:
+
+* Font family
+* Font size
+* Font weight
+* Element formatting
+* Character formatting
+* Dialogue formatting
+* Parenthetical formatting
+* Scene heading formatting
+* Indentation
+* Spacing
+
+Use **Courier 12 pt or the bundled Courier-compatible screenplay font** as the screenplay font if that is what the editor currently uses.
+
+Make sure the font is properly loaded/embedded for PDF generation where technically possible.
+
+### 6. Preserve screenplay element formatting
+
+Do not make every screenplay element look identical.
+
+Maintain the appropriate formatting for:
+
+* Scene Heading
+* Action
+* Character
+* Parenthetical
+* Dialogue
+* Transition
+* Shot
+* etc.
+
+The font family should remain consistent, while font weight, spacing, indentation, alignment, and other formatting can vary appropriately by element.
+
+### 7. Parenthetical formatting
+
+Parentheticals must appear like:
+
+```text
+(quietly)
+```
+
+The opening `(` and closing `)` should be automatically provided by the editor when the element is Parenthetical.
+
+The brackets should be fixed/non-editable.
+
+The user should only edit the text inside them.
+
+Make sure the same formatting is preserved during PDF, FDX, and Fountain export.
+
+### 8. Fully responsive mobile UI
+
+Fix the entire screen layout so that everything fits properly on different mobile devices.
+
+Test for:
+
+* Small phones
+* Large phones
+* Different aspect ratios
+* Android devices
+* iOS devices
+* Different safe-area sizes
+
+Nothing should go outside the screen.
+
+Nothing should overlap.
+
+The following must remain visible and usable:
+
+* Top bar
+* Screen title
+* Characters section
+* Editor
+* Element toolbar/navbar
+* Buttons
+* Export controls
+* Bottom controls
+
+Use responsive layouts and safe-area handling instead of hardcoded device dimensions.
+
+### 9. Fix the top/status bar
+
+The system status bar currently appears as a completely black area while the app content may have a different background.
+
+This makes the battery percentage, network/Wi-Fi indicators, and time difficult to see.
+
+Make the status bar dynamically match the current screen/theme.
+
+For example:
+
+**Light screen → appropriate light status-bar background with dark readable system icons**
+
+**Dark screen → appropriate dark status-bar background with light readable system icons**
+
+The status bar must dynamically adapt when the app theme or screen background changes.
+
+Make sure these remain clearly visible:
+
+* Time
+* Battery percentage/icon
+* Network/Wi-Fi indicators
+* Other system status icons
+
+Do not hardcode a black status bar for the entire application.
+
+Use the platform's proper status-bar configuration and safe-area handling.
+
+### 10. Text visibility
+
+Review the entire UI for text contrast.
+
+All text must remain clearly readable against its background.
+
+Check:
+
+* Top bar text
+* Character names
+* Editor text
+* Element names
+* Buttons
+* Export popup
+* Status-bar-related UI
+* Selected/unselected states
+
+Do not use text colors that disappear against the current background.
+
+### 11. Final testing
+
+After implementation, test this complete flow:
+
+1. Open a screenplay.
+2. Add several Character elements.
+3. Use the same character multiple times.
+4. Open the Characters section.
+5. Confirm only unique character names appear.
+6. Collapse and expand the Characters section.
+7. Add a new character and verify the list updates.
+8. Rename/remove a character and verify the list updates.
+9. Verify the character list uses the same screenplay font style.
+10. Export PDF.
+11. Verify the PDF is actually created.
+12. Verify the PDF uses the same screenplay font/style.
+13. Export FDX.
+14. Verify the `.fdx` file is created correctly.
+15. Export Fountain.
+16. Verify the `.fountain` file is created correctly.
+17. Verify no `Generated file was not created` error occurs.
+18. Test the UI on different mobile screen sizes.
+19. Verify every UI element stays inside the screen.
+20. Verify the status bar dynamically matches the screen and all system text/icons remain visible.
+
+**Most important priorities:**
+
+1. Fix `Generated file was not created`.
+2. Make PDF use the same screenplay font/style as the editor/dialogue.
+3. Automatically detect and display unique characters from the current script.
+4. Make the Characters dropdown responsive and clean.
+5. Make the complete UI fit properly on all mobile screens.
+6. Fix the status bar color and system icon visibility.
+7. Preserve all existing screenplay formatting and functionality.

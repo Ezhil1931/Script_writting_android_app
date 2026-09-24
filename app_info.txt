@@ -1,0 +1,228 @@
+Add a complete **Import Script** feature to the existing Expo React Native screenplay app.
+
+### 1. Import Button
+
+On the home screen, place an **Import Script** button directly below the existing **New Script** button.
+
+Requirements:
+
+* Same width and height as the New Script button.
+* Same border radius, typography, spacing, and visual style.
+* Use a proper file/import icon from the existing icon library.
+* Fully responsive on mobile phones and tablets.
+* Respect safe areas.
+* Match the existing app UI and theme.
+* Do not disturb or redesign the existing New Script button.
+
+### 2. Supported Import Formats
+
+The Import Script button must allow the user to import:
+
+* **PDF**
+* **FDX (Final Draft XML)**
+* **Fountain**
+
+Use an appropriate file picker such as `expo-document-picker`.
+
+Only allow supported screenplay file types where possible.
+
+### 3. File Reading
+
+Implement proper file handling.
+
+After the user selects a file:
+
+1. Get the selected file URI.
+2. Make sure the file is actually accessible.
+3. Copy/read the file into the app's accessible local FileSystem location when necessary.
+4. Verify that the file exists before parsing.
+5. Read the file correctly according to its format.
+6. Handle `file://` and Android file/content URI differences safely.
+7. Show a clear error if the file cannot be accessed or read.
+
+Do not assume that the URI returned by the document picker is always directly readable.
+
+### 4. PDF Import and Parsing
+
+For PDF files:
+
+1. Import the PDF.
+2. Extract the text **and text-position/layout information** from the PDF.
+3. Preserve the order of the screenplay text.
+4. Analyze the layout, indentation, spacing, capitalization, and screenplay conventions.
+5. Convert the extracted content into the app's existing screenplay elements.
+
+Recognize elements such as:
+
+* Scene Heading
+* Action
+* Character
+* Dialogue
+* Parenthetical
+* Transition
+* Shot/other existing screenplay elements supported by the app
+
+For example:
+
+`INT. HOUSE - NIGHT`
+
+should become a **Scene Heading**.
+
+`JOHN`
+
+should become a **Character**.
+
+`(whispering)`
+
+should become a **Parenthetical**.
+
+Dialogue underneath the character should become **Dialogue**.
+
+Normal descriptive text should become **Action**.
+
+Do not rely only on plain text extraction. Use PDF text positioning/indentation and screenplay formatting rules to improve element detection.
+
+### 5. FDX Import and Parsing
+
+For `.fdx` files:
+
+* Parse the FDX XML structure correctly.
+* Read each screenplay paragraph/element.
+* Detect the FDX element type.
+* Convert it into the app's existing internal screenplay element structure.
+
+Correctly support elements such as:
+
+* Scene Heading
+* Action
+* Character
+* Dialogue
+* Parenthetical
+* Transition
+* Shot
+* Any other existing screenplay element types supported by the editor.
+
+Preserve the original text and element order.
+
+FDX should be parsed structurally rather than treated as plain text.
+
+### 6. Fountain Import
+
+For `.fountain` files:
+
+* Read the Fountain plain-text screenplay.
+* Parse Fountain syntax.
+* Convert Fountain elements into the app's existing screenplay element structure.
+* Preserve Scene Headings, Action, Characters, Dialogue, Parentheticals, Transitions, etc.
+
+### 7. Convert to Existing Editor Format
+
+Do not create a separate editor for imported scripts.
+
+Convert all imported formats into the **same internal screenplay data structure already used by the existing editor**.
+
+The imported screenplay must behave exactly like a screenplay created using **New Script**.
+
+After importing:
+
+* Open the imported screenplay in the existing editor.
+* Allow normal editing.
+* Allow adding/removing/reordering elements.
+* Preserve character detection.
+* Preserve parenthetical behavior.
+* Preserve screenplay formatting.
+* Preserve the existing screenplay font.
+* Preserve all existing editor functionality.
+
+### 8. Save Imported Script
+
+After successful parsing:
+
+1. Create a new script using the imported screenplay data.
+2. Give it an appropriate filename/title based on the imported file name.
+3. Save it using the app's existing local script storage/database system.
+4. Make sure the script remains available after closing and reopening the app.
+5. Add it to the existing screenplay/script list.
+6. Do not overwrite an existing script unless the user explicitly chooses to do so.
+7. If a script with the same name already exists, handle the duplicate safely.
+
+The imported file itself should not need to remain as the editable screenplay source. The app should save the **parsed screenplay data** in its normal internal format.
+
+### 9. Error Handling
+
+Handle these cases properly:
+
+* Unsupported file type
+* File cannot be opened
+* File does not exist
+* Permission/access failure
+* Invalid PDF
+* PDF contains no readable text
+* Invalid FDX/XML
+* Invalid Fountain file
+* Parsing failure
+* Empty screenplay
+* Storage/save failure
+
+Show a clear user-friendly error message instead of crashing.
+
+### 10. Import Flow
+
+Use this flow:
+
+**Home Screen → Import Script → Select PDF/FDX/Fountain → Read File → Parse → Convert to Internal Screenplay Elements → Save Script → Open in Existing Editor**
+
+Show a loading/progress state while a large file is being processed so the UI does not appear frozen.
+
+### 11. PDF Parsing Accuracy
+
+PDFs can have different layouts, so make the parser robust.
+
+Use:
+
+* Text coordinates
+* Horizontal indentation
+* Vertical spacing
+* Line grouping
+* Capitalization
+* Screenplay conventions
+* Existing screenplay formatting rules
+
+to determine the most likely screenplay element.
+
+Do not randomly classify every uppercase line as Character because scene headings, transitions, and other screenplay elements can also be uppercase.
+
+Keep the parser modular so PDF parsing can be improved later without changing the editor.
+
+### 12. Responsive UI
+
+Make the entire import experience properly responsive:
+
+* Small Android phones
+* Large Android phones
+* Tablets
+* Different aspect ratios
+* Light theme
+* Dark theme
+
+Everything must stay inside the safe area.
+
+Do not allow:
+
+* Buttons to overflow
+* Text to be cut off
+* Dialogs to go outside the screen
+* Keyboard overlap
+* Import UI to become too small
+
+### 13. Important
+
+Use the existing app architecture, UI components, theme, navigation, storage system, screenplay data model, font, and editor.
+
+**Do not rebuild the existing editor.**
+
+The goal is to add reliable importing while keeping the current app unchanged.
+
+Final result:
+
+**PDF / FDX / Fountain → Correct screenplay parsing → Existing screenplay data structure → Local app storage → Existing screenplay editor**

@@ -1,0 +1,12 @@
+Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime).
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+See https://scripts.sil.org/OFL for the full license text.
+
+Files:
+- CourierPrime-Regular.ttf
+- CourierPrime-Bold.ttf
+- CourierPrime-Italic.ttf
+- CourierPrime-BoldItalic.ttf
+
+These fonts are bundled with Key Scripts under the SIL Open Font License 1.1.
