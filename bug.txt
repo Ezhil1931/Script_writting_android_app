@@ -1,67 +1,13 @@
-Running "npm ci --include=dev" in /home/expo/workingdir/build directory
-npm warn ERESOLVE overriding peer dependency
-npm warn ERESOLVE overriding peer dependency
-npm warn While resolving: expo-modules-core@57.0.18
-npm warn Found: react-native-worklets@0.13.0
-npm warn node_modules/react-native-worklets
-npm warn   peerOptional react-native-worklets@"*" from @expo/ui@57.0.19
-npm warn   node_modules/expo-router/node_modules/@expo/ui
-npm warn     @expo/ui@"^57.0.19" from expo-router@57.0.22
-npm warn   1 more (react-native-reanimated)
-npm warn
-npm warn Could not resolve dependency:
-npm warn peerOptional react-native-worklets@"^0.7.4 || ^0.8.0 || ^0.9.0 || ^0.10.0" from expo-modules-core@57.0.18
-npm warn node_modules/expo-modules-core
-npm warn   expo-modules-core@"~57.0.18" from expo@57.0.24
-npm warn   node_modules/expo
-npm warn
-npm warn Conflicting peer dependency: react-native-worklets@0.10.4
-npm warn node_modules/react-native-worklets
-npm warn   peerOptional react-native-worklets@"^0.7.4 || ^0.8.0 || ^0.9.0 || ^0.10.0" from expo-modules-core@57.0.18
-npm warn   node_modules/expo-modules-core
-npm warn     expo-modules-core@"~57.0.18" from expo@57.0.24
-npm warn     node_modules/expo
-npm error code EUSAGE
-npm error
-npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
-npm error
-npm error Missing: react-dom@19.3.0 from lock file
-npm error Missing: scheduler@0.28.0 from lock file
-npm error Missing: react-native-gesture-handler@3.3.0 from lock file
-npm error Missing: react-native-reanimated@4.7.0 from lock file
-npm error Missing: react-native-worklets@0.13.0 from lock file
-npm error Missing: @react-native/metro-config@0.86.3 from lock file
-npm error Missing: @react-native/metro-babel-transformer@0.86.3 from lock file
-npm error Missing: @react-native/babel-preset@0.86.3 from lock file
-npm error Missing: hermes-parser@0.36.0 from lock file
-npm error Missing: @babel/plugin-transform-react-jsx-self@7.29.7 from lock file
-npm error Missing: @babel/plugin-transform-react-jsx-source@7.29.7 from lock file
-npm error Missing: @babel/plugin-transform-regenerator@7.29.8 from lock file
-npm error Missing: @types/react-test-renderer@19.3.0 from lock file
-npm error Missing: @types/react@19.3.0 from lock file
-npm error Missing: csstype@3.2.3 from lock file
-npm error Missing: react-native-is-edge-to-edge@1.3.1 from lock file
-npm error Missing: @babel/plugin-transform-arrow-functions@7.29.7 from lock file
-npm error Missing: @babel/plugin-transform-shorthand-properties@7.29.7 from lock file
-npm error Missing: @babel/plugin-transform-template-literals@7.29.7 from lock file
-npm error Missing: hermes-estree@0.36.0 from lock file
-npm error
-npm error Clean install a project
-npm error
-npm error Usage:
-npm error npm ci
-npm error
-npm error Options:
-npm error [--install-strategy <hoisted|nested|shallow|linked>] [--legacy-bundling]
-npm error [--global-style] [--omit <dev|optional|peer> [--omit <dev|optional|peer> ...]]
-npm error [--include <prod|dev|optional|peer> [--include <prod|dev|optional|peer> ...]]
-npm error [--strict-peer-deps] [--foreground-scripts] [--ignore-scripts] [--no-audit]
-npm error [--no-bin-links] [--no-fund] [--dry-run]
-npm error [-w|--workspace <workspace-name> [-w|--workspace <workspace-name> ...]]
-npm error [-ws|--workspaces] [--include-workspace-root] [--install-links]
-npm error
-npm error aliases: clean-install, ic, install-clean, isntall-clean
-npm error
-npm error Run "npm help ci" for more info
-npm error A complete log of this run can be found in: /home/expo/.npm/_logs/2026-09-22T16_23_43_960Z-debug-0.log
-npm ci --include=dev exited with non-zero code: 1
+Fix the existing Script Editor typing area.
+
+When the user presses **Enter**, the editor currently jumps/scolls unexpectedly.
+
+Fix it so:
+
+* Enter moves the cursor directly to the **next line**.
+* The editor should smoothly follow the cursor to its new position.
+* If the editor scrolls, it must **move back/stay at the cursor position**, not jump to the top.
+* Keep the cursor visible at all times.
+* Prevent jumping, flickering, or scrolling glitches.
+* Keep the existing typing area, formatting, and layout unchanged.
+* Do not affect, remove, or break any other existing code or functionality.

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing, shadow } from '../theme/colors';
 import { relativeTime } from '../utils/datetime';
 import { countWords, estimatePages } from '../models/screenplay';
@@ -11,6 +12,9 @@ export function ScriptCard({ script, onOpen, onMenu }) {
       onPress={onOpen}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
+      <View style={styles.cardIcon}>
+        <Ionicons name="film-outline" size={20} color={colors.accentDeep} />
+      </View>
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={1}>
           {script.title || 'Untitled'}
@@ -43,6 +47,15 @@ const styles = StyleSheet.create({
   },
   cardPressed: {
     backgroundColor: colors.surfaceMuted,
+  },
+  cardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.md,
   },
   body: {
     flex: 1,

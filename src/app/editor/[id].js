@@ -22,10 +22,8 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EditorSearchBar } from '../../components/EditorSearchBar';
 import { ElementToolbar } from '../../components/ElementToolbar';
 import { ExportSheet } from '../../components/ExportSheet';
-import { MenuSheet } from '../../components/MenuSheet';
 import { NavDrawer } from '../../components/NavDrawer';
-import { ScriptInfoSheet } from '../../components/ScriptInfoSheet';
-import { updateScriptBlocks, updateScriptMeta, moveScriptToTrash } from '../../db/scripts';
+import { updateScriptBlocks, moveScriptToTrash } from '../../db/scripts';
 import { exportScript } from '../../exporters/exportService';
 import { SCREENPLAY_FORMATS, buildBlockStyle } from '../../format/screenplayFormats';
 import { useHistory } from '../../hooks/useHistory';
@@ -90,16 +88,14 @@ export default function EditorScreen() {
   }, []);
 
   const [focusedIndex, setFocusedIndex] = useState(0);
+  // Scene viewed via the Up/Down arrows. Kept separate from focus so jumping
+  // between scenes never moves the cursor; cleared once a block is focused.
+  const [navSceneId, setNavSceneId] = useState(null);
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
   const [exporting, setExporting] = useState(null);
   const [exportVisible, setExportVisible] = useState(false);
-  const [menuVisible, setMenuVisible] = useState(false);
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const [infoVisible, setInfoVisible] = useState(false);
   const [trashConfirmVisible, setTrashConfirmVisible] = useState(false);
-  const [infoTitle, setInfoTitle] = useState('');
-  const [infoDesc, setInfoDesc] = useState('');
-  const [infoAuthor, setInfoAuthor] = useState('');
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
@@ -108,7 +104,12 @@ export default function EditorScreen() {
 
   const inputRefs = useRef({});
   const blockYs = useRef({});
+  const blockHs = useRef({});
   const scrollRef = useRef(null);
+  const viewportHRef = useRef(0);
+  const contentHRef = useRef(0);
+  const scrollYRef = useRef(0);
+  const pendingFocusIdRef = useRef(null);
   const blocksRef = useRef(blocks);
   const fullRef = useRef(null);
   const saveTimer = useRef(null);
@@ -133,9 +134,6 @@ export default function EditorScreen() {
       const initialise = () => {
         setFocusedIndex(0);
         setSaveState('idle');
-        setInfoTitle(script.title || '');
-        setInfoDesc(script.description || '');
-        setInfoAuthor(script.author || '');
         if (focusBlockRef.current) {
           const idx = working.findIndex((b) => b.id === focusBlockRef.current);
           focusBlockRef.current = null;
@@ -272,7 +270,11 @@ export default function EditorScreen() {
       `enter:${index}:${nextSeq()}`
     );
     setFocusedIndex(newIndex);
-    focusInput(newBlock?.id);
+    // Defer focusing the new line until it has actually been laid out. If we
+    // focus right away the native ScrollView can scroll to a stale (wrong)
+    // position of the just-mounted input, causing the jump to the top. The
+    // new row's onLayout below focuses it once its position is known.
+    pendingFocusIdRef.current = newBlock.id;
   };
 
   const handleBackspaceOnEmpty = (index) => {
@@ -285,12 +287,74 @@ export default function EditorScreen() {
     onFocusBlock(targetIndex);
   };
 
+  // Keep the focused row visible, only scrolling by the smallest amount that
+  // is actually needed. Small corrections animate smoothly ("follow the
+  // cursor"); large corrections (the native scroll being reset to the top on
+  // Enter) are applied instantly so the view never visibly travels to the top
+  // and back.
+  const keepBlockVisible = (index) => {
+    const y = blockYs.current[index];
+    const vh = viewportHRef.current;
+    const sy = scrollYRef.current;
+    if (y == null || !(vh > 0)) return;
+    const TOP_MARGIN = 100;
+    const rowH = blockHs.current[index] ?? 28;
+    const bottomCover = TOOLBAR_HEIGHT;
+    const visibleBottom = sy + vh - bottomCover;
+    let target = null;
+    if (y < sy) {
+      target = Math.max(0, y - TOP_MARGIN);
+    } else if (y + rowH > visibleBottom) {
+      target = Math.max(0, y + rowH + 16 - (vh - bottomCover));
+    }
+    if (target == null || Math.abs(target - sy) < 4) return;
+    const maxScroll = Math.max(0, contentHRef.current - vh);
+    const animated = Math.abs(target - sy) < vh;
+    scrollRef.current?.scrollTo({ y: Math.min(target, maxScroll), animated });
+  };
+
   const onFocusBlock = (index) => {
     setFocusedIndex(index);
+    setNavSceneId(null);
+    pendingFocusIdRef.current = null;
     setTimeout(() => {
-      const y = blockYs.current[index];
-      if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 100), animated: true });
+      keepBlockVisible(index);
     }, 60);
+  };
+
+  // Scene up/down navigation. Lists every Scene Heading in the current
+  // working set and jumps the editor to the previous/next scene. In
+  // scene-only mode only a single scene is loaded, so both buttons disable.
+  const sceneNav = useMemo(() => {
+    const indices = [];
+    blocks.forEach((b, i) => {
+      if (b.type === ELEMENTS.SCENE_HEADING && b.text.trim()) indices.push(i);
+    });
+    if (indices.length === 0) {
+      return { hasPrev: false, hasNext: false, prev: null, next: null };
+    }
+    // Anchor on the last scene the arrows landed on; otherwise follow the
+    // currently focused block.
+    const anchor =
+      navSceneId != null ? blocks.findIndex((b) => b.id === navSceneId) : focusedIndex;
+    let cur = -1;
+    for (const i of indices) if (i <= (anchor >= 0 ? anchor : focusedIndex)) cur = i;
+    if (cur < 0) cur = indices[0];
+    const pos = indices.indexOf(cur);
+    return {
+      hasPrev: pos > 0,
+      hasNext: pos < indices.length - 1,
+      prev: pos > 0 ? indices[pos - 1] : null,
+      next: pos < indices.length - 1 ? indices[pos + 1] : null,
+    };
+  }, [blocks, focusedIndex, navSceneId]);
+
+  // Scrolls the editor to the given scene heading without moving the cursor.
+  const goToSceneAt = (index) => {
+    if (index == null || index < 0 || index >= blocks.length) return;
+    setNavSceneId(blocks[index]?.id ?? null);
+    const y = blockYs.current[index];
+    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
   };
 
   const handleUndo = () => {
@@ -419,23 +483,12 @@ export default function EditorScreen() {
   const handledFormatRef = useRef(null);
 
   const openExportMenu = () => {
-    setMenuVisible(false);
     handledFormatRef.current = null;
     setExportVisible(true);
   };
 
   const confirmTrash = () => {
-    setMenuVisible(false);
     setTrashConfirmVisible(true);
-  };
-
-  const saveInfo = async () => {
-    try {
-      await updateScriptMeta(db, scriptId, { title: infoTitle, description: infoDesc, author: infoAuthor });
-      setInfoVisible(false);
-    } catch (_e) {
-      Alert.alert('Could not save', 'Please try again.');
-    }
   };
 
   // Renames a character everywhere it appears as a Character cue in the
@@ -496,13 +549,23 @@ export default function EditorScreen() {
               <IconBtn name="arrow-undo" onPress={handleUndo} disabled={!history.canUndo} />
               <IconBtn name="arrow-redo" onPress={handleRedo} disabled={!history.canRedo} />
               <IconBtn name="search" onPress={openSearch} />
-              <IconBtn name="ellipsis-horizontal" onPress={() => setMenuVisible(true)} />
+              <IconBtn name="share-outline" onPress={openExportMenu} />
             </View>
           )
         }
       />
 
-<View style={styles.flex}>
+      <View style={styles.sceneNavBar}>
+        <View style={[styles.sceneNavInner, { width: pageWidth }]}>
+          <Text style={styles.sceneNavLabel}>Scene</Text>
+          <View style={styles.sceneNavBtns}>
+            <IconBtn name="chevron-up" onPress={() => goToSceneAt(sceneNav.prev)} disabled={!sceneNav.hasPrev} />
+            <IconBtn name="chevron-down" onPress={() => goToSceneAt(sceneNav.next)} disabled={!sceneNav.hasNext} />
+          </View>
+        </View>
+      </View>
+
+      <View style={[styles.flex, { paddingBottom: keyboardBottom }]}>
           <View style={styles.charactersWrap}>
             <View style={{ width: pageWidth }}>
               <CharactersSection
@@ -519,8 +582,18 @@ export default function EditorScreen() {
           contentContainerStyle={styles.editorContent}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
-          contentInset={{ bottom: keyboardBottom + TOOLBAR_HEIGHT }}
-          scrollIndicatorInsets={{ bottom: keyboardBottom + TOOLBAR_HEIGHT }}
+          contentInset={{ bottom: TOOLBAR_HEIGHT }}
+          scrollIndicatorInsets={{ bottom: TOOLBAR_HEIGHT }}
+          onLayout={(e) => {
+            viewportHRef.current = e.nativeEvent.layout.height;
+          }}
+          onContentSizeChange={(_w, h) => {
+            contentHRef.current = h;
+          }}
+          onScroll={(e) => {
+            scrollYRef.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
         >
           <View style={[styles.page, { width: pageWidth }]}>
             {blocks.length === 0 ? (
@@ -539,9 +612,21 @@ export default function EditorScreen() {
                   onChangeText={(t) => updateBlockText(index, t)}
                   onEnter={(rightText) => handleEnterAt(index, rightText)}
                   onBackspaceOnEmpty={() => handleBackspaceOnEmpty(index)}
-                  onLayout={(y) => {
-                    blockYs.current[index] = y + spacing.md;
-                  }}
+onLayout={(y, h) => {
+  blockYs.current[index] = y + spacing.md;
+  blockHs.current[index] = h;
+  // This row was just created by pressing Enter. Focus it now that its
+  // position is known, so the native ScrollView doesn't jump to the top.
+  if (pendingFocusIdRef.current === block.id) {
+    pendingFocusIdRef.current = null;
+    focusInput(block.id);
+    keepBlockVisible(index);
+  } else if (index === activeIndex) {
+    // The row being typed in re-lays out as it grows/wraps; keep it visible
+    // above the toolbar and keyboard so the typing line never goes missing.
+    keepBlockVisible(index);
+  }
+}}
                   registerRef={(node) => {
                     inputRefs.current[block.id] = node;
                   }}
@@ -552,18 +637,8 @@ export default function EditorScreen() {
           </View>
         </ScrollView>
 
-        <ElementToolbar active={activeElement} onSelect={changeElement} bottomInset={keyboardBottom} />
+        <ElementToolbar active={activeElement} onSelect={changeElement} bottomInset={0} />
       </View>
-
-      <MenuSheet
-        visible={menuVisible}
-        onClose={() => setMenuVisible(false)}
-        title={script?.title}
-        options={[
-          { label: 'Export…', onPress: openExportMenu },
-          { label: 'Script information', onPress: () => { setMenuVisible(false); setInfoVisible(true); } },
-        ]}
-      />
 
       <NavDrawer
         visible={drawerVisible}
@@ -583,18 +658,6 @@ export default function EditorScreen() {
           setExportVisible(false);
         }}
         onExport={handleExport}
-      />
-
-      <ScriptInfoSheet
-        visible={infoVisible}
-        title={infoTitle}
-        description={infoDesc}
-        author={infoAuthor}
-        onChangeTitle={setInfoTitle}
-        onChangeDescription={setInfoDesc}
-        onChangeAuthor={setInfoAuthor}
-        onCancel={() => setInfoVisible(false)}
-        onSave={saveInfo}
       />
 
       <ConfirmDialog
@@ -715,7 +778,6 @@ function BlockRow({
         style={[styles.blockInput, inputStyles]}
         value={block.text}
         multiline
-        scrollEnabled={false}
         onFocus={onFocus}
         onChangeText={handleChange}
         onKeyPress={handleKey}
@@ -732,7 +794,7 @@ function BlockRow({
   return (
     <View
       style={[styles.blockRow, { marginTop, marginBottom }]}
-      onLayout={(e) => onLayout(e.nativeEvent.layout.y)}
+      onLayout={(e) => onLayout(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
     >
       {isParenthetical ? (
         <View style={[styles.parentheticalRow, { paddingLeft, paddingRight }]}>
@@ -749,7 +811,32 @@ function BlockRow({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
+  flex: { flex: 1, overflow: 'hidden' },
+  sceneNavBar: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
+  sceneNavInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'center',
+  },
+  sceneNavLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.inkMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  sceneNavBtns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   topRight: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -794,6 +881,7 @@ const styles = StyleSheet.create({
   },
   editorScroll: { flex: 1 },
   charactersWrap: {
+    flexShrink: 0,
     alignItems: 'center',
     paddingTop: spacing.md,
     paddingHorizontal: spacing.md,

@@ -1,7 +1,7 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
@@ -13,7 +13,6 @@ import { ScriptCard } from '../components/ScriptCard';
 import { ScriptInfoSheet } from '../components/ScriptInfoSheet';
 import { moveScriptToTrash, updateScriptMeta } from '../db/scripts';
 import { useScripts } from '../hooks/useScripts';
-import { importScriptFromDocumentPicker } from '../importers/importService';
 import { colors, radius, spacing } from '../theme/colors';
 
 const CONTENT_MAX_WIDTH = 560;
@@ -24,7 +23,6 @@ export default function HomeScreen() {
   const [menuScript, setMenuScript] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [trashTarget, setTrashTarget] = useState(null);
   const [editingScript, setEditingScript] = useState(null);
   const [infoTitle, setInfoTitle] = useState('');
@@ -32,22 +30,6 @@ export default function HomeScreen() {
   const [infoAuthor, setInfoAuthor] = useState('');
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.md * 2);
-
-  const handleImport = async () => {
-    if (importing) return;
-    setImporting(true);
-    try {
-      const id = await importScriptFromDocumentPicker(db);
-      if (id) {
-        reload();
-        router.push(`/editor/${id}`);
-      }
-    } catch (e) {
-      Alert.alert('Import failed', (e && e.message) || 'Please try again.');
-    } finally {
-      setImporting(false);
-    }
-  };
 
   const searchResults = useCallback(() => {
     const q = search.trim().toLowerCase();
@@ -154,29 +136,9 @@ export default function HomeScreen() {
         )}
       />
 
-      <View style={styles.fabStack} pointerEvents={importing ? 'box-none' : 'auto'}>
+      <View style={styles.fabStack}>
         <Pressable style={styles.fab} onPress={() => router.push('/new-script')}>
           <Text style={styles.fabText}>+ New Script</Text>
-        </Pressable>
-
-        <Pressable
-          style={[styles.fab, importing && styles.fabDisabled]}
-          onPress={handleImport}
-          disabled={importing}
-          accessibilityRole="button"
-          accessibilityLabel="Import Script"
-        >
-          {importing ? (
-            <View style={styles.importRow}>
-              <ActivityIndicator size="small" color={colors.surface} />
-              <Text style={styles.fabText}>Importing…</Text>
-            </View>
-          ) : (
-            <View style={styles.importRow}>
-              <Ionicons name="document-outline" size={18} color={colors.surface} />
-              <Text style={styles.fabText}>Import Script</Text>
-            </View>
-          )}
         </Pressable>
       </View>
 
@@ -189,8 +151,8 @@ export default function HomeScreen() {
             label: 'Open',
             onPress: () => menuScript && router.push(`/editor/${menuScript.id}`),
           },
-          { label: 'Move to Trash', destructive: true, onPress: () => confirmTrash(menuScript) },
           { label: 'Edit', onPress: () => startEdit(menuScript) },
+          { label: 'Move to Trash', destructive: true, onPress: () => confirmTrash(menuScript) },
         ]}
       />
 
@@ -254,7 +216,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    paddingVertical: 14,
     fontSize: 14,
     color: colors.ink,
     borderWidth: StyleSheet.hairlineWidth,
@@ -284,15 +246,6 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
-  },
-  fabDisabled: {
-    opacity: 0.85,
-  },
-  importRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
   },
   fabText: {
     color: colors.surface,

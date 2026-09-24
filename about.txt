@@ -1,39 +1,22 @@
-Edit Script Information from Home Page
+Update the existing Script Editor with these changes only.
 
-On the Home page, each script already has a three-dot menu with:
+### 1. Scene Up/Down Navigation
 
-Open
-Move to Trash
+Add two small **Up and Down arrow buttons** in a suitable, clean location in the existing Script Editor UI.
 
-Add a third option:
+* **Down arrow:** Move the editor to the **next scene**.
+* **Up arrow:** Move the editor to the **previous scene**.
+* Navigation should follow the existing Scene Heading/scene structure.
+* When moving to another scene, position the editor at that scene.
+* Keep the current typing/editing behavior working normally.
+* Do not interfere with the sticky Character Name area.
+* Place the arrows where they are easy to access without covering or disturbing the typing area.
+* Follow the existing theme, spacing, icons, and UI/UX.
 
-Edit
+### 2. Remove Import Script
 
-When the user taps Edit:
+Completely remove the **Import Script** button and its related import functionality/code.
 
-Reuse the existing script information editing popup/component already in the project.
-Do not create a new popup design.
-Allow editing these three fields:
-Title
-Description
-Author
-Save the updated information to the same existing script.
-The updated information must immediately appear in the Home page script list and anywhere else the script information is displayed.
-Show the popup as an overlay, without moving or shifting any existing Home page components.
-Important
+Remove only the Import Script feature. Do not affect PDF export, FDX/Fountain export, Scene Navigator, editor, or any other existing functionality.
 
-Use the existing components, styling, data model, and functionality wherever possible.
-
-In the existing **Character Name dropdown** in the Script Editor:
-
-* Add an **Edit/Pencil option** next to each character name.
-* Tapping Edit allows the user to rename that character.
-* Example: `Alex` → `John`.
-* When renamed, update **every occurrence of that character name throughout the entire screenplay**.
-* Save the change to the existing screenplay data.
-* The dropdown should immediately show the new character name.
-* Do not change any other character names or screenplay content.
-
-**Do not redesign, move, remove, or affect any existing code or functionality.**
-
-Do not affect, remove, move, or break any other existing code or functionality.
+**Do not move, redesign, or break any other existing UI or functionality.**
