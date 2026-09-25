@@ -4,31 +4,87 @@ import { File } from 'expo-file-system';
 import { ELEMENTS, wrapParenthetical } from '../models/screenplay';
 import { getFormat, buildCssFont } from '../format/screenplayFormats';
 
-// US Letter @72dpi.
-const PAGE_W = 612;
-const PAGE_H = 792;
+// A4 @72dpi — matches the sample screenplay layout.
+const PAGE_W = 595;
+const PAGE_H = 842;
 const MARGIN_TOP = 72; // 1 in
 const MARGIN_BOTTOM = 72; // 1 in
 const MARGIN_LEFT = 108; // 1.5 in — screenplay left margin
 const MARGIN_RIGHT = 72; // 1 in
-const TEXT_W = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT; // 432pt == 6 in
+const TEXT_W = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT; // 415pt
 const FONT_SIZE = 12;
 const CHAR_W = FONT_SIZE * 0.6; // Courier 12pt fixed char width
-const LINE_H = 14; // line advance, pt
-const LINES_PER_PAGE = Math.floor((PAGE_H - MARGIN_TOP - MARGIN_BOTTOM) / LINE_H);
+const LINE_H = 13; // line advance, pt — single-spaced, as in the sample
+// Usable height per page (pt) = A4 minus the top/bottom margins. The layout
+// height of every block is computed from its real wrapped lines, so pages fill
+// right up to this limit. Only a single wrapped line is held in reserve — the
+// pagination estimate matches the actual rendering font-for-font, so this just
+// absorbs engine line-height rounding to keep the last line inside the fixed
+// A4 box; it is not a fixed content height that leaves pages half empty.
+const CONTENT_H = PAGE_H - MARGIN_TOP - MARGIN_BOTTOM;
+const PAGE_BUDGET = CONTENT_H - LINE_H;
 
-function widthInPx(type) {
-  const f = getFormat(type);
-  const usable = TEXT_W * (f.widthFraction || 1);
-  return usable - TEXT_W * (f.indentLeft || 0) - TEXT_W * (f.indentRight || 0);
+// Text-column geometry for the printed page, in points, measured from the
+// sample screenplay this layout is matched against. These are export-only
+// values — the on-screen editor keeps its own formatting in screenplayFormats.
+// Inset is measured from the 1.5 in left margin, so the printed positions are:
+//   dialogue: starts ~2.5 in, ~266pt wide
+//   character: starts ~3.5 in, centered over the dialogue block
+//   parenthetical: starts ~3 in, centered over the dialogue block
+const LAYOUT = {
+  [ELEMENTS.SCENE_HEADING]: { left: 0, right: 0 },
+  [ELEMENTS.ACTION]: { left: 0, right: 0 },
+  [ELEMENTS.CHARACTER]: { left: 144.28, right: 144.28 },
+  [ELEMENTS.PARENTHETICAL]: { left: 107.5, right: 167.4 },
+  [ELEMENTS.DIALOGUE]: { left: 70.58, right: 78.22 },
+  [ELEMENTS.TRANSITION]: { left: 0, right: 41.5 },
+  [ELEMENTS.SHOT]: { left: 0, right: 0 },
+};
+
+// Vertical spacing for the printed page, in points, measured from the sample
+// (a Scene Heading begins ~23pt below the top margin, then ~13pt to the first
+// Action line, and dialogue sits ~1pt under its Character cue). These override
+// the on-screen editor spacing, which stays untouched. CSS collapses adjacent
+// margins, so the gap between two blocks is the larger of the previous block's
+// bottom margin and the current block's top margin.
+const PDF_MARGINS = {
+  [ELEMENTS.SCENE_HEADING]: { top: 23.2, bottom: 13.3 },
+  [ELEMENTS.ACTION]: { top: 11.5, bottom: 2 },
+  [ELEMENTS.CHARACTER]: { top: 23.2, bottom: 1.3 },
+  [ELEMENTS.PARENTHETICAL]: { top: 11.5, bottom: 2 },
+  [ELEMENTS.DIALOGUE]: { top: 1.3, bottom: 2 },
+};
+
+// Sample prints Character cues and Parentheticals left-aligned at their column
+// start (x = 252 / x = 215), exactly as the reference shows.
+const PDF_ALIGN = {
+  [ELEMENTS.CHARACTER]: 'left',
+  [ELEMENTS.PARENTHETICAL]: 'left',
+};
+
+function pdfMargins(type) {
+  return (
+    PDF_MARGINS[type] || {
+      top: getFormat(type).marginTop || 0,
+      bottom: getFormat(type).marginBottom || 0,
+    }
+  );
 }
 
-// Estimate wrapped line count for pagination (matches the PDF rendering).
+// Width available to a block's text, matching renderBlock() exactly.
+function widthInPx(type) {
+  const l = LAYOUT[type] || { left: 0, right: 0 };
+  return TEXT_W - l.left - l.right;
+}
+
+// Estimate wrapped line count for pagination (must use the SAME text the PDF
+// renders, including the parentheses wrapParenthetical adds).
 function linesForBlock(b) {
-  if (!b.text.trim()) return 0;
+  const text = blockText(b).trim();
+  if (!text) return 0;
   const type = b.type;
   const cap = Math.max(1, Math.floor(widthInPx(type) / CHAR_W));
-  const words = b.text.trim().split(/\s+/);
+  const words = text.split(/\s+/);
   let lines = 1;
   let cur = 0;
   for (const w of words) {
@@ -43,9 +99,14 @@ function linesForBlock(b) {
   return lines;
 }
 
-// Keep a Character + its Parenthetical/Dialogue together across page breaks.
-function groupBlocks(blocks) {
-  const groups = [];
+// Keep-together units for pagination:
+//   - A Character stays with its Parenthetical/Dialogue so the cue is never
+//     split from its lines across a page break.
+//   - A Scene Heading is glued to the content unit that follows it, so a
+//     heading is never left stranded at the very bottom of a page without its
+//     scene content.
+function buildUnits(blocks) {
+  const units = [];
   let i = 0;
   while (i < blocks.length) {
     const b = blocks[i];
@@ -59,48 +120,179 @@ function groupBlocks(blocks) {
         unit.push(blocks[j]);
         j += 1;
       }
-      groups.push(unit);
+      units.push(unit);
       i = j;
       continue;
     }
-    groups.push([b]);
+    if (
+      b.type === ELEMENTS.SCENE_HEADING &&
+      i + 1 < blocks.length &&
+      blocks[i + 1].type !== ELEMENTS.SCENE_HEADING
+    ) {
+      const unit = [b, blocks[i + 1]]; // heading + its first content block
+      let j = i + 2;
+      if (blocks[i + 1].type === ELEMENTS.CHARACTER) {
+        while (
+          j < blocks.length &&
+          (blocks[j].type === ELEMENTS.PARENTHETICAL || blocks[j].type === ELEMENTS.DIALOGUE)
+        ) {
+          unit.push(blocks[j]);
+          j += 1;
+        }
+      }
+      units.push(unit);
+      i = j;
+      continue;
+    }
+    units.push([b]);
     i += 1;
   }
-  return groups;
+  return units;
+}
+
+// A block's text height in points: its wrapped lines at LINE_H each. Empty
+// blocks contribute nothing.
+function textHeight(b) {
+  return linesForBlock(b) * LINE_H;
+}
+
+// Height to lay `b` onto a page after `prev` (or null = top of page). CSS
+// collapses adjacent sibling margins, so the inter-block gap is the larger of
+// the two touching margins — this keeps the pagination estimate equal to the
+// rendered PDF instead of reserving unused space between every block.
+// Height to lay `b` onto a page after `prev` (or null = top of page), in the
+// same terms CSS renders: the gap between two sibling blocks is the larger of
+// their touching margins (margins collapse), so a margin is never counted
+// twice. The height returned covers the inter-block gap plus the block's own
+// text; a block's bottom margin is only added when the next block's top margin
+// is smaller than it, which is exactly the collapse rule below.
+function addHeight(b, prev) {
+  const f = pdfMargins(b.type);
+  const top = prev
+    ? Math.max(pdfMargins(prev.type).bottom || 0, f.top || 0)
+    : (f.top || 0);
+  return top + textHeight(b);
+}
+
+// Total height to append a whole keep-together unit after `prev` (or null =
+// top of page).
+function unitAddHeight(unit, prev) {
+  let h = 0;
+  let prevBlock = prev;
+  for (const b of unit) {
+    h += addHeight(b, prevBlock);
+    prevBlock = b;
+  }
+  return h;
 }
 
 function paginate(blocks) {
-  const groups = groupBlocks(blocks);
+  const units = splitOversizedUnits(buildUnits(blocks));
   const pages = [];
   let current = [];
   let used = 0;
+  let last = null;
+
   const pushPage = () => {
     if (current.length) {
       pages.push(current);
       current = [];
       used = 0;
+      last = null;
     }
   };
-  for (const unit of groups) {
-    const unitLines = unit.reduce((s, b) => s + linesForBlock(b), 0) + Math.max(0, unit.length - 1) * 0.5;
-    const unitHasDialogue = unit.some((b) => b.type === ELEMENTS.DIALOGUE);
-    if (used + unitLines > LINES_PER_PAGE) {
-      const smallEnough = unitLines <= LINES_PER_PAGE - 2;
-      const wouldOrphanHeading = unit[0].type === ELEMENTS.SCENE_HEADING;
-      const wouldBreakDialogue = unitHasDialogue && used > 2;
-      if (smallEnough && (wouldOrphanHeading || wouldBreakDialogue || used === 0)) {
-        pushPage();
-        current = [...unit];
-        used = unitLines;
-        continue;
-      }
-      pushPage();
+
+  const placeUnit = (unit) => {
+    for (const b of unit) {
+      used += addHeight(b, last);
+      last = b;
     }
     current.push(...unit);
-    used += unitLines;
+  };
+
+  for (const unit of units) {
+    // Move to the next page only when the current page is actually full.
+    // Units are atomic (heading+content, character+dialogue), so no content
+    // is split across the break and nothing is lost or duplicated.
+    if (used + unitAddHeight(unit, last) > PAGE_BUDGET) {
+      pushPage();
+    }
+    placeUnit(unit);
   }
   pushPage();
   return pages;
+}
+
+// Fallback safety for pathological content only: a keep-together unit that is
+// taller than a whole page can never fit, so split it into page-sized pieces
+// (sticking the leading Scene Heading/Character cue to the first piece). Each
+// piece alone fits a page, so nothing can overflow or be clipped.
+function splitOversizedUnits(units) {
+  const out = [];
+  for (const unit of units) {
+    if (unitAddHeight(unit, null) <= PAGE_BUDGET) {
+      out.push(unit);
+      continue;
+    }
+    let piece = [];
+    let usedH = 0;
+    let last = null;
+    const flush = () => {
+      if (piece.length) {
+        out.push(piece);
+        piece = [];
+        usedH = 0;
+        last = null;
+      }
+    };
+    for (const b of unit) {
+      let h = addHeight(b, last);
+      if (piece.length && usedH + h > PAGE_BUDGET) flush();
+      if (addHeight(b, null) > PAGE_BUDGET) {
+        const frags = splitOversizedBlock(b);
+        for (const fb of frags) {
+          if (!piece.length) {
+            piece = [fb];
+            usedH = addHeight(fb, null);
+            last = fb;
+          } else {
+            const add = addHeight(fb, last);
+            if (usedH + add > PAGE_BUDGET) flush();
+            if (piece.length) {
+              piece.push(fb);
+              usedH += add;
+              last = fb;
+            } else {
+              piece = [fb];
+              usedH = addHeight(fb, null);
+              last = fb;
+            }
+          }
+        }
+        flush();
+      } else {
+        piece.push(b);
+        usedH += h;
+        last = b;
+      }
+    }
+    flush();
+  }
+  return out;
+}
+
+// Split one oversized block into several blocks, each short enough for a page.
+function splitOversizedBlock(b) {
+  const totalLines = Math.max(1, linesForBlock(b));
+  const linesPerPage = Math.max(1, Math.floor((PAGE_BUDGET - 2 * LINE_H) / LINE_H));
+  const parts = Math.ceil(totalLines / linesPerPage);
+  const wordsArr = b.text.trim().split(/\s+/);
+  const per = Math.max(1, Math.ceil(wordsArr.length / parts));
+  const out = [];
+  for (let i = 0; i < wordsArr.length; i += per) {
+    out.push({ ...b, text: wordsArr.slice(i, i + per).join(' ') });
+  }
+  return out;
 }
 
 function escapeHtml(value) {
@@ -125,24 +317,26 @@ function blockText(b) {
 
 function renderBlock(b) {
   const f = getFormat(b.type);
-  const usableW = TEXT_W - TEXT_W * (f.indentLeft || 0) - TEXT_W * (f.indentRight || 0);
-  const indentPx = Math.round(TEXT_W * (f.indentLeft || 0));
+  const m = pdfMargins(b.type);
+  const l = LAYOUT[b.type] || { left: 0, right: 0 };
+  const usableW = TEXT_W - l.left - l.right;
+  const indentPx = Math.round(l.left);
   const isBold = Number(f.fontWeight) >= 600;
   return `<div class="blk" style="
     font-family:${buildCssFont(b.type)};
     font-size:${FONT_SIZE}pt;
     font-weight:${isBold ? 'bold' : 'normal'};
     line-height:${LINE_H}pt;
-    text-align:${f.textAlign};
+    text-align:${PDF_ALIGN[b.type] || f.textAlign};
     margin-left:${indentPx}pt;
     width:${Math.round(usableW)}pt;
-    margin-top:${f.marginTop}pt;
-    margin-bottom:${f.marginBottom}pt;
+    margin-top:${m.top}pt;
+    margin-bottom:${m.bottom}pt;
     white-space:pre-wrap;
   ">${escapeHtml(blockText(b))}</div>`;
 }
 
-function renderPage(page, pageNo, showNumber) {
+function renderPage(page) {
   const body = page.map(renderBlock).join('\n');
   return `<div class="page" style="
       width:${PAGE_W}pt; height:${PAGE_H}pt;
@@ -152,29 +346,26 @@ function renderPage(page, pageNo, showNumber) {
       overflow:hidden;
     ">
     ${body}
-    ${
-      showNumber
-        ? `<div class="pageNum" style="
-        position:absolute; top:36pt; right:${MARGIN_RIGHT}pt;
-        font-family:${buildCssFont(ELEMENTS.ACTION)};
-        font-size:10pt; color:#000;
-      ">${pageNo}.</div>`
-        : ''
-    }
   </div>`;
 }
 
 function renderTitlePage(script) {
   const title = script.title || 'Untitled';
+  const font = buildCssFont(ELEMENTS.ACTION);
+  // Plain block, not a flexbox: PDF print engines (Chrome/WebKit) scale the
+  // whole document down to ~80% to "fit" a fixed-height flex title page,
+  // shrinking every content page and leaving large white bands below the text.
+  // Vertical centering is done with padding-top instead, so the export renders
+  // 1:1 and content fills the A4 pages exactly like the reference sample.
   return `<div class="titlePage" style="
       width:${PAGE_W}pt; height:${PAGE_H}pt; page-break-after:always;
-      display:flex; flex-direction:column; justify-content:center; align-items:center;
-      text-align:center; padding:72pt;
-      font-family:${buildCssFont(ELEMENTS.ACTION)};
+      box-sizing:border-box;
+      text-align:center; padding-top:375pt;
+      font-family:${font};
     ">
-    <div style="font-family:${buildCssFont(ELEMENTS.ACTION)}; font-weight:bold; font-size:20pt; margin-bottom:24pt;">${escapeHtml(title)}</div>
-    <div style="font-family:${buildCssFont(ELEMENTS.ACTION)}; font-size:12pt; margin-bottom:18pt;">Written by</div>
-    <div style="font-family:${buildCssFont(ELEMENTS.ACTION)}; font-size:12pt; text-decoration:underline;">${escapeHtml(script.author || '')}</div>
+    <div style="font-family:${font}; font-weight:bold; font-size:20pt; line-height:24pt; margin-bottom:24pt;">${escapeHtml(title)}</div>
+    <div style="font-family:${font}; font-size:12pt; line-height:13pt; margin-bottom:18pt;">Written by</div>
+    <div style="font-family:${font}; font-size:12pt; line-height:13pt; text-decoration:underline;">${escapeHtml(script.author || '')}</div>
   </div>`;
 }
 
@@ -203,8 +394,7 @@ async function fontBase64(module) {
 async function buildHtml(script, blocks) {
   const fontCss = await loadFontCss();
   const pages = paginate(blocks);
-  // First screenplay page is unnumbered, like a professional draft.
-  const pagesHtml = pages.map((p, i) => renderPage(p, i + 1, i > 0)).join('\n');
+  const pagesHtml = pages.map(renderPage).join('\n');
   return `<!DOCTYPE html>
 <html>
   <head>

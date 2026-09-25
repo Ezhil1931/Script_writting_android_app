@@ -1,6 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { buildExportFilename } from '../utils/filename';
+import { sanitizeFilename } from '../utils/filename';
 import { exportToPdf } from './pdf';
 import { generateFdx } from './fdx';
 import { generateFountain } from './fountain';
@@ -119,13 +119,18 @@ async function shareFile(file, format) {
 }
 
 // Generate the requested format as a file in app storage, verify it, then
-// only after verification open the native share/save sheet.
-export async function exportScript(script, blocks, format) {
+// only after verification open the native share/save sheet. An optional
+// customName overrides the default script-title filename.
+export async function exportScript(script, blocks, format, customName) {
   if (!script) throw new Error('Script not found.');
   if (!blocks || blocks.length === 0) {
     throw new Error('This script has no content to export.');
   }
-  const filename = buildExportFilename(script.title, format);
+  const raw = sanitizeFilename(customName ?? script.title);
+  // If the user already typed the extension, strip it once so it is not
+  // duplicated as "<name>.pdf.pdf".
+  const base = raw.replace(/\.(pdf|fdx|fountain)$/i, '') || 'Untitled';
+  const filename = `${base}.${format}`;
 
   let file;
   if (format === EXPORT_FORMATS.PDF) {

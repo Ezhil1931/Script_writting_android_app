@@ -1,22 +1,9 @@
-Update the existing Script Editor with these changes only.
+Fix the Android keyboard layout issue with the **Script Elements** components (Dialogue, Characters, Action, etc.).
 
-### 1. Scene Up/Down Navigation
+The Script Elements appear correctly above the keyboard during development, but after building the Android app, they no longer appear/position correctly above the keyboard.
 
-Add two small **Up and Down arrow buttons** in a suitable, clean location in the existing Script Editor UI.
+Please investigate and fix the Android keyboard/insets/resize handling so the Script Elements remain visible and correctly positioned above the keyboard in the built Android app.
 
-* **Down arrow:** Move the editor to the **next scene**.
-* **Up arrow:** Move the editor to the **previous scene**.
-* Navigation should follow the existing Scene Heading/scene structure.
-* When moving to another scene, position the editor at that scene.
-* Keep the current typing/editing behavior working normally.
-* Do not interfere with the sticky Character Name area.
-* Place the arrows where they are easy to access without covering or disturbing the typing area.
-* Follow the existing theme, spacing, icons, and UI/UX.
+Check `windowSoftInputMode`, `adjustResize`, keyboard insets, `KeyboardAvoidingView`, and any screen-height/absolute-position calculations if relevant.
 
-### 2. Remove Import Script
-
-Completely remove the **Import Script** button and its related import functionality/code.
-
-Remove only the Import Script feature. Do not affect PDF export, FDX/Fountain export, Scene Navigator, editor, or any other existing functionality.
-
-**Do not move, redesign, or break any other existing UI or functionality.**
+**Important:** Make only the minimal fix needed. Do not change the existing UI, styling, functionality, or other code behavior.

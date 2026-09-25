@@ -1,13 +1,16 @@
-Fix the existing Script Editor typing area.
+Fix the Android keyboard issue with the **Script Elements** components (Dialogue, Characters, Action, etc.).
 
-When the user presses **Enter**, the editor currently jumps/scolls unexpectedly.
+The Script Elements work correctly during development, but after building the Android app, they are not positioned correctly above the keyboard.
 
-Fix it so:
+Implement a proper **Android IME/Window Insets solution** that supports **Android 12 through the latest Android versions**. Detect the keyboard/IME height and adjust the Script Elements so they always remain visible above the keyboard.
 
-* Enter moves the cursor directly to the **next line**.
-* The editor should smoothly follow the cursor to its new position.
-* If the editor scrolls, it must **move back/stay at the cursor position**, not jump to the top.
-* Keep the cursor visible at all times.
-* Prevent jumping, flickering, or scrolling glitches.
-* Keep the existing typing area, formatting, and layout unchanged.
-* Do not affect, remove, or break any other existing code or functionality.
+Use modern `WindowInsetsCompat` / IME insets handling where appropriate, and maintain compatibility across Android 12+ and newer edge-to-edge Android versions. Do not rely only on `adjustResize` or fixed screen-height calculations.
+
+**Important:**
+
+* Fix only the keyboard/insets behavior.
+* Do not change the existing UI or styling.
+* Do not affect Script Elements functionality.
+* Do not affect PDF export or its format.
+* Do not modify unrelated code.
+* Keep the solution compatible with Android 12 through the latest Android versions.

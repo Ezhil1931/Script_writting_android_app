@@ -22,6 +22,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EditorSearchBar } from '../../components/EditorSearchBar';
 import { ElementToolbar } from '../../components/ElementToolbar';
 import { ExportSheet } from '../../components/ExportSheet';
+import { FilenameDialog } from '../../components/FilenameDialog';
 import { NavDrawer } from '../../components/NavDrawer';
 import { updateScriptBlocks, moveScriptToTrash } from '../../db/scripts';
 import { exportScript } from '../../exporters/exportService';
@@ -94,13 +95,26 @@ export default function EditorScreen() {
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
   const [exporting, setExporting] = useState(null);
   const [exportVisible, setExportVisible] = useState(false);
+  const [filenameVisible, setFilenameVisible] = useState(false);
+  const [filenameValue, setFilenameValue] = useState('');
+  const [filenameFormat, setFilenameFormat] = useState('pdf');
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [trashConfirmVisible, setTrashConfirmVisible] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
+  // Bottom padding that keeps the Script Elements toolbar above the keyboard.
+  // On Android this is computed from the IME event (based on WindowInsetsCompat
+  // IME insets) plus a direct measure of where the editor area's own bottom edge
+  // sits, so it stays correct whether or not Android resizes the window for the
+  // keyboard. On iOS it is just the keyboard height from the event.
   const [kbHeight, setKbHeight] = useState(0);
-  const keyboardBottom = Platform.OS === 'ios' ? kbHeight : 0;
+  // Top edge of the visible keyboard in window coordinates, as reported by the
+  // keyboard event (same coordinate space measureInWindow works in).
+  const kbTopRef = useRef(0);
+  // The editor area (ScrollView + Script Elements toolbar); measured to find the
+  // toolbar's real bottom edge once any native window resize has settled.
+  const editorAreaRef = useRef(null);
 
   const inputRefs = useRef({});
   const blockYs = useRef({});
@@ -195,21 +209,74 @@ export default function EditorScreen() {
     };
   }, [flushSave]);
 
-  // Track the on-screen keyboard height so the element toolbar always sits
-  // just above it, on every platform and screen size.
+  // Keep the Script Elements toolbar above the keyboard on every platform and
+  // screen size, using the IME's own insets instead of only relying on
+  // adjustResize or a fixed screen-height estimate.
+  //
+  // React Native builds the keyboard event's endCoordinates from Android's
+  // WindowInsetsCompat.Type.ime(): screenY is the IME's top edge in the same
+  // window coordinate space measureInWindow reports. The padding is exactly the
+  // overlap between that top edge and the editor area's real bottom edge,
+  // measured directly:
+  //
+  //   - Android 12-14 with a working window resize (adjustResize): the editor
+  //     area is already lifted by the OS, so the overlap is ~0 and almost no
+  //     padding is added.
+  //   - Android 15+ / forced edge-to-edge (no window resize): the editor area
+  //     still reaches the screen bottom, so the overlap is the full keyboard
+  //     height and we pad by that.
+  //
+  // measureInWindow runs on the show event and again whenever the editor area
+  // re-lays out, so a window resize that is still settling converges to the
+  // correct pad instead of double-counting or leaving the toolbar underneath
+  // the keyboard.
+  const measureEditorPad = useCallback(() => {
+    const node = editorAreaRef.current;
+    const kbTop = kbTopRef.current;
+    if (!kbTop || !node || typeof node.measureInWindow !== 'function') {
+      if (!kbTop) setKbHeight(0);
+      return;
+    }
+    node.measureInWindow((_x, y, _w, h) => {
+      // Only touch the pad while the keyboard is still up, ignoring the window
+      // growing back while the keyboard is being dismissed.
+      if (kbTopRef.current > 0) {
+        setKbHeight(Math.max(0, Math.round(y + h - kbTopRef.current)));
+      }
+    });
+  }, []);
+
   useEffect(() => {
-    const show = (e) => setKbHeight(e?.endCoordinates?.height ?? 0);
-    const hide = () => setKbHeight(0);
+    const show = (e) => {
+      const ec = e?.endCoordinates;
+      if (Platform.OS === 'ios') {
+        // iOS never resizes the window for the keyboard, so pad the full IME
+        // height right away.
+        setKbHeight(Math.round(ec?.height ?? 0));
+        return;
+      }
+      kbTopRef.current = ec?.screenY ?? ec?.height ?? 0;
+      measureEditorPad();
+    };
+    const hide = () => {
+      kbTopRef.current = 0;
+      setKbHeight(0);
+    };
     const subs = [
       Keyboard.addListener('keyboardWillShow', show),
       Keyboard.addListener('keyboardDidShow', show),
       Keyboard.addListener('keyboardWillHide', hide),
       Keyboard.addListener('keyboardDidHide', hide),
     ];
-    return () => {
-      subs.forEach((s) => s.remove());
-    };
-  }, []);
+    return () => subs.forEach((s) => s.remove());
+  }, [measureEditorPad]);
+
+  // Whenever the editor area re-lays out while the keyboard is up (e.g. Android
+  // finishing its window resize), re-measure so a half-settled native resize
+  // converges to the exact overlap instead of keeping a stale pad.
+  const handleEditorAreaLayout = useCallback(() => {
+    measureEditorPad();
+  }, [measureEditorPad]);
 
   const commitBlocks = useCallback(
     (updater, session) => {
@@ -292,7 +359,7 @@ export default function EditorScreen() {
   // cursor"); large corrections (the native scroll being reset to the top on
   // Enter) are applied instantly so the view never visibly travels to the top
   // and back.
-  const keepBlockVisible = (index) => {
+  const keepBlockVisible = useCallback((index) => {
     const y = blockYs.current[index];
     const vh = viewportHRef.current;
     const sy = scrollYRef.current;
@@ -311,7 +378,7 @@ export default function EditorScreen() {
     const maxScroll = Math.max(0, contentHRef.current - vh);
     const animated = Math.abs(target - sy) < vh;
     scrollRef.current?.scrollTo({ y: Math.min(target, maxScroll), animated });
-  };
+  }, []);
 
   const onFocusBlock = (index) => {
     setFocusedIndex(index);
@@ -374,6 +441,21 @@ export default function EditorScreen() {
 
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
   const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.ACTION;
+
+  // Extra bottom space applied to the editor area so the Script Elements toolbar
+  // always sits above the keyboard. On Android it is the measured overlap
+  // produced by measureEditorPad; on iOS it is the full keyboard height.
+  const editorPadBottom = kbHeight;
+
+  // Whenever the keyboard changes how much editing space remains, re-frame the
+  // focused block so the line being typed stays visible above keyboard+toolbar.
+  useEffect(() => {
+    if (editorPadBottom <= 0) return;
+    const t = setTimeout(() => {
+      if (activeIndex >= 0) keepBlockVisible(activeIndex);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [editorPadBottom, activeIndex, keepBlockVisible]);
 
   const searchQ = searchQuery.trim();
   const searchMatches = useMemo(
@@ -465,13 +547,20 @@ export default function EditorScreen() {
     setExportVisible(false);
     const snapshot = blocksRef.current.map((b) => ({ ...b }));
     if (!snapshot.some((b) => b.text.trim())) {
-      setExporting(null);
+      handledFormatRef.current = null;
       Alert.alert('Nothing to export', 'Add some screenplay content before exporting.');
       return;
     }
+    // Every format asks for a filename first via the app's custom popup.
+    setFilenameFormat(format);
+    setFilenameValue(script?.title || '');
+    setFilenameVisible(true);
+  };
+
+  const runExport = async (format, snapshot, customName) => {
     setExporting(formatLabelSafe(format));
     try {
-      await exportScript(script, snapshot, format);
+      await exportScript(script, snapshot, format, customName);
     } catch (e) {
       console.warn('export error', e);
       Alert.alert('Export failed', e?.message || 'Something went wrong while exporting.');
@@ -482,6 +571,15 @@ export default function EditorScreen() {
 
   const handledFormatRef = useRef(null);
 
+  const filenameDialogTitle =
+    filenameFormat === 'fdx'
+      ? 'Save FDX As'
+      : filenameFormat === 'fountain'
+        ? 'Save Fountain As'
+        : 'Save PDF As';
+  const filenameDialogMessage =
+    `Enter a filename for this ${filenameFormat === 'pdf' ? 'PDF' : filenameFormat === 'fdx' ? 'FDX' : 'Fountain'} export. You can edit it before saving.`;
+
   const openExportMenu = () => {
     handledFormatRef.current = null;
     setExportVisible(true);
@@ -489,6 +587,11 @@ export default function EditorScreen() {
 
   const confirmTrash = () => {
     setTrashConfirmVisible(true);
+  };
+
+  const closeFilenameDialog = () => {
+    handledFormatRef.current = null;
+    setFilenameVisible(false);
   };
 
   // Renames a character everywhere it appears as a Character cue in the
@@ -565,7 +668,11 @@ export default function EditorScreen() {
         </View>
       </View>
 
-      <View style={[styles.flex, { paddingBottom: keyboardBottom }]}>
+      <View
+        ref={editorAreaRef}
+        style={[styles.flex, { paddingBottom: editorPadBottom }]}
+        onLayout={handleEditorAreaLayout}
+      >
           <View style={styles.charactersWrap}>
             <View style={{ width: pageWidth }}>
               <CharactersSection
@@ -658,6 +765,21 @@ onLayout={(y, h) => {
           setExportVisible(false);
         }}
         onExport={handleExport}
+      />
+
+      <FilenameDialog
+        visible={filenameVisible}
+        value={filenameValue}
+        onChangeText={setFilenameValue}
+        saveLabel="Export"
+        title={filenameDialogTitle}
+        message={filenameDialogMessage}
+        onCancel={closeFilenameDialog}
+        onSave={() => {
+          if (!filenameValue.trim()) return;
+          setFilenameVisible(false);
+          runExport(filenameFormat, blocksRef.current.map((b) => ({ ...b })), filenameValue);
+        }}
       />
 
       <ConfirmDialog
@@ -753,14 +875,29 @@ function BlockRow({
       onBackspaceOnEmpty();
     }
   };
+  // A single newline burst can be reported by the native TextInput more than
+  // once while typing fast. Suppressing the exact same input within a short
+  // window guarantees it is split into exactly one new block (no duplicate
+  // lines); an id that differs, or the same id typed again later, is real new
+  // typing that must still be handled.
+  const lastSplitRef = useRef(null);
   const handleChange = (t) => {
     if (t.includes('\n')) {
+      const now = Date.now();
+      if (lastSplitRef.current && lastSplitRef.current.t === t && now - lastSplitRef.current.at < 250) {
+        return;
+      }
+      lastSplitRef.current = { t, at: now };
       const idx = t.indexOf('\n');
       const left = t.slice(0, idx);
-      const right = t.slice(idx + 1);
+      // Only the first newline starts a new block; flatten any further ones so
+      // a block never stores a line break inside its text (which would render
+      // as phantom extra lines with partial versions of the content).
+      const right = t.slice(idx + 1).replace(/\n+/g, ' ').trim();
       onChangeText(left);
       onEnter(right);
     } else {
+      lastSplitRef.current = null;
       onChangeText(t);
     }
   };

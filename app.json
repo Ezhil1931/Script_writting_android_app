@@ -21,11 +21,6 @@
       },
       "softwareKeyboardLayoutMode": "resize"
     },
-    "androidStatusBar": {
-      "backgroundColor": "#F4F3EF",
-      "barStyle": "dark-content",
-      "translucent": true
-    },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"

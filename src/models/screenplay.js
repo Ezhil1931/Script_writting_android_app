@@ -30,13 +30,15 @@ export const ELEMENT_TOOLBAR = [
   ELEMENTS.SHOT,
 ];
 
-// Smart "next element" when the user presses Enter.
+// Smart "next element" when the user presses Enter. Dialogue continues as
+// Dialogue so consecutive dialogue lines can be typed without the element
+// jumping back to Action.
 export const SMART_NEXT = {
   [ELEMENTS.SCENE_HEADING]: ELEMENTS.ACTION,
   [ELEMENTS.ACTION]: ELEMENTS.ACTION,
   [ELEMENTS.CHARACTER]: ELEMENTS.DIALOGUE,
   [ELEMENTS.PARENTHETICAL]: ELEMENTS.DIALOGUE,
-  [ELEMENTS.DIALOGUE]: ELEMENTS.ACTION,
+  [ELEMENTS.DIALOGUE]: ELEMENTS.DIALOGUE,
   [ELEMENTS.TRANSITION]: ELEMENTS.ACTION,
   [ELEMENTS.SHOT]: ELEMENTS.ACTION,
 };
