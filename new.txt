@@ -1,0 +1,32 @@
+Add support for importing **`.fdx` files** into the app.
+
+When the user opens/shares an `.fdx` file with the app:
+
+1. Receive and read the `.fdx` file.
+2. Parse the FDX XML content.
+3. Extract script information such as **Title, Author, Description**, and other available metadata.
+4. Convert the script content into the app's existing script elements:
+
+   * Scene Heading
+   * Action
+   * Character
+   * Parenthetical
+   * Dialogue
+   * Transition
+   * Shot
+   * And other supported FDX elements.
+5. Preserve the correct **order and structure** of the screenplay.
+6. Create a new script using the extracted information.
+7. Save the metadata under **Script Information** and the screenplay content in the **Script Editor**.
+8. Open the imported script in the app after import.
+
+Only process files with the **`.fdx`** extension.
+
+**Important:** Use the existing script data model, editor UI, styling, and PDF export. Do not change unrelated functionality or UI.
+After the user shares or opens an `.fdx` file with the app, **immediately show the imported script on the screen in the existing Script Editor** after parsing.
+
+The flow should be:
+
+**Share/Open FDX → Receive file → Parse FDX → Create script → Save script information/content → Open and display the imported script in the editor.**
+
+Keep the existing UI, script elements, styling, and PDF export unchanged.

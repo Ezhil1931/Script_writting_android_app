@@ -933,15 +933,41 @@ function BlockRow({
       style={[styles.blockRow, { marginTop, marginBottom }]}
       onLayout={(e) => onLayout(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
     >
-      {isParenthetical ? (
-        <View style={[styles.parentheticalRow, { paddingLeft, paddingRight }]}>
-          <Text style={[styles.parenChar, { fontFamily: blockStyles.fontFamily, fontSize: blockStyles.fontSize, lineHeight: blockStyles.lineHeight }]}>(</Text>
-          {input}
-          <Text style={[styles.parenChar, { fontFamily: blockStyles.fontFamily, fontSize: blockStyles.fontSize, lineHeight: blockStyles.lineHeight }]}>)</Text>
-        </View>
-      ) : (
-        input
-      )}
+      {/* The ( ) characters are always rendered so switching between
+          Parenthetical and any other element never remounts the TextInput
+          (a remount would drop focus and the cursor would jump to another
+          line). For non-parenthetical rows they are hidden with no size. */}
+      <View
+        style={[styles.parentheticalRow, isParenthetical && { paddingLeft, paddingRight }]}
+      >
+        <Text
+          style={[
+            styles.parenChar,
+            isParenthetical && {
+              fontFamily: blockStyles.fontFamily,
+              fontSize: blockStyles.fontSize,
+              lineHeight: blockStyles.lineHeight,
+            },
+            !isParenthetical && styles.parenHidden,
+          ]}
+        >
+          (
+        </Text>
+        {input}
+        <Text
+          style={[
+            styles.parenChar,
+            isParenthetical && {
+              fontFamily: blockStyles.fontFamily,
+              fontSize: blockStyles.fontSize,
+              lineHeight: blockStyles.lineHeight,
+            },
+            !isParenthetical && styles.parenHidden,
+          ]}
+        >
+          )
+        </Text>
+      </View>
     </View>
   );
 }
@@ -1051,6 +1077,13 @@ const styles = StyleSheet.create({
   },
   parenChar: {
     color: colors.editorMuted,
+  },
+  parenHidden: {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    opacity: 0,
+    overflow: 'hidden',
   },
   blockInput: {
     flex: 1,

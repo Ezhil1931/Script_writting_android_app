@@ -88,6 +88,7 @@ export default function HomeScreen() {
         onRequestClose={() => setMenuVisible(false)}
         title="Key Scripts"
         items={[
+          { key: 'import', icon: 'download-outline', label: 'Import .fdx', onPress: () => router.push('/import-pick') },
           { key: 'router', icon: 'map-outline', label: 'Scene Navigator', onPress: () => router.push('/router') },
           { key: 'trash', icon: 'trash-outline', label: 'Trash', onPress: () => router.push('/trash') },
           { key: 'about', icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },

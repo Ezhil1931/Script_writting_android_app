@@ -33,7 +33,20 @@
           "enableFTS": true
         }
       ],
-      "expo-sharing",
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/xml",
+              "application/xml",
+              "application/octet-stream",
+              "application/fdx"
+            ]
+          }
+        }
+      ],
       "expo-asset",
       "expo-font",
       [
