@@ -186,6 +186,74 @@ function unitAddHeight(unit, prev) {
   return h;
 }
 
+// Greedy word-wrap helper that mirrors linesForBlock() exactly (same char cap,
+// same "overflowing word starts the next line" rule), so splitting a block at a
+// line boundary keeps both halves' estimated line counts in sync with the PDF
+// renderer.
+function wrapToWordLines(words, cap) {
+  const lines = [];
+  let cur = 0;
+  let line = [];
+  for (const w of words) {
+    const token = cur === 0 ? w.length : w.length + 1;
+    if (cur + token <= cap) {
+      cur += token;
+      line.push(w);
+    } else {
+      if (line.length) lines.push(line);
+      line = [w];
+      cur = Math.min(w.length, cap);
+    }
+  }
+  if (line.length) lines.push(line);
+  return lines;
+}
+
+// Divide a block's text at the end of its `firstLines`-th wrapped line,
+// returning a head block (stays on this page) and a tail block (continues on
+// the next page).
+function splitBlockTextLines(b, cap, firstLines) {
+  const words = blockText(b).trim().split(/\s+/);
+  const lines = wrapToWordLines(words, cap);
+  const headWords = lines.slice(0, firstLines).flat();
+  const tailWords = lines.slice(firstLines).flat();
+  return {
+    head: { ...b, text: headWords.join(' ') },
+    tail: tailWords.length ? { ...b, text: tailWords.join(' ') } : null,
+  };
+}
+
+// When a keep-together unit (Character cue + Dialogue, or a lone Dialogue)
+// overflows the current page, split the Dialogue at the last line that fits so
+// its first part stays at the bottom of this page and the rest starts the next
+// page. Returns null when nothing can be split off safely — the whole unit then
+// moves to the next page, keeping Scene Heading and Character-cue units atomic.
+function splitDialogueOverflow(unit, used, last) {
+  const dialIdx = unit.findIndex((b) => b.type === ELEMENTS.DIALOGUE);
+  if (dialIdx === -1) return null;
+  const placed = [];
+  let prev = last;
+  let u = used;
+  for (let k = 0; k < dialIdx; k++) {
+    const h = addHeight(unit[k], prev);
+    if (u + h > PAGE_BUDGET) return null;
+    u += h;
+    placed.push(unit[k]);
+    prev = unit[k];
+  }
+  const dial = unit[dialIdx];
+  const dialLines = linesForBlock(dial);
+  const gap = prev
+    ? Math.max(pdfMargins(prev.type).bottom || 0, pdfMargins(ELEMENTS.DIALOGUE).top || 0)
+    : pdfMargins(ELEMENTS.DIALOGUE).top || 0;
+  const availLines = Math.floor((PAGE_BUDGET - u - gap) / LINE_H);
+  if (availLines < 1 || availLines >= dialLines) return null;
+  const cap = Math.max(1, Math.floor(widthInPx(ELEMENTS.DIALOGUE) / CHAR_W));
+  const { head, tail } = splitBlockTextLines(dial, cap, availLines);
+  const rest = [tail, ...unit.slice(dialIdx + 1)];
+  return { placed: [...placed, head], rest };
+}
+
 function paginate(blocks) {
   const units = splitOversizedUnits(buildUnits(blocks));
   const pages = [];
@@ -210,14 +278,29 @@ function paginate(blocks) {
     current.push(...unit);
   };
 
-  for (const unit of units) {
+  let i = 0;
+  while (i < units.length) {
+    const unit = units[i];
     // Move to the next page only when the current page is actually full.
-    // Units are atomic (heading+content, character+dialogue), so no content
-    // is split across the break and nothing is lost or duplicated.
+    // Scene Heading and Character-cue units are atomic (heading + its content,
+    // cue + its dialogue), so a heading is never left stranded at the very
+    // bottom of a page and a cue is never split from its first line. A long
+    // Dialogue, however, splits across the break: the lines that fit stay at
+    // the bottom of this page and the remainder starts the next page instead
+    // of the whole Dialogue being pushed over.
     if (used + unitAddHeight(unit, last) > PAGE_BUDGET) {
+      const split = splitDialogueOverflow(unit, used, last);
+      if (split) {
+        placeUnit(split.placed);
+        pushPage();
+        placeUnit(split.rest);
+        i += 1;
+        continue;
+      }
       pushPage();
     }
     placeUnit(unit);
+    i += 1;
   }
   pushPage();
   return pages;

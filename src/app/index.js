@@ -1,16 +1,17 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
-import { MenuSheet } from '../components/MenuSheet';
 import { NavDrawer } from '../components/NavDrawer';
+import { OnboardingSlider } from '../components/OnboardingSlider';
 import { ScriptCard } from '../components/ScriptCard';
 import { ScriptInfoSheet } from '../components/ScriptInfoSheet';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { moveScriptToTrash, updateScriptMeta } from '../db/scripts';
 import { useScripts } from '../hooks/useScripts';
 import { colors, radius, spacing } from '../theme/colors';
@@ -20,7 +21,6 @@ const CONTENT_MAX_WIDTH = 560;
 export default function HomeScreen() {
   const db = useSQLiteContext();
   const { scripts, loading, search, setSearch, reload } = useScripts();
-  const [menuScript, setMenuScript] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [trashTarget, setTrashTarget] = useState(null);
@@ -28,8 +28,15 @@ export default function HomeScreen() {
   const [infoTitle, setInfoTitle] = useState('');
   const [infoDesc, setInfoDesc] = useState('');
   const [infoAuthor, setInfoAuthor] = useState('');
+  const [expandedId, setExpandedId] = useState(null);
+  // Onboarding — show every time for now (set to false after testing)
+  const [onboardingVisible, setOnboardingVisible] = useState(true);
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.md * 2);
+
+  const toggleExpanded = useCallback((id) => {
+    setExpandedId((prev) => (prev === id ? null : id));
+  }, []);
 
   const searchResults = useCallback(() => {
     const q = search.trim().toLowerCase();
@@ -42,21 +49,13 @@ export default function HomeScreen() {
     );
   }, [scripts, search]);
 
-  const confirmTrash = (script) => {
-    setMenuScript(null);
-    setTrashTarget(script);
-  };
-
   const startEdit = (script) => {
-    setMenuScript(null);
     setEditingScript(script);
     setInfoTitle(script?.title || '');
     setInfoDesc(script?.description || '');
     setInfoAuthor(script?.author || '');
   };
 
-  // Saves the edited information to the same script and refreshes the list so
-  // the updates appear immediately on this page (and everywhere it loads).
   const saveInfo = async () => {
     if (!editingScript) return;
     try {
@@ -89,7 +88,7 @@ export default function HomeScreen() {
         title="Key Scripts"
         items={[
           { key: 'import', icon: 'download-outline', label: 'Import .fdx', onPress: () => router.push('/import-pick') },
-          { key: 'router', icon: 'map-outline', label: 'Scene Navigator', onPress: () => router.push('/router') },
+          { key: 'theme', icon: 'contrast-outline', label: 'Dark Mode', node: <ThemeToggle /> },
           { key: 'trash', icon: 'trash-outline', label: 'Trash', onPress: () => router.push('/trash') },
           { key: 'about', icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },
         ]}
@@ -131,8 +130,15 @@ export default function HomeScreen() {
         renderItem={({ item }) => (
           <ScriptCard
             script={item}
+            expanded={expandedId === item.id}
+            onToggle={() => toggleExpanded(item.id)}
             onOpen={() => router.push(`/editor/${item.id}`)}
-            onMenu={() => setMenuScript(item)}
+            onEdit={() => startEdit(item)}
+            onCharacters={() => router.push(`/characters?script=${item.id}`)}
+            onLocations={() => router.push(`/locations?script=${item.id}`)}
+            onProps={() => router.push(`/props?script=${item.id}`)}
+            onSceneBreakdown={() => router.push(`/router/${item.id}`)}
+            onTrash={() => setTrashTarget(item)}
           />
         )}
       />
@@ -143,18 +149,10 @@ export default function HomeScreen() {
         </Pressable>
       </View>
 
-      <MenuSheet
-        visible={!!menuScript}
-        onClose={() => setMenuScript(null)}
-        title={menuScript?.title}
-        options={[
-          {
-            label: 'Open',
-            onPress: () => menuScript && router.push(`/editor/${menuScript.id}`),
-          },
-          { label: 'Edit', onPress: () => startEdit(menuScript) },
-          { label: 'Move to Trash', destructive: true, onPress: () => confirmTrash(menuScript) },
-        ]}
+      {/* Onboarding slides — shown on every launch for now */}
+      <OnboardingSlider
+        visible={onboardingVisible}
+        onDone={() => setOnboardingVisible(false)}
       />
 
       <ConfirmDialog
@@ -188,21 +186,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  trashBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-  },
-  trashText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.ink,
-  },
+  safe: { flex: 1, backgroundColor: colors.background },
   menuBtn: {
     width: 40,
     height: 40,
@@ -235,7 +219,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     maxWidth: CONTENT_MAX_WIDTH - spacing.md * 2,
     minWidth: 220,
-    gap: spacing.sm,
   },
   fab: {
     backgroundColor: colors.ink,
@@ -248,9 +231,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
-  fabText: {
-    color: colors.surface,
-    fontSize: 15,
-    fontWeight: '700',
-  },
+  fabText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
 });

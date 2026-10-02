@@ -14,12 +14,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Bottom sheet for editing a script's information (title, description,
 // author). Slides up from the bottom like the export sheet so it never sits
 // awkwardly inside the page layout.
 export function ScriptInfoSheet({ visible, title, description, author, onChangeTitle, onChangeDescription, onChangeAuthor, onCancel, onSave }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [mounted, setMounted] = useState(false);
   const [opacity] = useState(() => new Animated.Value(0));
   const [translateY] = useState(() => new Animated.Value(320));
@@ -107,75 +110,77 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingTop: spacing.lg,
-    paddingHorizontal: spacing.lg,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.ink,
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.inkMuted,
-    marginTop: spacing.md,
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: colors.background,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: colors.ink,
-  },
-  multiline: {
-    minHeight: 80,
-    textAlignVertical: 'top',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.lg,
-  },
-  cancelBtn: {
-    flex: 1,
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.pill,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  cancelText: { fontSize: 15, fontWeight: '600', color: colors.ink },
-  saveBtn: {
-    flex: 1,
-    backgroundColor: colors.ink,
-    borderRadius: radius.pill,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  saveText: { fontSize: 15, fontWeight: '700', color: colors.surface },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    flex: { flex: 1, justifyContent: 'flex-end' },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
+    sheet: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: radius.lg,
+      borderTopRightRadius: radius.lg,
+      paddingTop: spacing.lg,
+      paddingHorizontal: spacing.lg,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.ink,
+    },
+    closeBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: c.inkMuted,
+      marginTop: spacing.md,
+      marginBottom: 6,
+    },
+    input: {
+      backgroundColor: c.background,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: c.ink,
+    },
+    multiline: {
+      minHeight: 80,
+      textAlignVertical: 'top',
+    },
+    actions: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginTop: spacing.lg,
+    },
+    cancelBtn: {
+      flex: 1,
+      backgroundColor: c.surfaceMuted,
+      borderRadius: radius.pill,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    cancelText: { fontSize: 15, fontWeight: '600', color: c.ink },
+    saveBtn: {
+      flex: 1,
+      backgroundColor: c.ink,
+      borderRadius: radius.pill,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    saveText: { fontSize: 15, fontWeight: '700', color: c.surface },
+  }));
+}

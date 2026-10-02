@@ -1,0 +1,120 @@
+import { TRASH_RETENTION_MS } from './database';
+import { parseBlocks, serialiseBlocks, ELEMENTS } from '../models/screenplay';
+import { getScript, updateScriptBlocks } from './scripts';
+
+// Scene-level helpers for the Scene Navigator. A "scene" is a Scene Heading
+// block plus everything that follows it up to the next Scene Heading. Deleted
+// scenes go to the scene_trash table (kept 10 days) instead of being removed
+// permanently, and restored scenes are re-inserted at their original position.
+
+// Indices of a scene's block range, or null when the heading is not present.
+export function sceneRange(blocks, headingId) {
+  const start = blocks.findIndex((b) => b.id === headingId);
+  if (start < 0) return null;
+  const next = blocks.findIndex(
+    (b, j) => j > start && b.type === ELEMENTS.SCENE_HEADING && b.text.trim()
+  );
+  const end = next < 0 ? blocks.length : next;
+  return { start, end };
+}
+
+// Remove a scene's whole block range from the screenplay.
+export function removeSceneRange(blocks, headingId) {
+  const r = sceneRange(blocks, headingId);
+  if (!r) return blocks;
+  return [...blocks.slice(0, r.start), ...blocks.slice(r.end)];
+}
+
+// Move a scene so its heading sits at scene position `toIndex` (0-based; may be
+// up to the number of scenes, meaning the end of the list). Other scenes shift
+// to fill the gap. Scene numbering is derived from list order, so reordering
+// automatically renumbers scenes as 1, 2, 3….
+export function moveSceneGroup(blocks, headingId, toIndex) {
+  const r = sceneRange(blocks, headingId);
+  if (!r) return blocks;
+  const group = blocks.slice(r.start, r.end);
+  const rest = [...blocks.slice(0, r.start), ...blocks.slice(r.end)];
+  let insertAt = rest.length;
+  let seen = 0;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i].type === ELEMENTS.SCENE_HEADING && rest[i].text.trim() && seen++ === toIndex) {
+      insertAt = i;
+      break;
+    }
+  }
+  return [...rest.slice(0, insertAt), ...group, ...rest.slice(insertAt)];
+}
+
+export async function addSceneToTrash(db, { scriptId, group, headingId, position, deletedAt = Date.now() }) {
+  const headingBlock = group[0] || {};
+  await db.runAsync(
+    `INSERT INTO scene_trash (id, scriptId, blocks, name, heading, position, deletedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    headingId,
+    scriptId,
+    JSON.stringify(serialiseBlocks(group)),
+    headingBlock.name || '',
+    headingBlock.text || '',
+    position,
+    deletedAt
+  );
+}
+
+export async function listSceneTrash(db, scriptId) {
+  const rows = await db.getAllAsync(
+    `SELECT * FROM scene_trash WHERE scriptId = ? ORDER BY deletedAt DESC`,
+    scriptId
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    scriptId: row.scriptId,
+    name: row.name,
+    heading: row.heading,
+    position: row.position,
+    deletedAt: row.deletedAt,
+    headingBlockId: row.id,
+    blocks: parseBlocks(JSON.parse(row.blocks || '[]')),
+  }));
+}
+
+// Bring a trashed scene back into its screenplay at the position it was deleted
+// from (clamped to the current scene count). Returns false when the scene or its
+// script no longer exists.
+export async function restoreSceneFromTrash(db, id) {
+  const row = await db.getFirstAsync(`SELECT * FROM scene_trash WHERE id = ?`, id);
+  if (!row) return false;
+  const script = await getScript(db, row.scriptId);
+  if (!script) return false;
+  const group = parseBlocks(JSON.parse(row.blocks || '[]'));
+  if (!group.length || group[0].type !== ELEMENTS.SCENE_HEADING) return false;
+  const blocks = script.content;
+  const restHeadings = blocks.reduce((count, b) => {
+    if (b.type === ELEMENTS.SCENE_HEADING && b.text.trim()) count += 1;
+    return count;
+  }, 0);
+  const position = Math.max(0, Math.min(Number(row.position) || 0, restHeadings));
+  await updateScriptBlocks(db, row.scriptId, insertSceneGroup(blocks, group, position));
+  await db.runAsync(`DELETE FROM scene_trash WHERE id = ?`, id);
+  return true;
+}
+
+function insertSceneGroup(blocks, group, position) {
+  let insertAt = blocks.length;
+  let seen = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].type === ELEMENTS.SCENE_HEADING && blocks[i].text.trim() && seen++ === position) {
+      insertAt = i;
+      break;
+    }
+  }
+  return [...blocks.slice(0, insertAt), ...group, ...blocks.slice(insertAt)];
+}
+
+export async function deleteSceneFromTrashForever(db, id) {
+  await db.runAsync(`DELETE FROM scene_trash WHERE id = ?`, id);
+}
+
+export async function purgeExpiredSceneTrash(db) {
+  const cutoff = Date.now() - TRASH_RETENTION_MS;
+  await db.runAsync(`DELETE FROM scene_trash WHERE deletedAt < ?`, cutoff);
+}

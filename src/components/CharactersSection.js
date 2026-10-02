@@ -1,17 +1,35 @@
 import { useEffect, useState } from 'react';
-import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SCREENPLAY_FORMATS } from '../format/screenplayFormats';
 import { ELEMENTS } from '../models/screenplay';
-import { colors, radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing, shadow } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
+
+// Max height the expanded list animates to (matches the inner ScrollView).
+const OPEN_HEIGHT = 240;
 
 // Collapsible "Characters" listing on the editor screen.
 // Character names reuse the screenplay Character typography (Courier Prime,
-// bold, uppercase) so the list matches the editor exactly.
+// bold, uppercase) so the list matches the editor exactly. The section grows
+// and collapses with a smooth height animation instead of a sudden jump.
 export function CharactersSection({ characters, expanded = false, onToggle, onRenameCharacter }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const fmt = SCREENPLAY_FORMATS[ELEMENTS.CHARACTER];
   const expandedState = expanded;
   const toggle = onToggle ?? (() => {});
+
+  const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
+
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: expanded ? 1 : 0,
+      duration: 300,
+      easing: expanded ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [expanded, progress]);
 
   const [renameTarget, setRenameTarget] = useState(null);
   const [renameText, setRenameText] = useState('');
@@ -43,8 +61,17 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
         <Text style={styles.arrow}>{expandedState ? '↑' : '↓'}</Text>
       </Pressable>
 
-      {expandedState ? (
-        characters.length > 0 ? (
+      <Animated.View
+        style={[
+          styles.listWrap,
+          {
+            maxHeight: progress.interpolate({ inputRange: [0, 1], outputRange: [0, OPEN_HEIGHT] }),
+            opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
+            transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
+          },
+        ]}
+      >
+        {characters.length > 0 ? (
           <ScrollView style={styles.listScroll} contentContainerStyle={styles.list} nestedScrollEnabled>
             {characters.map((name, index) => (
               <View
@@ -70,8 +97,8 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
           </ScrollView>
         ) : (
           <Text style={styles.empty}>No characters yet…</Text>
-        )
-      ) : null}
+        )}
+      </Animated.View>
 
       <CharacterRenameDialog
         visible={renameTarget != null}
@@ -85,6 +112,8 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
 }
 
 function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
 
@@ -119,7 +148,7 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
             autoCorrect={false}
             placeholder="Character name"
             placeholderTextColor={colors.editorMuted}
-            selectionColor={colors.accent}
+            selectionColor={colors.selection}
             returnKeyType="done"
             onSubmitEditing={() => canSave && onSave()}
           />
@@ -146,154 +175,159 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    width: '100%',
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    ...shadow.card,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  headerPressed: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.ink,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  arrow: {
-    fontSize: 18,
-    lineHeight: 22,
-    color: colors.accent,
-    fontWeight: '700',
-  },
-  listScroll: {
-    maxHeight: 240,
-  },
-  list: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm + 2,
-  },
-  rowBorder: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-  },
-  name: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.editorInk,
-  },
-  editBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editBtnPressed: { backgroundColor: colors.surfacePressed },
-  empty: {
-    fontSize: 12,
-    color: colors.inkMuted,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  dialogBackdrop: {
-    flex: 1,
-    backgroundColor: colors.scrim,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  dialogCard: {
-    width: '100%',
-    maxWidth: 360,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.xl,
-    alignItems: 'center',
-    ...shadow.card,
-    shadowOpacity: 0.18,
-    shadowRadius: 20,
-    elevation: 12,
-  },
-  dialogIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  dialogTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.ink,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  dialogMessage: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    marginBottom: spacing.lg,
-  },
-  dialogInput: {
-    width: '100%',
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: colors.ink,
-    fontFamily: SCREENPLAY_FORMATS[ELEMENTS.CHARACTER].fontFamily,
-    marginBottom: spacing.lg,
-  },
-  dialogActions: {
-    flexDirection: 'row',
-    width: '100%',
-    gap: spacing.sm,
-  },
-  dialogBtn: {
-    flex: 1,
-    alignItems: 'center',
-    borderRadius: radius.md,
-    paddingVertical: 12,
-  },
-  dialogBtnPressed: { opacity: 0.85 },
-  dialogCancelBtn: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  dialogCancelText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  dialogSaveBtn: {
-    backgroundColor: colors.accent,
-  },
-  dialogSaveText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.surface,
-  },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    card: {
+      width: '100%',
+      backgroundColor: c.surface,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      ...shadow.card,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
+    },
+    headerPressed: {
+      backgroundColor: c.surfaceMuted,
+    },
+    title: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.ink,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    arrow: {
+      fontSize: 18,
+      lineHeight: 22,
+      color: c.accent,
+      fontWeight: '700',
+    },
+    listWrap: {
+      overflow: 'hidden',
+    },
+    listScroll: {
+      maxHeight: 240,
+    },
+    list: {
+      paddingHorizontal: spacing.lg,
+      paddingBottom: spacing.md,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      paddingVertical: spacing.sm + 2,
+    },
+    rowBorder: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.line,
+    },
+    name: {
+      flex: 1,
+      fontSize: 12,
+      color: c.editorInk,
+    },
+    editBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    editBtnPressed: { backgroundColor: c.surfacePressed },
+    empty: {
+      fontSize: 12,
+      color: c.inkMuted,
+      paddingHorizontal: spacing.lg,
+      paddingBottom: spacing.md,
+    },
+    dialogBackdrop: {
+      flex: 1,
+      backgroundColor: c.scrim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    dialogCard: {
+      width: '100%',
+      maxWidth: 360,
+      backgroundColor: c.surface,
+      borderRadius: radius.lg,
+      padding: spacing.xl,
+      alignItems: 'center',
+      ...shadow.card,
+      shadowOpacity: 0.18,
+      shadowRadius: 20,
+      elevation: 12,
+    },
+    dialogIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: radius.pill,
+      backgroundColor: c.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.md,
+    },
+    dialogTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.ink,
+      textAlign: 'center',
+      marginBottom: spacing.sm,
+    },
+    dialogMessage: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: c.inkMuted,
+      textAlign: 'center',
+      marginBottom: spacing.lg,
+    },
+    dialogInput: {
+      width: '100%',
+      backgroundColor: c.surfaceMuted,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.ink,
+      fontFamily: SCREENPLAY_FORMATS[ELEMENTS.CHARACTER].fontFamily,
+      marginBottom: spacing.lg,
+    },
+    dialogActions: {
+      flexDirection: 'row',
+      width: '100%',
+      gap: spacing.sm,
+    },
+    dialogBtn: {
+      flex: 1,
+      alignItems: 'center',
+      borderRadius: radius.md,
+      paddingVertical: 12,
+    },
+    dialogBtnPressed: { opacity: 0.85 },
+    dialogCancelBtn: {
+      backgroundColor: c.surfaceMuted,
+    },
+    dialogCancelText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.ink,
+    },
+    dialogSaveBtn: {
+      backgroundColor: c.accent,
+    },
+    dialogSaveText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.surface,
+    },
+  }));
+}

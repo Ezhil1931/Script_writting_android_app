@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing, shadow } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const DRAWER_MAX_WIDTH = 320;
 const DRAWER_WIDTH_RATIO = 0.84;
@@ -20,6 +21,8 @@ const DRAWER_WIDTH_RATIO = 0.84;
 // outside tap, Android back button, or the close button. Stays inside the safe
 // area and is fully responsive on phones and tablets.
 export function NavDrawer({ visible, onRequestClose, title, items = [] }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const drawerWidth = Math.min(DRAWER_MAX_WIDTH, Math.round(width * DRAWER_WIDTH_RATIO));
@@ -107,6 +110,9 @@ export function NavDrawer({ visible, onRequestClose, title, items = [] }) {
               <Pressable
                 key={item.key}
                 onPress={() => {
+                  // Items that render their own trailing control (item.node)
+                  // handle themselves and keep the drawer open.
+                  if (item.node) return;
                   onRequestClose();
                   item.onPress?.();
                 }}
@@ -115,8 +121,9 @@ export function NavDrawer({ visible, onRequestClose, title, items = [] }) {
                   item.destructive && styles.itemDestructive,
                   pressed && styles.itemPressed,
                 ]}
-                accessibilityRole="button"
-                accessibilityLabel={item.label}
+                accessibilityRole={item.node ? undefined : 'button'}
+                accessibilityLabel={item.node ? undefined : item.label}
+                accessible={!item.node}
               >
                 <View style={[styles.itemIcon, item.destructive && styles.itemIconDestructive]}>
                   <Ionicons
@@ -125,9 +132,13 @@ export function NavDrawer({ visible, onRequestClose, title, items = [] }) {
                     color={item.destructive ? colors.danger : colors.accentDeep}
                   />
                 </View>
-                <Text style={[styles.itemText, item.destructive && styles.itemTextDestructive]}>
-                  {item.label}
-                </Text>
+                {item.node ? (
+                  <View style={styles.itemControl}>{item.node}</View>
+                ) : (
+                  <Text style={[styles.itemText, item.destructive && styles.itemTextDestructive]}>
+                    {item.label}
+                  </Text>
+                )}
               </Pressable>
             ))}
           </View>
@@ -137,79 +148,85 @@ export function NavDrawer({ visible, onRequestClose, title, items = [] }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
-  drawer: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    backgroundColor: colors.surface,
-    ...shadow.card,
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    elevation: 16,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    flex: 1,
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.ink,
-    flex: 1,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.line,
-    marginBottom: spacing.md,
-  },
-  items: {
-    paddingHorizontal: spacing.md,
-    gap: spacing.xs,
-  },
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    borderRadius: radius.md,
-  },
-  itemPressed: { backgroundColor: colors.surfaceMuted },
-  itemDestructive: {},
-  itemIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemIconDestructive: { backgroundColor: colors.dangerSoft },
-  itemText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  itemTextDestructive: { color: colors.danger },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    container: { flex: 1 },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
+    drawer: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      backgroundColor: c.surface,
+      ...shadow.card,
+      shadowOpacity: 0.18,
+      shadowRadius: 16,
+      elevation: 16,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      marginBottom: spacing.md,
+    },
+    brand: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      flex: 1,
+    },
+    title: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: c.ink,
+      flex: 1,
+    },
+    closeBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: c.line,
+      marginBottom: spacing.md,
+    },
+    items: {
+      paddingHorizontal: spacing.md,
+      gap: spacing.xs,
+    },
+    item: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      borderRadius: radius.md,
+    },
+    itemPressed: { backgroundColor: c.surfaceMuted },
+    itemDestructive: {},
+    itemIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.pill,
+      backgroundColor: c.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    itemIconDestructive: { backgroundColor: c.dangerSoft },
+    itemText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.ink,
+    },
+    itemControl: {
+      flex: 1,
+      alignItems: 'flex-end',
+    },
+    itemTextDestructive: { color: c.danger },
+  }));
+}

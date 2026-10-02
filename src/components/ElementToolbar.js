@@ -3,11 +3,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ELEMENT_TOOLBAR } from '../models/screenplay';
 import { SCREENPLAY_FORMATS } from '../format/screenplayFormats';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const ELEMENT_ICONS = {
   scene_heading: 'film-outline',
-  action: 'text-outline',
+  action: 'play-forward-outline',
   character: 'person-outline',
   parenthetical: 'chatbox-outline',
   dialogue: 'chatbubble-outline',
@@ -15,7 +16,9 @@ const ELEMENT_ICONS = {
   shot: 'videocam-outline',
 };
 
-export const ElementToolbar = forwardRef(function ElementToolbar({ active, onSelect, bottomInset = 0 }, ref) {
+export const ElementToolbar = forwardRef(function ElementToolbar({ active, onSelect, bottomInset = 0, disabledKeys = [] }, ref) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.wrap, { transform: [{ translateY: -bottomInset }] }]}>
       <ScrollView
@@ -27,23 +30,30 @@ export const ElementToolbar = forwardRef(function ElementToolbar({ active, onSel
       >
         {ELEMENT_TOOLBAR.map((key) => {
           const f = SCREENPLAY_FORMATS[key];
-          const isActive = active === key;
+          const isDisabled = disabledKeys.includes(key);
+          const isActive = active === key && !isDisabled;
           return (
             <Pressable
               key={key}
               onPress={() => onSelect(key)}
+              disabled={isDisabled}
               style={({ pressed }) => [
                 styles.btn,
+                isDisabled && styles.btnDisabled,
                 isActive && styles.btnActive,
-                pressed && !isActive && styles.btnPressed,
+                pressed && !isActive && !isDisabled && styles.btnPressed,
               ]}
             >
               <Ionicons
                 name={ELEMENT_ICONS[key]}
                 size={15}
-                color={isActive ? colors.surface : colors.accentDeep}
+                color={isDisabled ? colors.inkFaint : isActive ? colors.surface : colors.accentDeep}
               />
-              <Text style={[styles.btnText, isActive && styles.btnTextActive]}>{f.label}</Text>
+              <Text
+                style={[styles.btnText, isActive && styles.btnTextActive, isDisabled && styles.btnTextDisabled]}
+              >
+                {f.label}
+              </Text>
               {isActive ? <View style={styles.dot} /> : null}
             </Pressable>
           );
@@ -53,45 +63,53 @@ export const ElementToolbar = forwardRef(function ElementToolbar({ active, onSel
   );
 });
 
-const styles = StyleSheet.create({
-  wrap: {
-    backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.lineStrong,
-    paddingVertical: spacing.sm,
-  },
-  row: {
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
-    alignItems: 'center',
-  },
-  btn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-  },
-  btnActive: {
-    backgroundColor: colors.ink,
-  },
-  btnPressed: {
-    backgroundColor: colors.surfacePressed,
-  },
-  btnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  btnTextActive: {
-    color: colors.surface,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    wrap: {
+      backgroundColor: c.surface,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.lineStrong,
+      paddingVertical: spacing.sm,
+    },
+    row: {
+      paddingHorizontal: spacing.md,
+      gap: spacing.sm,
+      alignItems: 'center',
+    },
+    btn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+    },
+    btnActive: {
+      backgroundColor: c.ink,
+    },
+    btnPressed: {
+      backgroundColor: c.surfacePressed,
+    },
+    btnDisabled: {
+      backgroundColor: c.line,
+    },
+    btnText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: c.ink,
+    },
+    btnTextActive: {
+      color: c.surface,
+    },
+    btnTextDisabled: {
+      color: c.inkFaint,
+    },
+    dot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: c.accent,
+    },
+  }));
+}

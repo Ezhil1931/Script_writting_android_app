@@ -1,32 +1,146 @@
-Add support for importing **`.fdx` files** into the app.
+Update the existing Locations and Props UI to make it much easier for writers and directors to understand.
 
-When the user opens/shares an `.fdx` file with the app:
+### Main change
 
-1. Receive and read the `.fdx` file.
-2. Parse the FDX XML content.
-3. Extract script information such as **Title, Author, Description**, and other available metadata.
-4. Convert the script content into the app's existing script elements:
+Rename the user-facing feature to:
 
-   * Scene Heading
-   * Action
-   * Character
-   * Parenthetical
-   * Dialogue
-   * Transition
-   * Shot
-   * And other supported FDX elements.
-5. Preserve the correct **order and structure** of the screenplay.
-6. Create a new script using the extracted information.
-7. Save the metadata under **Script Information** and the screenplay content in the **Script Editor**.
-8. Open the imported script in the app after import.
+**Scene Breakdown**
 
-Only process files with the **`.fdx`** extension.
+Do not present Locations and Props as major standalone navigation items.
 
-**Important:** Use the existing script data model, editor UI, styling, and PDF export. Do not change unrelated functionality or UI.
-After the user shares or opens an `.fdx` file with the app, **immediately show the imported script on the screen in the existing Script Editor** after parsing.
+The user should think:
+
+**“What does this scene need?”**
+
+not:
+
+**“How do I manage locations and props?”**
+
+### Scene Navigator
+
+Keep the existing Scene Navigator.
+
+For every scene, add a simple:
+
+**Scene Breakdown**
+
+button/link.
+
+Example:
+
+Scene 05
+INT. COFFEE SHOP — DAY
+
+[ Scene Breakdown ]
+
+When opened, show a simple compact panel:
+
+**Scene Breakdown**
+
+📍 Location
+Coffee Shop
+
+🎒 Props
+Phone
+Coffee Cup
+Letter
+
+👤 Characters
+Ravi
+Maya
+
+📝 Notes
+Ravi gives Maya the letter.
+
+### Editing
+
+Each section should have a simple edit action.
+
+For example:
+
+**Location**
+Coffee Shop        Edit
+
+**Props**
+Phone
+Coffee Cup
+Letter             + Add
+
+Allow the user to:
+
+* Add
+* Edit
+* Remove
+
+Keep the interaction very simple.
+
+### Important UX rule
+
+Do NOT make the user navigate to another page just to manage these things.
+
+The scene should remain the center of the experience.
 
 The flow should be:
 
-**Share/Open FDX → Receive file → Parse FDX → Create script → Save script information/content → Open and display the imported script in the editor.**
+**Scene → Scene Breakdown → Location / Props / Characters / Notes**
 
-Keep the existing UI, script elements, styling, and PDF export unchanged.
+### Locations and Props data
+
+Keep the existing underlying relationships and data model.
+
+A location can still be reused across multiple scenes.
+
+A prop can still be reused across multiple scenes.
+
+But the UI should show them primarily through the scenes where they are used.
+
+Example:
+
+**Scene 05**
+Location: Coffee Shop
+Props: Phone, Letter
+
+**Scene 09**
+Location: Coffee Shop
+Props: Phone
+
+The same Coffee Shop and Phone can be reused without creating duplicates.
+
+### Optional overview
+
+If the existing app already has a Locations or Props overview, keep it as a secondary/overview feature.
+
+Do not make it the primary workflow.
+
+The primary workflow must always be:
+
+**Open Scene → Scene Breakdown → Manage what belongs to that scene**
+
+### Visual design
+
+Make the UI feel like a natural part of the existing scene editor.
+
+* Follow the existing theme exactly.
+* Reuse existing cards, buttons, icons, typography, spacing, modals and dropdowns.
+* Avoid large dashboards.
+* Avoid complicated tables.
+* Avoid too many buttons.
+* Use clear everyday labels.
+* Keep sections compact.
+* Make the most important information visible immediately.
+* Use progressive disclosure: show basic information first and details only when opened.
+
+### Final UI goal
+
+A user should be able to open any scene and understand within a few seconds:
+
+**Where is this scene?**
+**Who is in it?**
+**What does it need?**
+**What notes do I have?**
+
+Do not change the existing functionality or data relationships.
+
+Do not rebuild unrelated parts of the application.
+
+Only simplify and reorganize the existing UI around the concept of **Scene Breakdown**.

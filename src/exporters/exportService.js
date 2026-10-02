@@ -4,11 +4,17 @@ import { sanitizeFilename } from '../utils/filename';
 import { exportToPdf } from './pdf';
 import { generateFdx } from './fdx';
 import { generateFountain } from './fountain';
+import { generateTxt } from './txt';
+import { generateHtml } from './html';
+import { generateDocx } from './docx';
 
 export const EXPORT_FORMATS = {
   PDF: 'pdf',
   FDX: 'fdx',
   FOUNTAIN: 'fountain',
+  DOCX: 'docx',
+  TXT: 'txt',
+  HTML: 'html',
 };
 
 export const EXPORT_FORMAT_LIST = [
@@ -18,6 +24,7 @@ export const EXPORT_FORMAT_LIST = [
     extension: '.pdf',
     subtitle: 'Portable Document Format',
     description: 'Professional screenplay PDF with screenplay formatting.',
+    compact: false,
   },
   {
     id: EXPORT_FORMATS.FDX,
@@ -25,6 +32,7 @@ export const EXPORT_FORMAT_LIST = [
     extension: '.fdx',
     subtitle: 'Final Draft XML',
     description: 'XML-based screenplay document format compatible with Final Draft and other screenplay software.',
+    compact: false,
   },
   {
     id: EXPORT_FORMATS.FOUNTAIN,
@@ -32,6 +40,31 @@ export const EXPORT_FORMAT_LIST = [
     extension: '.fountain',
     subtitle: 'Plain-text screenplay format',
     description: 'Plain-text screenplay markup format.',
+    compact: false,
+  },
+  {
+    id: EXPORT_FORMATS.DOCX,
+    title: 'DOCX',
+    extension: '.docx',
+    subtitle: 'Word Document',
+    description: 'Microsoft Word format.',
+    compact: true,
+  },
+  {
+    id: EXPORT_FORMATS.TXT,
+    title: 'TXT',
+    extension: '.txt',
+    subtitle: 'Plain Text',
+    description: 'Simple plain text with screenplay spacing.',
+    compact: true,
+  },
+  {
+    id: EXPORT_FORMATS.HTML,
+    title: 'HTML',
+    extension: '.html',
+    subtitle: 'Web Page',
+    description: 'Formatted HTML for web browsers.',
+    compact: true,
   },
 ];
 
@@ -39,6 +72,9 @@ const MIME = {
   pdf: 'application/pdf',
   fdx: 'application/xml',
   fountain: 'text/plain',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain',
+  html: 'text/html',
 };
 
 // Decode a base64 payload into a Uint8Array without relying on device atob.
@@ -84,6 +120,16 @@ function writeBinaryFile(filename, base64) {
   return verifyFile(file);
 }
 
+// Write a binary file from a raw Uint8Array (e.g. DOCX).
+function writeBinaryFileFromBytes(filename, bytes) {
+  if (!bytes || bytes.length === 0) throw new Error('Generator produced an empty document.');
+  const file = new File(Paths.cache, filename);
+  if (file.exists) file.delete();
+  file.create({ overwrite: true, intermediates: true });
+  file.write(bytes);
+  return verifyFile(file);
+}
+
 // Ensure the file actually exists, has content, and can be read back.
 function verifyFile(file) {
   if (!file.exists) {
@@ -113,8 +159,7 @@ async function shareFile(file, format) {
   const uri = file.uri.startsWith('file://') ? file.uri : `file://${file.uri}`;
   await Sharing.shareAsync(uri, {
     mimeType: MIME[format] || 'application/octet-stream',
-    dialogTitle: 'Export screenplay',
-    UTI: format === 'pdf' ? 'com.adobe.pdf' : 'public.xml',
+    dialogTitle: 'Save or share screenplay',
   });
 }
 
@@ -127,9 +172,7 @@ export async function exportScript(script, blocks, format, customName) {
     throw new Error('This script has no content to export.');
   }
   const raw = sanitizeFilename(customName ?? script.title);
-  // If the user already typed the extension, strip it once so it is not
-  // duplicated as "<name>.pdf.pdf".
-  const base = raw.replace(/\.(pdf|fdx|fountain)$/i, '') || 'Untitled';
+  const base = raw.replace(/\.(pdf|fdx|fountain|docx|txt|html)$/i, '') || 'Untitled';
   const filename = `${base}.${format}`;
 
   let file;
@@ -140,6 +183,14 @@ export async function exportScript(script, blocks, format, customName) {
     file = writeTextFile(filename, generateFdx(script, blocks));
   } else if (format === EXPORT_FORMATS.FOUNTAIN) {
     file = writeTextFile(filename, generateFountain(script, blocks));
+  } else if (format === EXPORT_FORMATS.TXT) {
+    file = writeTextFile(filename, generateTxt(script, blocks));
+  } else if (format === EXPORT_FORMATS.HTML) {
+    file = writeTextFile(filename, generateHtml(script, blocks));
+  } else if (format === EXPORT_FORMATS.DOCX) {
+    // DOCX returns a Uint8Array (binary ZIP)
+    const bytes = generateDocx(script, blocks);
+    file = writeBinaryFileFromBytes(filename, bytes);
   } else {
     throw new Error('Unsupported export format.');
   }

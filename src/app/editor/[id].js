@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   AppState,
   Keyboard,
   Platform,
@@ -24,11 +25,12 @@ import { ElementToolbar } from '../../components/ElementToolbar';
 import { ExportSheet } from '../../components/ExportSheet';
 import { FilenameDialog } from '../../components/FilenameDialog';
 import { NavDrawer } from '../../components/NavDrawer';
-import { updateScriptBlocks, moveScriptToTrash } from '../../db/scripts';
+import { SceneDetailsSection } from '../../components/SceneDetailsSection';
 import { exportScript } from '../../exporters/exportService';
 import { SCREENPLAY_FORMATS, buildBlockStyle } from '../../format/screenplayFormats';
 import { useHistory } from '../../hooks/useHistory';
 import { useScript } from '../../hooks/useScripts';
+import { updateScriptBlocks, moveScriptToTrash } from '../../db/scripts';
 import {
   applyCapitalization,
   buildSearchSegments,
@@ -88,6 +90,8 @@ export default function EditorScreen() {
     setCharactersExpanded((v) => !v);
   }, []);
 
+  const [sceneDetailsExpanded, setSceneDetailsExpanded] = useState(false);
+  const toggleSceneDetails = useCallback(() => setSceneDetailsExpanded((v) => !v), []);
   const [focusedIndex, setFocusedIndex] = useState(0);
   // Scene viewed via the Up/Down arrows. Kept separate from focus so jumping
   // between scenes never moves the cursor; cleared once a block is focused.
@@ -537,6 +541,9 @@ export default function EditorScreen() {
       case 'pdf': return 'PDF';
       case 'fdx': return 'Final Draft (FDX)';
       case 'fountain': return 'Fountain';
+      case 'docx': return 'Word (DOCX)';
+      case 'txt': return 'Plain Text (TXT)';
+      case 'html': return 'HTML';
       default: return String(format);
     }
   };
@@ -572,13 +579,15 @@ export default function EditorScreen() {
   const handledFormatRef = useRef(null);
 
   const filenameDialogTitle =
-    filenameFormat === 'fdx'
-      ? 'Save FDX As'
-      : filenameFormat === 'fountain'
-        ? 'Save Fountain As'
-        : 'Save PDF As';
+    filenameFormat === 'fdx' ? 'Save FDX As'
+    : filenameFormat === 'fountain' ? 'Save Fountain As'
+    : filenameFormat === 'docx' ? 'Save DOCX As'
+    : filenameFormat === 'txt' ? 'Save TXT As'
+    : filenameFormat === 'html' ? 'Save HTML As'
+    : 'Save PDF As';
+
   const filenameDialogMessage =
-    `Enter a filename for this ${filenameFormat === 'pdf' ? 'PDF' : filenameFormat === 'fdx' ? 'FDX' : 'Fountain'} export. You can edit it before saving.`;
+    `Enter a filename for this ${formatLabelSafe(filenameFormat)} export. You can edit it before saving.`;
 
   const openExportMenu = () => {
     handledFormatRef.current = null;
@@ -682,6 +691,17 @@ export default function EditorScreen() {
                 onRenameCharacter={renameCharacter}
               />
             </View>
+            {sceneId ? (
+              <View style={{ width: pageWidth, marginTop: spacing.sm }}>
+                <SceneDetailsSection
+                  sceneId={sceneId}
+                  scriptId={scriptId}
+                  characters={characters}
+                  expanded={sceneDetailsExpanded}
+                  onToggle={toggleSceneDetails}
+                />
+              </View>
+            ) : null}
           </View>
           <ScrollView
           ref={scrollRef}
@@ -744,7 +764,20 @@ onLayout={(y, h) => {
           </View>
         </ScrollView>
 
-        <ElementToolbar active={activeElement} onSelect={changeElement} bottomInset={0} />
+        <ElementToolbar
+          active={activeElement}
+          onSelect={changeElement}
+          bottomInset={0}
+          // Scene-only mode: the Scene Heading element is normally locked, but
+          // only while the scene still has a typed heading. If the heading was
+          // cleared (or never entered), unlock it so it can be made again;
+          // once a heading exists, it locks again.
+          disabledKeys={
+            sceneId && blocks.some((b) => b.type === ELEMENTS.SCENE_HEADING && b.text.trim())
+              ? [ELEMENTS.SCENE_HEADING]
+              : []
+          }
+        />
       </View>
 
       <NavDrawer
@@ -752,7 +785,9 @@ onLayout={(y, h) => {
         onRequestClose={() => setDrawerVisible(false)}
         title={script?.title || 'Key Scripts'}
         items={[
-          { key: 'router', icon: 'map-outline', label: 'Scene Navigator', onPress: () => router.push(`/router/${scriptId}`) },
+          { key: 'router', icon: 'map-outline', label: 'Scene Breakdown', onPress: () => router.push(`/router/${scriptId}`) },
+          { key: 'locations', icon: 'location-outline', label: 'Locations', onPress: () => router.push(`/locations?script=${scriptId}`) },
+          { key: 'props', icon: 'cube-outline', label: 'Props', onPress: () => router.push(`/props?script=${scriptId}`) },
           { key: 'trash', icon: 'trash-outline', label: 'Move to Trash', destructive: true, onPress: confirmTrash },
           { key: 'about', icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },
         ]}
@@ -862,6 +897,7 @@ function SearchOverlay({ segments, inputStyles }) {
 function BlockRow({
   block,
   blockStyles,
+  focused,
   onFocus,
   onChangeText,
   onEnter,
@@ -870,6 +906,26 @@ function BlockRow({
   registerRef,
   overlay,
 }) {
+  // Scene Headings get a soft light background that fades in smoothly while the
+  // row is focused (being typed in) and fades back out on blur. Other element
+  // types render exactly as before — no background layer at all.
+  const isSceneHeading = block.type === ELEMENTS.SCENE_HEADING;
+  // sceneBg drives a two-level background: resting (0) = light tint,
+  // focused (1) = stronger tint. For non-scene-heading blocks it stays 0.
+  const [sceneBg] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!isSceneHeading) return;
+    Animated.timing(sceneBg, {
+      toValue: focused ? 1 : 0,
+      duration: 200,
+      useNativeDriver: false,
+    }).start();
+  }, [isSceneHeading, focused, sceneBg]);
+  const sceneBgOpacity = sceneBg.interpolate({
+    inputRange: [0, 1],
+    // scene heading always shows 0.22 tint; rises to 0.72 when focused
+    outputRange: [0.22, 0.72],
+  });
   const handleKey = (e) => {
     if (e.nativeEvent.key === 'Backspace' && block.text === '') {
       onBackspaceOnEmpty();
@@ -933,6 +989,12 @@ function BlockRow({
       style={[styles.blockRow, { marginTop, marginBottom }]}
       onLayout={(e) => onLayout(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
     >
+      {isSceneHeading ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.sceneHeadingBg, { opacity: sceneBgOpacity }]}
+        />
+      ) : null}
       {/* The ( ) characters are always rendered so switching between
           Parenthetical and any other element never remounts the TextInput
           (a remount would drop focus and the cursor would jump to another
@@ -1048,6 +1110,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: spacing.md,
     paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
   },
   editorContent: { padding: spacing.md, alignItems: 'center', paddingBottom: spacing.xl + TOOLBAR_HEIGHT },
   page: {
@@ -1069,6 +1132,11 @@ const styles = StyleSheet.create({
   },
   blockRow: {
     width: '100%',
+  },
+  sceneHeadingBg: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.md,
   },
   parentheticalRow: {
     flexDirection: 'row',

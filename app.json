@@ -37,6 +37,7 @@
         "expo-sharing",
         {
           "android": {
+
             "enabled": true,
             "singleShareMimeTypes": [
               "text/xml",
@@ -44,6 +45,7 @@
               "application/octet-stream",
               "application/fdx"
             ]
+            
           }
         }
       ],
@@ -73,6 +75,7 @@
       "eas": {
         "projectId": "5a772cb3-7d5f-4520-89cf-9a2e162fcc38"
       }
-    }
+    },
+    "owner": "ezhil007"
   }
 }

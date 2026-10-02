@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 export function AppHeader({
   title,
@@ -10,6 +11,9 @@ export function AppHeader({
   subtitle,
   style,
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+
   const titleNode = typeof title === 'string' ? (
     <View style={styles.titleWrap}>
       <Text style={styles.title} numberOfLines={1}>
@@ -44,50 +48,53 @@ export function AppHeader({
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  left: {
-    width: 40,
-    alignItems: 'flex-start',
-  },
-  back: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-  },
-  backPlaceholder: {
-    width: 40,
-    height: 40,
-  },
-  titleWrap: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  titleWrapNode: {
-    alignSelf: 'stretch',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: colors.inkMuted,
-  },
-  right: {
-    minWidth: 40,
-    alignItems: 'flex-end',
-  },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.lg + 4,
+      paddingBottom: spacing.md,
+      gap: spacing.sm,
+    },
+    left: {
+      width: 44,
+      alignItems: 'flex-start',
+    },
+    back: {
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+    },
+    backPlaceholder: {
+      width: 40,
+    },
+    titleWrap: {
+      flex: 1,
+      alignItems: 'flex-start',
+    },
+    titleWrapNode: {
+      alignSelf: 'stretch',
+      justifyContent: 'center',
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.ink,
+      letterSpacing: -0.3,
+    },
+    subtitle: {
+      fontSize: 13,
+      color: c.inkMuted,
+      marginTop: 1,
+    },
+    right: {
+      minWidth: 44,
+      alignItems: 'flex-end',
+    },
+  }));
+}

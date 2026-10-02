@@ -1,7 +1,14 @@
-import { Text, TouchableOpacity, StyleSheet, Modal, ScrollView } from 'react-native';
-import { colors, radius, spacing } from '../theme/colors';
+import { Text, TouchableOpacity, Modal, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
+// A row renders an icon badge only when the option supplies one; options
+// without `icon` keep the previous text-only look, so existing callers are
+// unaffected.
 export function MenuSheet({ visible, title, options = [], onClose }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose}>
@@ -21,7 +28,18 @@ export function MenuSheet({ visible, title, options = [], onClose }) {
                   opt.onPress?.();
                 }}
               >
-                <Text style={[styles.rowText, opt.destructive && styles.rowTextDanger]}>
+                {opt.icon ? (
+                  <View style={[styles.rowIcon, opt.destructive && styles.rowIconDanger]}>
+                    <Ionicons
+                      name={opt.icon}
+                      size={17}
+                      color={opt.destructive ? colors.danger : colors.accentDeep}
+                    />
+                  </View>
+                ) : null}
+                <Text
+                  style={[styles.rowText, opt.destructive && styles.rowTextDanger, opt.icon && styles.rowTextIcon]}
+                >
                   {opt.label}
                 </Text>
               </TouchableOpacity>
@@ -33,40 +51,59 @@ export function MenuSheet({ visible, title, options = [], onClose }) {
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: colors.scrim,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingTop: spacing.md,
-    paddingBottom: 32,
-    paddingHorizontal: spacing.md,
-  },
-  title: {
-    fontSize: 13,
-    color: colors.inkMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    paddingHorizontal: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  row: {
-    paddingVertical: 14,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.sm,
-  },
-  rowDanger: {},
-  rowText: {
-    fontSize: 16,
-    color: colors.ink,
-  },
-  rowTextDanger: {
-    color: colors.danger,
-    fontWeight: '600',
-  },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    backdrop: {
+      flex: 1,
+      backgroundColor: c.scrim,
+      justifyContent: 'flex-end',
+    },
+    sheet: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: radius.lg,
+      borderTopRightRadius: radius.lg,
+      paddingTop: spacing.md,
+      paddingBottom: 32,
+      paddingHorizontal: spacing.md,
+    },
+    title: {
+      fontSize: 13,
+      color: c.inkMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+      paddingHorizontal: spacing.sm,
+      paddingBottom: spacing.sm,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 14,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.sm,
+    },
+    rowDanger: {},
+    rowIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.pill,
+      backgroundColor: c.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: spacing.md,
+    },
+    rowIconDanger: {
+      backgroundColor: c.dangerSoft,
+    },
+    rowText: {
+      fontSize: 16,
+      color: c.ink,
+    },
+    rowTextIcon: {
+      flex: 1,
+    },
+    rowTextDanger: {
+      color: c.danger,
+      fontWeight: '600',
+    },
+  }));
+}

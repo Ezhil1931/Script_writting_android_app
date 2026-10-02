@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing, shadow } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // App-themed replacement for the device alert used on destructive
 // confirmations (move to Trash / Delete Forever). Pure presentation —
@@ -17,6 +18,8 @@ export function ConfirmDialog({
   onConfirm,
   confirmBusy = false,
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
 
@@ -64,75 +67,77 @@ export function ConfirmDialog({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: colors.scrim,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 360,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.xl,
-    alignItems: 'center',
-    ...shadow.card,
-    shadowOpacity: 0.18,
-    shadowRadius: 20,
-    elevation: 12,
-  },
-  iconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.dangerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.ink,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  message: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    marginBottom: spacing.xl,
-  },
-  actions: {
-    flexDirection: 'row',
-    width: '100%',
-    gap: spacing.sm,
-  },
-  btn: {
-    flex: 1,
-    alignItems: 'center',
-    borderRadius: radius.md,
-    paddingVertical: 12,
-  },
-  btnPressed: { opacity: 0.85 },
-  cancelBtn: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  cancelText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  confirmBtn: {
-    backgroundColor: colors.danger,
-  },
-  confirmText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.surface,
-  },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    backdrop: {
+      flex: 1,
+      backgroundColor: c.scrim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    card: {
+      width: '100%',
+      maxWidth: 360,
+      backgroundColor: c.surface,
+      borderRadius: radius.lg,
+      padding: spacing.xl,
+      alignItems: 'center',
+      ...shadow.card,
+      shadowOpacity: 0.18,
+      shadowRadius: 20,
+      elevation: 12,
+    },
+    iconWrap: {
+      width: 56,
+      height: 56,
+      borderRadius: radius.pill,
+      backgroundColor: c.dangerSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.md,
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.ink,
+      textAlign: 'center',
+      marginBottom: spacing.sm,
+    },
+    message: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: c.inkMuted,
+      textAlign: 'center',
+      marginBottom: spacing.xl,
+    },
+    actions: {
+      flexDirection: 'row',
+      width: '100%',
+      gap: spacing.sm,
+    },
+    btn: {
+      flex: 1,
+      alignItems: 'center',
+      borderRadius: radius.md,
+      paddingVertical: 12,
+    },
+    btnPressed: { opacity: 0.85 },
+    cancelBtn: {
+      backgroundColor: c.surfaceMuted,
+    },
+    cancelText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.ink,
+    },
+    confirmBtn: {
+      backgroundColor: c.danger,
+    },
+    confirmText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.surface,
+    },
+  }));
+}

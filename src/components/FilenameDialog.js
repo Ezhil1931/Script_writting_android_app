@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing, shadow } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Custom app popup that asks for a filename before saving an export. Mirrors
 // the existing rename/filename dialogs (center modal, fade + scale animation,
@@ -16,6 +17,8 @@ export function FilenameDialog({
   title = 'Save PDF As',
   message = 'Enter a filename for this PDF export. You can edit it before saving.',
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
 
@@ -50,7 +53,7 @@ export function FilenameDialog({
             spellCheck={false}
             placeholder="Filename"
             placeholderTextColor={colors.editorMuted}
-            selectionColor={colors.accent}
+            selectionColor={colors.selection}
             returnKeyType="done"
             onSubmitEditing={() => canSave && onSave()}
           />
@@ -77,85 +80,87 @@ export function FilenameDialog({
   );
 }
 
-const styles = StyleSheet.create({
-  dialogBackdrop: {
-    flex: 1,
-    backgroundColor: colors.scrim,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  dialogCard: {
-    width: '100%',
-    maxWidth: 360,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.xl,
-    alignItems: 'center',
-    ...shadow.card,
-    shadowOpacity: 0.18,
-    shadowRadius: 20,
-    elevation: 12,
-  },
-  dialogIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  dialogTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.ink,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  dialogMessage: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    marginBottom: spacing.lg,
-  },
-  dialogInput: {
-    width: '100%',
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: colors.ink,
-    marginBottom: spacing.lg,
-  },
-  dialogActions: {
-    flexDirection: 'row',
-    width: '100%',
-    gap: spacing.sm,
-  },
-  dialogBtn: {
-    flex: 1,
-    alignItems: 'center',
-    borderRadius: radius.md,
-    paddingVertical: 12,
-  },
-  dialogBtnPressed: { opacity: 0.85 },
-  dialogCancelBtn: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  dialogCancelText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  dialogSaveBtn: {
-    backgroundColor: colors.accent,
-  },
-  dialogSaveText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.surface,
-  },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    dialogBackdrop: {
+      flex: 1,
+      backgroundColor: c.scrim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    dialogCard: {
+      width: '100%',
+      maxWidth: 360,
+      backgroundColor: c.surface,
+      borderRadius: radius.lg,
+      padding: spacing.xl,
+      alignItems: 'center',
+      ...shadow.card,
+      shadowOpacity: 0.18,
+      shadowRadius: 20,
+      elevation: 12,
+    },
+    dialogIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: radius.pill,
+      backgroundColor: c.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.md,
+    },
+    dialogTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.ink,
+      textAlign: 'center',
+      marginBottom: spacing.sm,
+    },
+    dialogMessage: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: c.inkMuted,
+      textAlign: 'center',
+      marginBottom: spacing.lg,
+    },
+    dialogInput: {
+      width: '100%',
+      backgroundColor: c.surfaceMuted,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.ink,
+      marginBottom: spacing.lg,
+    },
+    dialogActions: {
+      flexDirection: 'row',
+      width: '100%',
+      gap: spacing.sm,
+    },
+    dialogBtn: {
+      flex: 1,
+      alignItems: 'center',
+      borderRadius: radius.md,
+      paddingVertical: 12,
+    },
+    dialogBtnPressed: { opacity: 0.85 },
+    dialogCancelBtn: {
+      backgroundColor: c.surfaceMuted,
+    },
+    dialogCancelText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.ink,
+    },
+    dialogSaveBtn: {
+      backgroundColor: c.accent,
+    },
+    dialogSaveText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.surface,
+    },
+  }));
+}

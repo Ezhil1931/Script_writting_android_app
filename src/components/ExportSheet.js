@@ -3,6 +3,7 @@ import {
   Animated,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -11,20 +12,25 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { EXPORT_FORMAT_LIST } from '../exporters/exportService';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const ICONS = {
   pdf: 'document-text',
   fdx: 'code-slash',
   fountain: 'file-tray-full',
+  docx: 'document',
+  txt: 'text',
+  html: 'globe-outline',
 };
 
 export function ExportSheet({ visible, onClose, onExport }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [selected, setSelected] = useState(null);
   const [mounted, setMounted] = useState(false);
+  const [translateY] = useState(() => new Animated.Value(300));
   const [opacity] = useState(() => new Animated.Value(0));
-  const [scale] = useState(() => new Animated.Value(0.92));
-  const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -32,87 +38,112 @@ export function ExportSheet({ visible, onClose, onExport }) {
     const raf = requestAnimationFrame(() => {
       setSelected(null);
       setMounted(true);
+      translateY.setValue(300);
+      opacity.setValue(0);
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-        Animated.spring(scale, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+        Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
       ]).start();
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, opacity, scale]);
+  }, [visible, opacity, translateY]);
 
   useEffect(() => {
     if (visible || !mounted) return;
     const raf = requestAnimationFrame(() => {
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-        Animated.timing(scale, { toValue: 0.95, duration: 150, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),
+        Animated.timing(translateY, { toValue: 300, duration: 180, useNativeDriver: true }),
       ]).start(() => setMounted(false));
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, mounted, opacity, scale]);
+  }, [visible, mounted, opacity, translateY]);
 
   if (!mounted) return null;
 
-  const maxHeight = Math.min(height * 0.85, 640);
-
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.backdropWrap}>
-        <Animated.View style={[styles.backdrop, { opacity }]} />
-        <Animated.View style={[styles.sheet, { opacity, transform: [{ scale }], maxHeight, paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+      <View style={styles.wrap}>
+        <Animated.View style={[styles.backdrop, { opacity }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            styles.sheet,
+            { transform: [{ translateY }], paddingBottom: Math.max(insets.bottom, spacing.lg) },
+          ]}
+        >
+          {/* Handle */}
+          <View style={styles.handle} />
+
+          {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.title}>Export Screenplay</Text>
+            <Text style={styles.title}>Export</Text>
             <Pressable onPress={onClose} hitSlop={10} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color={colors.ink} />
+              <Ionicons name="close" size={18} color={colors.ink} />
             </Pressable>
           </View>
 
-          <Text style={styles.subtitle}>Choose export format</Text>
-
-          <View style={styles.cards}>
-            {EXPORT_FORMAT_LIST.map((f) => {
-              const isSelected = selected === f.id;
+          {/* Format rows — all uniform */}
+          <View style={styles.list}>
+            {EXPORT_FORMAT_LIST.map((f, i) => {
+              const sel = selected === f.id;
+              // Divider before the first compact format
+              const showDivider = i > 0 && f.compact && !EXPORT_FORMAT_LIST[i - 1].compact;
               return (
-                <Pressable
-                  key={f.id}
-                  onPress={() => setSelected(f.id)}
-                  style={({ pressed }) => [
-                    styles.card,
-                    isSelected && styles.cardSelected,
-                    pressed && styles.cardPressed,
-                  ]}
-                >
-                  <View style={[styles.cardIcon, isSelected && styles.cardIconSelected]}>
-                    <Ionicons name={ICONS[f.id]} size={22} color={isSelected ? colors.surface : colors.accentDeep} />
-                  </View>
-                  <View style={styles.cardBody}>
-                    <View style={styles.cardTitleRow}>
-                      <Text style={[styles.cardTitle, isSelected && styles.cardTitleSelected]}>{f.title}</Text>
-                      <Text style={styles.cardExt}>{f.extension}</Text>
+                <View key={f.id}>
+                  {showDivider && (
+                    <View style={styles.dividerWrap}>
+                      <View style={styles.dividerLine} />
+                      <Text style={styles.dividerLabel}>More formats</Text>
+                      <View style={styles.dividerLine} />
                     </View>
-                    <Text style={[styles.cardSub, isSelected && styles.cardSubSelected]}>{f.subtitle}</Text>
-                    <Text style={styles.cardDesc} numberOfLines={2}>{f.description}</Text>
-                  </View>
-                  <View style={[styles.check, isSelected && styles.checkSelected]}>
-                    {isSelected ? <Ionicons name="checkmark" size={14} color={colors.surface} /> : null}
-                  </View>
-                </Pressable>
+                  )}
+                  <Pressable
+                    onPress={() => setSelected(f.id)}
+                    style={({ pressed }) => [
+                      styles.row,
+                      sel && styles.rowSelected,
+                      pressed && styles.rowPressed,
+                    ]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: sel }}
+                  >
+                    <View style={[styles.icon, sel && styles.iconSel]}>
+                      <Ionicons
+                        name={ICONS[f.id]}
+                        size={17}
+                        color={sel ? colors.surface : colors.accentDeep}
+                      />
+                    </View>
+                    <View style={styles.rowBody}>
+                      <Text style={[styles.rowTitle, sel && styles.rowTitleSel]}>{f.title}</Text>
+                      <Text style={styles.rowSub} numberOfLines={1}>{f.subtitle}</Text>
+                    </View>
+                    <Text style={styles.ext}>{f.extension}</Text>
+                    <View style={[styles.radio, sel && styles.radioSel]}>
+                      {sel && <View style={styles.radioDot} />}
+                    </View>
+                  </Pressable>
+                </View>
               );
             })}
           </View>
 
+          {/* Actions */}
           <View style={styles.actions}>
-            <Pressable style={[styles.btn, styles.cancelBtn]} onPress={onClose}>
+            <Pressable style={styles.cancelBtn} onPress={onClose}>
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
             <Pressable
-              style={[styles.btn, styles.exportBtn, !selected && styles.exportBtnDisabled]}
+              style={[styles.exportBtn, !selected && styles.exportBtnOff]}
               disabled={!selected}
-              onPress={() => {
-                if (selected) onExport(selected);
-              }}
+              onPress={() => { if (selected) onExport(selected); }}
             >
-              <Text style={[styles.exportText, !selected && styles.exportTextDisabled]}>Export</Text>
+              <Text style={[styles.exportText, !selected && styles.exportTextOff]}>
+                Export
+              </Text>
             </Pressable>
           </View>
         </Animated.View>
@@ -121,99 +152,128 @@ export function ExportSheet({ visible, onClose, onExport }) {
   );
 }
 
-const styles = StyleSheet.create({
-  backdropWrap: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    paddingTop: spacing.lg,
-    paddingHorizontal: spacing.lg,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  title: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: colors.inkMuted,
-    marginBottom: spacing.md,
-  },
-  cards: { gap: spacing.sm },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.surface,
-  },
-  cardSelected: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accentSoft,
-  },
-  cardPressed: { opacity: 0.85 },
-  cardIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardIconSelected: { backgroundColor: colors.accent },
-  cardBody: { flex: 1 },
-  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  cardTitleSelected: { color: colors.accentDeep },
-  cardExt: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.inkFaint,
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-    overflow: 'hidden',
-  },
-  cardSub: { fontSize: 12, fontWeight: '600', color: colors.inkMuted, marginTop: 2 },
-  cardSubSelected: { color: colors.accentDeep },
-  cardDesc: { fontSize: 12, color: colors.inkMuted, marginTop: 2, lineHeight: 16 },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.lineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  btn: { flex: 1, borderRadius: radius.pill, paddingVertical: 14, alignItems: 'center' },
-  cancelBtn: { backgroundColor: colors.surfaceMuted },
-  cancelText: { fontSize: 15, fontWeight: '600', color: colors.ink },
-  exportBtn: { backgroundColor: colors.ink },
-  exportBtnDisabled: { backgroundColor: colors.surfaceMuted },
-  exportText: { fontSize: 15, fontWeight: '700', color: colors.surface },
-  exportTextDisabled: { color: colors.inkFaint },
-});
+function useStyles() {
+  return useThemedStyles((c) => ({
+    wrap: { flex: 1, justifyContent: 'flex-end' },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
+    sheet: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: radius.lg,
+      borderTopRightRadius: radius.lg,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.sm,
+    },
+    handle: {
+      width: 32,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.lineStrong,
+      alignSelf: 'center',
+      marginBottom: spacing.sm,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    title: { fontSize: 16, fontWeight: '700', color: c.ink },
+    closeBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    list: { gap: spacing.xs },
+    dividerWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginVertical: spacing.sm,
+    },
+    dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line },
+    dividerLabel: { fontSize: 11, color: c.inkFaint, fontWeight: '600' },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: 10,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
+    },
+    rowSelected: {
+      borderColor: c.accent,
+      backgroundColor: c.accentSoft,
+    },
+    rowPressed: { opacity: 0.8 },
+    icon: {
+      width: 32,
+      height: 32,
+      borderRadius: radius.sm,
+      backgroundColor: c.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    iconSel: { backgroundColor: c.accent },
+    rowBody: { flex: 1 },
+    rowTitle: { fontSize: 13, fontWeight: '700', color: c.ink },
+    rowTitleSel: { color: c.accentDeep },
+    rowSub: { fontSize: 11, color: c.inkMuted, marginTop: 1 },
+    ext: {
+      fontSize: 10,
+      fontWeight: '600',
+      color: c.inkFaint,
+      backgroundColor: c.surfaceMuted,
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: radius.sm,
+      overflow: 'hidden',
+    },
+    radio: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      borderWidth: 1.5,
+      borderColor: c.lineStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    radioSel: { borderColor: c.accent },
+    radioDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: c.accent,
+    },
+    actions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      marginTop: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    cancelBtn: {
+      flex: 1,
+      backgroundColor: c.surfaceMuted,
+      borderRadius: radius.pill,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    cancelText: { fontSize: 14, fontWeight: '600', color: c.ink },
+    exportBtn: {
+      flex: 1,
+      backgroundColor: c.ink,
+      borderRadius: radius.pill,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    exportBtnOff: { backgroundColor: c.surfaceMuted },
+    exportText: { fontSize: 14, fontWeight: '700', color: c.surface },
+    exportTextOff: { color: c.inkFaint },
+  }));
+}
