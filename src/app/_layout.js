@@ -83,17 +83,17 @@ function LoadingView() {
 }
 
 function App() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <>
       <NativeStatusBar
         backgroundColor={colors.background}
-        barStyle={isDark ? 'light-content' : 'dark-content'}
+        barStyle="dark-content"
         translucent
         animated
       />
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <Stack
           screenOptions={{

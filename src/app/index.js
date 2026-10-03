@@ -1,6 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,10 +8,9 @@ import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { NavDrawer } from '../components/NavDrawer';
-import { OnboardingSlider } from '../components/OnboardingSlider';
+
 import { ScriptCard } from '../components/ScriptCard';
 import { ScriptInfoSheet } from '../components/ScriptInfoSheet';
-import { ThemeToggle } from '../components/ThemeToggle';
 import { moveScriptToTrash, updateScriptMeta } from '../db/scripts';
 import { useScripts } from '../hooks/useScripts';
 import { colors, radius, spacing } from '../theme/colors';
@@ -88,7 +87,6 @@ export default function HomeScreen() {
         title="Key Scripts"
         items={[
           { key: 'import', icon: 'download-outline', label: 'Import .fdx', onPress: () => router.push('/import-pick') },
-          { key: 'theme', icon: 'contrast-outline', label: 'Dark Mode', node: <ThemeToggle /> },
           { key: 'trash', icon: 'trash-outline', label: 'Trash', onPress: () => router.push('/trash') },
           { key: 'about', icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },
         ]}
@@ -150,10 +148,7 @@ export default function HomeScreen() {
       </View>
 
       {/* Onboarding slides — shown on every launch for now */}
-      <OnboardingSlider
-        visible={onboardingVisible}
-        onDone={() => setOnboardingVisible(false)}
-      />
+      
 
       <ConfirmDialog
         visible={!!trashTarget}

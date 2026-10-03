@@ -104,7 +104,37 @@ export function paletteFor(mode) {
 }
 
 // Export light palette as default colors for components that need static colors
-export const colors = LIGHT;
+// Debug: make sure colors is always defined
+if (typeof LIGHT === 'undefined') {
+  console.error('LIGHT is undefined in colors.js');
+}
+
+export const colors = LIGHT || {
+  // Fallback colors if LIGHT is undefined
+  background: '#F4F3EF',
+  surface: '#FFFFFF',
+  surfaceMuted: '#EFEDE7',
+  surfacePressed: '#E4E1D8',
+  ink: '#1A1916',
+  inkMuted: '#5F5D56',
+  inkFaint: '#6D6A61',
+  line: '#D5D2C5',
+  lineStrong: '#B4AF9D',
+  accent: '#A8471A',
+  accentSoft: '#F5E7DB',
+  accentDeep: '#8A3A16',
+  danger: '#A8372F',
+  dangerSoft: '#F7E4E2',
+  success: '#3D6A43',
+  successSoft: '#E3EFE1',
+  editorPage: '#FDFDFB',
+  editorInk: '#171614',
+  editorMuted: '#6E6B62',
+  searchMatch: 'rgba(168,71,26,0.18)',
+  searchMatchActive: 'rgba(168,71,26,0.40)',
+  selection: 'rgba(168,71,26,0.22)',
+  scrim: 'rgba(24,22,18,0.5)',
+};
 
 export const spacing = {
   xs: 4,

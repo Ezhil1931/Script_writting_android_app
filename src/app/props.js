@@ -260,9 +260,11 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
   useEffect(() => {
     if (!visible) return;
     setIsEditing(!!initial);
-    setName(initial?.name ?? '');
-    setNote(initial?.note ?? '');
-    setStatus(normalizePropStatus(initial?.status));
+    const timer = setTimeout(() => {
+      setName(initial?.name ?? '');
+      setNote(initial?.note ?? '');
+      setStatus(normalizePropStatus(initial?.status));
+    }, 0);
     const raf = requestAnimationFrame(() => {
       setMounted(true);
       opacity.setValue(0);
@@ -283,8 +285,11 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
         Animated.timing(translateY, { toValue: 320, duration: 150, useNativeDriver: true }),
       ]).start(() => setMounted(false));
     });
-    return () => cancelAnimationFrame(raf);
-  }, [visible, mounted, opacity, translateY]);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(raf);
+    };
+  }, [visible, initial, mounted]);
 
   if (!mounted) return null;
 

@@ -248,10 +248,16 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
 
   useEffect(() => {
     if (!visible) return;
-    setName(initial?.name ?? '');
-    setNote(initial?.note ?? '');
-    setIntExt(initial?.intExt ?? '');
-    setDayNight(initial?.dayNight ?? '');
+    const values = {
+      name: initial?.name ?? '',
+      note: initial?.note ?? '',
+      intExt: initial?.intExt ?? '',
+      dayNight: initial?.dayNight ?? '',
+    };
+    setName(values.name);
+    setNote(values.note);
+    setIntExt(values.intExt);
+    setDayNight(values.dayNight);
     const raf = requestAnimationFrame(() => {
       setMounted(true);
       opacity.setValue(0);
@@ -262,7 +268,7 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
       ]).start();
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, initial, opacity, translateY]);
+  }, [visible, initial]);
 
   useEffect(() => {
     if (visible || !mounted) return;
@@ -273,7 +279,7 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
       ]).start(() => setMounted(false));
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, mounted, opacity, translateY]);
+  }, [visible, mounted]);
 
   if (!mounted) return null;
 

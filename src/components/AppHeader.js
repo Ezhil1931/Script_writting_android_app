@@ -48,7 +48,7 @@ export function AppHeader({
   );
 }
 
-function useStyles() {
+const useStyles = () => {
   return useThemedStyles((c) => ({
     header: {
       flexDirection: 'row',
@@ -97,4 +97,4 @@ function useStyles() {
       alignItems: 'flex-end',
     },
   }));
-}
+};
