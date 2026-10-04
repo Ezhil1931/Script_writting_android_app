@@ -5,7 +5,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { KeyboardScrollView } from './KeyboardScrollView';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
@@ -80,7 +80,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
             </Pressable>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+          <KeyboardScrollView keyboardShouldPersistTaps="handled" bounces={false}>
             <Text style={styles.label}>Title *</Text>
             <TextInput style={styles.input} value={title} onChangeText={onChangeTitle} placeholder="Script title" placeholderTextColor={colors.inkFaint} />
             <Text style={styles.label}>Description</Text>
@@ -94,7 +94,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
             />
             <Text style={styles.label}>Author (optional)</Text>
             <TextInput style={styles.input} value={author} onChangeText={onChangeAuthor} placeholder="Written by…" placeholderTextColor={colors.inkFaint} />
-          </ScrollView>
+          </KeyboardScrollView>
 
           <View style={styles.actions}>
             <Pressable style={styles.cancelBtn} onPress={onCancel}>

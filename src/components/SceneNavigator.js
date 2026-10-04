@@ -11,6 +11,7 @@ import { useScript, useScripts } from '../hooks/useScripts';
 import { parseBlocks, ELEMENTS } from '../models/screenplay';
 import { ConfirmDialog } from './ConfirmDialog';
 import { radius, spacing, shadow } from '../theme/colors';
+import { useKeyboardOcclusion } from '../hooks/useKeyboardOcclusion';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
@@ -516,9 +517,12 @@ function RenameDialog({ visible, value, sceneNumber, onChangeText, onCancel, onS
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
+  const backdropRef = useRef(null);
+  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
+      <Animated.View ref={backdropRef} style={[styles.dialogBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
           <View style={styles.dialogIcon}>

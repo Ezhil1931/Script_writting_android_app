@@ -26,6 +26,7 @@ import {
   nextPropStatus,
 } from '../models/props';
 import { radius, spacing, shadow } from '../theme/colors';
+import { useKeyboardOcclusion } from '../hooks/useKeyboardOcclusion';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const OPEN_HEIGHT = 400;
@@ -302,9 +303,12 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
     setAdding(false);
   };
 
+  const backdropRef = useRef(null);
+  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
+      <Animated.View ref={backdropRef} style={[styles.popupBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
           <View style={styles.popupIconWrap}>
@@ -404,9 +408,12 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
     setAdding(false);
   };
 
+  const backdropRef = useRef(null);
+  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
+      <Animated.View ref={backdropRef} style={[styles.popupBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
           <View style={styles.popupIconWrap}>
@@ -519,9 +526,12 @@ function NotesPopup({ visible, initial, onSave, onClose }) {
     ]).start();
   }, [visible, initial, fade, scale]);
 
+  const backdropRef = useRef(null);
+  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
+      <Animated.View ref={backdropRef} style={[styles.popupBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
           <View style={styles.popupIconWrap}>

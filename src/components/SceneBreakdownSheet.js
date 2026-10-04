@@ -18,6 +18,7 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 import { PropStatusPill } from './PropStatusPill';
+import { KeyboardScrollView } from './KeyboardScrollView';
 import { getLocations, createLocation } from '../db/locations';
 import { getProps, createProp, setPropStatus } from '../db/props';
 import {
@@ -67,6 +68,7 @@ export function SceneBreakdownSheet({
   // Sub-picker state
   const [pickerVisible, setPickerVisible] = useState(false);
   const [pickerMode, setPickerMode] = useState('location'); // 'location' | 'props'
+  const [tempLocationId, setTempLocationId] = useState(null); // Temporary location selection
 
   useEffect(() => {
     mountedRef.current = true;
@@ -122,11 +124,27 @@ export function SceneBreakdownSheet({
   }, [visible, sceneId, loadData]);
 
   // Handlers
-  const handleSetLocation = async (id) => {
-    setLocationId(id);
+  const handleTempLocationSelect = (id) => {
+    setTempLocationId(id);
+  };
+
+  const handleApplyLocation = async () => {
+    setLocationId(tempLocationId);
     setPickerVisible(false);
-    await setSceneLocation(db, sceneId, scriptId, id);
+    await setSceneLocation(db, sceneId, scriptId, tempLocationId);
     await loadData(); // refresh list in case a new item was just created
+  };
+
+  const handlePickerClose = () => {
+    setPickerVisible(false);
+    setTempLocationId(null); // Reset temp selection
+  };
+
+  const handleSetLocation = async (id) => {
+    // For backward compatibility when called from other parts
+    setLocationId(id);
+    await setSceneLocation(db, sceneId, scriptId, id);
+    await loadData();
   };
 
   const handleToggleProp = async (id) => {
@@ -203,7 +221,7 @@ export function SceneBreakdownSheet({
           </Pressable>
         </View>
 
-        <ScrollView
+        <KeyboardScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={s.body}
@@ -315,7 +333,7 @@ export function SceneBreakdownSheet({
             multiline
             textAlignVertical="top"
           />
-        </ScrollView>
+        </KeyboardScrollView>
       </Animated.View>
 
       {/* Sub-picker */}
@@ -325,13 +343,16 @@ export function SceneBreakdownSheet({
         locations={locations}
         allProps={allProps}
         selectedLocationId={locationId}
+        tempLocationId={tempLocationId}
         selectedPropIds={propIds}
         scriptId={scriptId}
         db={db}
         onSelectLocation={handleSetLocation}
+        onTempLocationSelect={handleTempLocationSelect}
+        onApplyLocation={handleApplyLocation}
         onToggleProp={handleToggleProp}
         onSetPropStatus={handleSetPropStatus}
-        onClose={() => setPickerVisible(false)}
+        onClose={handlePickerClose}
         onCreated={handleCreated}
       />
     </Modal>
@@ -368,10 +389,13 @@ function PickerSheet({
   locations,
   allProps,
   selectedLocationId,
+  tempLocationId,
   selectedPropIds,
   scriptId,
   db,
   onSelectLocation,
+  onTempLocationSelect,
+  onApplyLocation,
   onToggleProp,
   onSetPropStatus,
   onClose,
@@ -391,6 +415,10 @@ function PickerSheet({
     setNewName('');
     setNewStatus(DEFAULT_PROP_STATUS);
     setAdding(false);
+    // Initialize tempLocationId with current selection when opening location picker
+    if (mode === 'location' && selectedLocationId) {
+      onTempLocationSelect?.(selectedLocationId);
+    }
     const raf = requestAnimationFrame(() => {
       setMounted(true);
       opacity.setValue(0);
@@ -401,7 +429,7 @@ function PickerSheet({
       ]).start();
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, opacity, translateY]);
+  }, [visible, opacity, translateY, mode, selectedLocationId]);
 
   useEffect(() => {
     if (visible || !mounted) return;
@@ -456,11 +484,11 @@ function PickerSheet({
         >
           {isLoc && (
             <Pressable
-              onPress={() => onSelectLocation(null)}
-              style={[p.item, selectedLocationId == null && p.itemChecked]}
+              onPress={() => onTempLocationSelect(null)}
+              style={[p.item, (tempLocationId !== null ? tempLocationId == null : selectedLocationId == null) && p.itemChecked]}
             >
               <Text style={p.itemText}>None</Text>
-              {selectedLocationId == null && <Ionicons name="checkmark" size={16} color={colors.accent} />}
+              {(tempLocationId !== null ? tempLocationId == null : selectedLocationId == null) && <Ionicons name="checkmark" size={16} color={colors.accent} />}
             </Pressable>
           )}
           {list.length === 0 && (
@@ -469,7 +497,7 @@ function PickerSheet({
             </Text>
           )}
           {list.map((item) => {
-            const checked = isLoc ? selectedLocationId === item.id : selectedPropIds.includes(item.id);
+            const checked = isLoc ? (tempLocationId !== null ? tempLocationId === item.id : selectedLocationId === item.id) : selectedPropIds.includes(item.id);
             const label = isLoc
               ? [item.intExt, item.name, item.dayNight].filter(Boolean).join(' · ')
               : item.name;
@@ -477,7 +505,7 @@ function PickerSheet({
               return (
                 <Pressable
                   key={item.id}
-                  onPress={() => onSelectLocation(item.id)}
+                  onPress={() => onTempLocationSelect(item.id)}
                   style={[p.item, checked && p.itemChecked]}
                   accessibilityRole="button"
                 >
@@ -531,6 +559,30 @@ function PickerSheet({
                 );
               })}
             </View>
+          </View>
+        ) : null}
+
+        {/* Done button for location selection */}
+        {isLoc ? (
+          <View style={p.doneRow}>
+            <Pressable
+              onPress={onClose}
+              style={[p.doneBtn, p.doneBtnSecondary]}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+            >
+              <Text style={p.doneBtnText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                onApplyLocation();
+              }}
+              style={[p.doneBtn, p.doneBtnPrimary]}
+              accessibilityRole="button"
+              accessibilityLabel="Done"
+            >
+              <Text style={[p.doneBtnText, p.doneBtnTextPrimary]}>Done</Text>
+            </Pressable>
           </View>
         ) : null}
 
@@ -841,5 +893,36 @@ function usePickerStyles() {
     justifyContent: 'center',
   },
   createBtnOff: { opacity: 0.35 },
+  doneRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.line,
+    paddingTop: spacing.md,
+  },
+  doneBtn: {
+    flex: 1,
+    borderRadius: radius.pill,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  doneBtnSecondary: {
+    backgroundColor: c.surfaceMuted,
+  },
+  doneBtnPrimary: {
+    backgroundColor: c.accent,
+  },
+  doneBtnDisabled: {
+    opacity: 0.4,
+  },
+  doneBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: c.ink,
+  },
+  doneBtnTextPrimary: {
+    color: c.surface,
+  },
   }));
 }

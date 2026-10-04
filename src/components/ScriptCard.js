@@ -65,14 +65,7 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
         <View style={styles.actionsInner}>
 
           {/* Open — primary action, full width */}
-          <Pressable
-            onPress={onOpen}
-            style={({ pressed }) => [styles.openBtn, pressed && styles.openBtnPressed]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="create-outline" size={16} color={colors.surface} />
-            <Text style={styles.openBtnText}>Open Script</Text>
-          </Pressable>
+          <OpenScriptButton onPress={onOpen} />
 
           {/* Secondary actions — 2 per row */}
           <View style={styles.actionGrid}>
@@ -93,17 +86,128 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
 function ActionBtn({ icon, label, onPress, danger }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const opacityAnim = useRef(new Animated.Value(1)).current;
+  const isPressed = useRef(false);
+
+  const handlePress = () => {
+    if (isPressed.current) return;
+    isPressed.current = true;
+
+    // Animate press down
+    Animated.parallel([
+      Animated.timing(scaleAnim, {
+        toValue: 0.95,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0.8,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      // After press animation completes, animate back to normal
+      Animated.parallel([
+        Animated.timing(scaleAnim, {
+          toValue: 1,
+          duration: 100,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacityAnim, {
+          toValue: 1,
+          duration: 100,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    });
+
+    // Give time for button animation to complete, then navigate
+    setTimeout(() => {
+      onPress();
+      // Reset pressed state after navigation
+      setTimeout(() => {
+        isPressed.current = false;
+      }, 500);
+    }, 200);
+  };
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.actionBtn, danger && styles.actionBtnDanger, pressed && styles.actionBtnPressed]}
-      accessibilityRole="button"
-    >
-      <Ionicons name={icon} size={16} color={danger ? colors.danger : colors.accentDeep} />
-      <Text style={[styles.actionBtnText, danger && styles.actionBtnTextDanger]} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
+    <Animated.View style={{ transform: [{ scale: scaleAnim }], opacity: opacityAnim, flex: 1, minWidth: '47%' }}>
+      <Pressable
+        onPress={handlePress}
+        style={({ pressed }) => [styles.actionBtn, danger && styles.actionBtnDanger, pressed && styles.actionBtnPressed]}
+        accessibilityRole="button"
+      >
+        <Ionicons name={icon} size={16} color={danger ? colors.danger : colors.accentDeep} />
+        <Text style={[styles.actionBtnText, danger && styles.actionBtnTextDanger]} numberOfLines={1}>
+          {label}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );``
+}
+
+function OpenScriptButton({ onPress }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const opacityAnim = useRef(new Animated.Value(1)).current;
+  const isPressed = useRef(false);
+
+  const handlePress = () => {
+    if (isPressed.current) return;
+    isPressed.current = true;
+
+    // Animate press down
+    Animated.parallel([
+      Animated.timing(scaleAnim, {
+        toValue: 0.95,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0.8,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      // After press animation completes, animate back to normal
+      Animated.parallel([
+        Animated.timing(scaleAnim, {
+          toValue: 1,
+          duration: 100,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacityAnim, {
+          toValue: 1,
+          duration: 100,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    });
+
+    // Give time for button animation to complete, then navigate
+    setTimeout(() => {
+      onPress();
+      // Reset pressed state after navigation
+      setTimeout(() => {
+        isPressed.current = false;
+      }, 400);
+    }, 200);
+  };
+
+  return (
+    <Animated.View style={{ transform: [{ scale: scaleAnim }], opacity: opacityAnim }}>
+      <Pressable
+        onPress={handlePress}
+        style={({ pressed }) => [styles.openBtn, pressed && styles.openBtnPressed]}
+        accessibilityRole="button"
+      >
+        <Ionicons name="create-outline" size={16} color={colors.surface} />
+        <Text style={styles.openBtnText}>Open Script</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -194,8 +298,6 @@ function useStyles() {
       borderRadius: radius.md,
       paddingVertical: 8,
       paddingHorizontal: spacing.sm + 2,
-      minWidth: '47%',
-      flex: 1,
     },
     actionBtnPressed: { opacity: 0.7 },
     actionBtnDanger: {

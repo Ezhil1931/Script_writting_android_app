@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SCREENPLAY_FORMATS } from '../format/screenplayFormats';
 import { ELEMENTS } from '../models/screenplay';
 import { radius, spacing, shadow } from '../theme/colors';
+import { useKeyboardOcclusion } from '../hooks/useKeyboardOcclusion';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Max height the expanded list animates to (matches the inner ScrollView).
@@ -129,9 +130,12 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
+  const backdropRef = useRef(null);
+  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
+      <Animated.View ref={backdropRef} style={[styles.dialogBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
           <View style={styles.dialogIcon}>

@@ -7,10 +7,11 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Keyboard,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -20,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
+import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { getProps, updateProp, deleteProp, createProp } from '../db/props';
@@ -90,15 +92,25 @@ export default function PropsScreen() {
 
   const handleEditSave = async ({ name, note, status }) => {
     if (!editTarget) return;
-    await updateProp(db, editTarget.id, { name, note, status });
-    setEditTarget(null);
-    reload();
+    try {
+      await updateProp(db, editTarget.id, { name, note, status });
+      setEditTarget(null);
+      reload();
+    } catch (error) {
+      console.error('Error updating prop:', error);
+      Alert.alert('Error', 'Failed to update prop. Please try again.');
+    }
   };
 
   const handleCreate = async ({ name, note, status }) => {
-    await createProp(db, scriptId, { name, note, status });
-    setCreateVisible(false);
-    reload();
+    try {
+      await createProp(db, scriptId, { name, note, status });
+      setCreateVisible(false);
+      reload();
+    } catch (error) {
+      console.error('Error creating prop:', error);
+      Alert.alert('Error', 'Failed to create prop. Please try again.');
+    }
   };
 
   const confirmDelete = async () => {
@@ -274,7 +286,10 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
         Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
       ]).start();
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(raf);
+    };
   }, [visible, initial, opacity, translateY]);
 
   useEffect(() => {
@@ -285,11 +300,8 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
         Animated.timing(translateY, { toValue: 320, duration: 150, useNativeDriver: true }),
       ]).start(() => setMounted(false));
     });
-    return () => {
-      clearTimeout(timer);
-      cancelAnimationFrame(raf);
-    };
-  }, [visible, initial, mounted]);
+    return () => cancelAnimationFrame(raf);
+  }, [visible, mounted]);
 
   if (!mounted) return null;
 
@@ -307,7 +319,11 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
             <Ionicons name="close" size={20} color={colors.ink} />
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+        <KeyboardScrollView 
+          keyboardShouldPersistTaps="handled" 
+          bounces={false}
+          showsVerticalScrollIndicator={true}
+        >
           <Text style={styles.label}>Name *</Text>
           <TextInput
             style={styles.input}
@@ -345,7 +361,7 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
             placeholderTextColor={colors.inkFaint}
             multiline
           />
-        </ScrollView>
+        </KeyboardScrollView>
         <View style={styles.sheetActions}>
           <Pressable style={styles.cancelBtn} onPress={onCancel}>
             <Text style={styles.cancelText}>Cancel</Text>

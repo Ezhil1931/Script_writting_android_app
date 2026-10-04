@@ -17,7 +17,6 @@ function metaParts(char) {
   const parts = [];
   if (char.gender) parts.push(char.gender);
   if (char.age) parts.push(char.age);
-  if (char.role) parts.push(char.role);
   return parts;
 }
 
@@ -119,19 +118,32 @@ export default function CharactersScreen() {
 
               {meta.length > 0 ? (
                 <Text style={styles.meta} numberOfLines={1}>
-                  {meta.join(' · ')}
+                  {meta.join(' • ')}
                 </Text>
               ) : null}
-              {item.details ? (
-                <Text style={styles.details} numberOfLines={2}>
-                  {item.details}
-                </Text>
-              ) : null}
-              {item.relationship ? (
-                <Text style={styles.relationship} numberOfLines={1}>
-                  {item.relationship}
-                </Text>
-              ) : null}
+              
+              <View style={styles.sectionContainer}>
+                {item.role ? (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionLabel}>ROLE</Text>
+                    <Text style={styles.sectionValue}>{item.role}</Text>
+                  </View>
+                ) : null}
+                
+                {item.relationship ? (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionLabel}>RELATIONSHIP</Text>
+                    <Text style={styles.sectionValue}>{item.relationship}</Text>
+                  </View>
+                ) : null}
+                
+                {item.details ? (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionLabel}>PERSONALITY</Text>
+                    <Text style={styles.sectionValue}>{item.details}</Text>
+                  </View>
+                ) : null}
+              </View>
             </View>
           );
         }}
@@ -226,6 +238,27 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     marginTop: 4,
     marginLeft: spacing.md + 36,
+  },
+  sectionContainer: {
+    marginTop: spacing.sm,
+    marginLeft: spacing.md + 36,
+  },
+  section: {
+    marginBottom: spacing.sm,
+  },
+  sectionLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.inkMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+    textDecorationLine: 'underline',
+  },
+  sectionValue: {
+    fontSize: 13,
+    color: colors.ink,
+    lineHeight: 18,
   },
   fabStack: {
     position: 'absolute',

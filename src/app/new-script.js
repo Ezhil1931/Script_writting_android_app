@@ -1,9 +1,10 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '../components/AppHeader';
+import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createScript } from '../db/scripts';
 import { colors, radius, spacing } from '../theme/colors';
 
@@ -35,63 +36,63 @@ export default function NewScriptScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <AppHeader title="New Script" onBack={() => router.back()} />
-      <KeyboardAvoidingView
+      <KeyboardScrollView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        contentContainerStyle={styles.form}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-          <View style={[styles.card, { width: formWidth }]}>
-            <View style={styles.field}>
-              <Text style={styles.label}>Title *</Text>
-              <TextInput
-                style={styles.input}
-                value={title}
-                onChangeText={setTitle}
-                placeholder="e.g. My Movie Script"
-                placeholderTextColor={colors.inkFaint}
-                autoFocus
-                returnKeyType="next"
-              />
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Description</Text>
-              <TextInput
-                style={[styles.input, styles.multiline]}
-                value={description}
-                onChangeText={setDescription}
-                placeholder="A short summary of the story…"
-                placeholderTextColor={colors.inkFaint}
-                multiline
-              />
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Author (optional)</Text>
-              <TextInput
-                style={styles.input}
-                value={author}
-                onChangeText={setAuthor}
-                placeholder="Written by…"
-                placeholderTextColor={colors.inkFaint}
-              />
-            </View>
-
-            <View style={styles.actions}>
-              <Pressable style={styles.cancelBtn} onPress={() => router.back()}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.createBtn, !canCreate && styles.createBtnDisabled]}
-                onPress={handleCreate}
-                disabled={!canCreate}
-              >
-                <Text style={styles.createText}>{saving ? 'Creating…' : 'Create Script'}</Text>
-              </Pressable>
-            </View>
+        <View style={[styles.card, { width: formWidth }]}>
+          <View style={styles.field}>
+            <Text style={styles.label}>Title *</Text>
+            <TextInput
+              style={styles.input}
+              value={title}
+              onChangeText={setTitle}
+              placeholder="e.g. My Movie Script"
+              placeholderTextColor={colors.inkFaint}
+              autoFocus
+              returnKeyType="next"
+            />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Description</Text>
+            <TextInput
+              style={[styles.input, styles.multiline]}
+              value={description}
+              onChangeText={setDescription}
+              placeholder="A short summary of the story…"
+              placeholderTextColor={colors.inkFaint}
+              multiline
+            />
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Author (optional)</Text>
+            <TextInput
+              style={styles.input}
+              value={author}
+              onChangeText={setAuthor}
+              placeholder="Written by…"
+              placeholderTextColor={colors.inkFaint}
+            />
+          </View>
+
+          <View style={styles.actions}>
+            <Pressable style={styles.cancelBtn} onPress={() => router.back()}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.createBtn, !canCreate && styles.createBtnDisabled]}
+              onPress={handleCreate}
+              disabled={!canCreate}
+            >
+              <Text style={styles.createText}>{saving ? 'Creating…' : 'Create Script'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </KeyboardScrollView>
     </SafeAreaView>
   );
 }

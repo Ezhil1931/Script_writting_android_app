@@ -8,10 +8,11 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Keyboard,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +22,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
+import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { getLocations, updateLocation, deleteLocation, createLocation } from '../db/locations';
@@ -87,15 +89,25 @@ export default function LocationsScreen() {
 
   const handleEditSave = async ({ name, note, intExt, dayNight }) => {
     if (!editTarget) return;
-    await updateLocation(db, editTarget.id, { name, note, intExt, dayNight });
-    setEditTarget(null);
-    reload();
+    try {
+      await updateLocation(db, editTarget.id, { name, note, intExt, dayNight });
+      setEditTarget(null);
+      reload();
+    } catch (error) {
+      console.error('Error updating location:', error);
+      Alert.alert('Error', 'Failed to update location. Please try again.');
+    }
   };
 
   const handleCreate = async ({ name, note, intExt, dayNight }) => {
-    await createLocation(db, scriptId, { name, note, intExt, dayNight });
-    setCreateVisible(false);
-    reload();
+    try {
+      await createLocation(db, scriptId, { name, note, intExt, dayNight });
+      setCreateVisible(false);
+      reload();
+    } catch (error) {
+      console.error('Error creating location:', error);
+      Alert.alert('Error', 'Failed to create location. Please try again.');
+    }
   };
 
   const confirmDelete = async () => {
@@ -297,7 +309,11 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
             <Ionicons name="close" size={20} color={colors.ink} />
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+        <KeyboardScrollView 
+          keyboardShouldPersistTaps="handled" 
+          bounces={false}
+          showsVerticalScrollIndicator={true}
+        >
           <Text style={styles.label}>Name *</Text>
           <TextInput
             style={styles.input}
@@ -350,7 +366,7 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
             placeholderTextColor={colors.inkFaint}
             multiline
           />
-        </ScrollView>
+        </KeyboardScrollView>
         <View style={styles.sheetActions}>
           <Pressable style={styles.cancelBtn} onPress={onCancel}>
             <Text style={styles.cancelText}>Cancel</Text>

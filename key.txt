@@ -1,0 +1,135 @@
+KEYBOARD / INPUT FIELD HANDLING IN THIS PROJECT
+(answer only - no code was changed to write this file)
+
+GOAL
+Keep the input field you are typing in above the soft keyboard, and auto-scroll
+to it, on every platform and screen size - without guessing screen heights and
+without leaving empty space below the last field.
+
+--------------------------------------------------
+1. THE ONE CONFIG SETTING
+--------------------------------------------------
+app.json:22
+  "android": { "softwareKeyboardLayoutMode": "resize" }
+
+This maps to Android's windowSoftInputMode="adjustResize", so the OS shrinks the
+app window when the keyboard opens. iOS never resizes the window, so the same
+code must also handle the "keyboard floats over the view" case.
+
+--------------------------------------------------
+2. THE TWO BUILDING BLOCKS
+--------------------------------------------------
+A) src/components/KeyboardScrollView.js  -> for scrollable forms
+   A normal ScrollView that keeps the FOCUSED input visible.
+
+B) src/hooks/useKeyboardOcclusion.js  -> for centred dialogs / sheets
+   Returns an Animated bottom padding so a vertically centred dialog stays in
+   the free space above the keyboard.
+
+--------------------------------------------------
+3. HOW "SCROLL THE FOCUSED FIELD INTO VIEW" WORKS
+--------------------------------------------------
+(KeyboardScrollView)
+
+a. Listens to the keyboard:
+   keyboardDidShow -> stores event.endCoordinates.height as the IME height
+                      and sets keyboardVisible = true
+   keyboardDidHide -> clears both
+
+b. Remembers the keyboard-free height:
+   onLayout saves the height, but only after it stays unchanged for
+   IDLE_HEIGHT_SETTLE_MS (250 ms) with no keyboard. This stops the opening
+   animation's half-shrunk layout from being remembered as the "normal" height.
+
+c. Finds the focused input without tracking indexes:
+   TextInput.State.currentlyFocusedInput()  -> the input that is focused right now
+   findNodeHandle(...) on it and on the ScrollView
+   UIManager.measureInWindow(...) on both -> window x/y/width/height
+
+d. Works out how much of the keyboard the viewport did NOT absorb:
+   fullImeInset = imeHeight + safe-area bottom inset
+   absorbed     = max(0, idleHeight - currentViewportHeight)
+   occluded     = max(0, fullImeInset - absorbed)
+   - Android adjustResize: the viewport shrank by the whole inset, so occluded ~ 0
+   - Android 15+/16 forced edge-to-edge: viewport never shrank, so occluded = full
+     keyboard height
+   Both platforms end up correct with the same code, no OS branching.
+
+e. Computes the smallest scroll that reveals the field (KEYBOARD_GAP = 12):
+   visibleBottom = viewport.y + viewport.height - occluded
+   if input bottom goes past visibleBottom - gap  -> scroll down by the difference
+   else if input top is above visibleTop + gap     -> scroll up by the difference
+   else                                            -> no scroll (delta 0)
+
+f. Applies it with scroll.scrollTo({ y: max(0, currentOffset + delta) }).
+   currentOffset is tracked from onScroll (scrollEventThrottle 16).
+
+g. Re-checks on onLayout too, so an Android window resize that is still settling
+   converges to the correct position instead of leaving the field under the
+   keyboard.
+
+Note: it adds NO bottom padding, so there is no dead gap under the last input.
+
+--------------------------------------------------
+4. THE DIALOG / SHEET VERSION
+--------------------------------------------------
+useKeyboardOcclusion(viewRef, basePadding) - same idea, but instead of scrolling
+it animates the bottom padding of the full-height backdrop:
+  padding = basePadding + max(0, imeHeight + insets.bottom - absorbedByResize)
+Animated over APPLY_DURATION_MS (160 ms). Returns 0 extra on platforms where the
+window resize already did the work, so the caller's own padding is preserved.
+Rotation / split-screen resets the remembered height via Dimensions 'change'.
+
+Used by: CharactersSection, SceneNavigator, SceneDetailsSection (3 places),
+FilenameDialog - each passes the backdrop ref around the centred dialog.
+
+--------------------------------------------------
+5. THE EDITOR SCREEN (different, for a fixed toolbar)
+--------------------------------------------------
+src/app/editor/[id].js
+The Script Elements toolbar must stay above the keyboard, so instead of scrolling
+it computes the exact overlap:
+  kbTop = event.endCoordinates.screenY      (Android ime() top edge, same
+                                            coordinate space as measureInWindow)
+  pad   = max(0, editorArea.y + editorArea.height - kbTop)
+On iOS it just uses the full event height, because iOS never resizes the window.
+Re-measured on keyboardWill/DidShow, Hide and on the editor area's onLayout.
+The same screen also flushes the pending save on keyboardDidHide and calls
+Keyboard.dismiss() when leaving/leaving focus.
+
+--------------------------------------------------
+6. SHEET COMBINATION
+--------------------------------------------------
+src/components/ScriptInfoSheet.js and SceneBreakdownSheet.js stack all three:
+  KeyboardAvoidingView (behavior 'padding' on iOS)
+    -> Animated bottom padding from useKeyboardOcclusion
+      -> KeyboardScrollView for the fields themselves
+Always paired with keyboardShouldPersistTaps="handled" so the first tap on a
+button still works while the keyboard is open.
+
+--------------------------------------------------
+7. WHERE EACH PIECE IS USED
+--------------------------------------------------
+KeyboardScrollView:
+  src/app/new-script.js, character-form.js, locations.js, props.js
+  src/components/ScriptInfoSheet.js, SceneBreakdownSheet.js
+
+useKeyboardOcclusion:
+  CharactersSection.js, SceneNavigator.js, SceneDetailsSection.js,
+  FilenameDialog.js
+
+Plain ScrollView with keyboardShouldPersistTaps="handled":
+  index.js, characters.js, editor/[id].js, ElementToolbar.js
+  (lists / no inputs low on the page)
+
+--------------------------------------------------
+8. THE RULE TO FOLLOW WHEN ADDING A NEW INPUT
+--------------------------------------------------
+- Form page with fields        -> wrap in KeyboardScrollView
+                                   (keyboardShouldPersistTaps="handled")
+- Centred dialog / bottom sheet -> useKeyboardOcclusion(backdropRef, spacing.lg)
+                                   on the full-height backdrop + paddingBottom
+                                   on the Animated.View, wrap fields in
+                                   KeyboardScrollView
+- Never hardcode screen height or keyboard height - always derive it from
+  event.endCoordinates and measureInWindow.
