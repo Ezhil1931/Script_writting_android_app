@@ -22,7 +22,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -262,6 +262,9 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const keyboardHeight = useKeyboardState((state) => state.height);
+  const [closedHeight, setClosedHeight] = useState(height);
+  if (keyboardHeight === 0 && closedHeight !== height) setClosedHeight(height);
+  const kbFill = Math.max(0, keyboardHeight - Math.max(0, closedHeight - height));
 
   useEffect(() => {
     if (!visible) return;
@@ -301,34 +304,32 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
       <Animated.View style={[styles.backdrop, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
       </Animated.View>
-      <KeyboardAvoidingView
-        behavior="padding"
-        automaticOffset
-        style={{ flex: 1, justifyContent: 'flex-end' }}
-      >
+      <View style={[styles.sheetAnchor, { paddingBottom: kbFill }]}>
         <Animated.View
           style={[
             styles.sheet,
             {
               opacity,
               transform: [{ translateY }],
-              maxHeight: Math.min(height * 0.85, height - keyboardHeight - insets.top - 8),
+              maxHeight: Math.min(height * 0.85, height - kbFill - insets.top - 8),
+              paddingBottom: Math.max(insets.bottom, spacing.md),
             },
           ]}
         >
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle}>{initial ? 'Edit Location' : 'Add Location'}</Text>
-          <Pressable onPress={onCancel} hitSlop={10} style={styles.closeBtn}>
-            <Ionicons name="close" size={20} color={colors.ink} />
-          </Pressable>
-        </View>
-        <KeyboardScrollView
-          style={{ flexShrink: 1 }}
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.sm }}
-          keyboardShouldPersistTaps="handled"
-          bounces={false}
-          showsVerticalScrollIndicator={true}
-        >
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>{initial ? 'Edit Location' : 'Add Location'}</Text>
+            <Pressable onPress={onCancel} hitSlop={10} style={styles.closeBtn}>
+              <Ionicons name="close" size={20} color={colors.ink} />
+            </Pressable>
+          </View>
+          <KeyboardScrollView
+            enabled={false}
+            style={styles.formScroll}
+            contentContainerStyle={styles.formContent}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+            showsVerticalScrollIndicator
+          >
           <Text style={styles.label}>Name *</Text>
           <TextInput
             style={styles.input}
@@ -395,7 +396,7 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
           </Pressable>
         </View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -486,6 +487,9 @@ const styles = StyleSheet.create({
   },
   fabText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
+  sheetAnchor: { flex: 1, justifyContent: 'flex-end' },
+  formScroll: { flexShrink: 1 },
+  formContent: { flexGrow: 1, paddingBottom: spacing.sm },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,
@@ -493,7 +497,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
-    maxHeight: '85%',
   },
   sheetHeader: {
     flexDirection: 'row',

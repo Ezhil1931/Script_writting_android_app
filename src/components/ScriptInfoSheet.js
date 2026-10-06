@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { radius, spacing } from '../theme/colors';
@@ -28,6 +28,9 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardState((state) => state.height);
+  const [closedHeight, setClosedHeight] = useState(height);
+  if (keyboardHeight === 0 && closedHeight !== height) setClosedHeight(height);
+  const kbFill = Math.max(0, keyboardHeight - Math.max(0, closedHeight - height));
 
   useEffect(() => {
     if (!visible) return;
@@ -56,22 +59,16 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
 
   if (!mounted) return null;
 
-  const maxHeight = Math.min(height * 0.9, height - insets.top - 8);
-
   return (
     <Modal visible transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <KeyboardAvoidingView
-        behavior="padding"
-        automaticOffset
-        style={{ flex: 1, justifyContent: 'flex-end' }}
-      >
-        <Animated.View style={[styles.backdrop, { opacity }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-        </Animated.View>
+      <Animated.View style={[styles.backdrop, { opacity }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+      </Animated.View>
+      <View style={[styles.sheetAnchor, { paddingBottom: kbFill }]}>
         <Animated.View
           style={[
             styles.sheet,
-            { opacity, transform: [{ translateY }], maxHeight: Math.min(height * 0.85, height - keyboardHeight - insets.top - 8) },
+            { opacity, transform: [{ translateY }], maxHeight: Math.min(height * 0.85, height - kbFill - insets.top - 8) },
           ]}
         >
           <View style={styles.header}>
@@ -81,8 +78,9 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
             </Pressable>
           </View>
           <KeyboardScrollView
-            style={{ flexShrink: 1 }}
-            contentContainerStyle={{ flexGrow: 1 }}
+            enabled={false}
+            style={styles.formScroll}
+            contentContainerStyle={styles.formContent}
             keyboardShouldPersistTaps="handled"
             bounces={false}
           >
@@ -116,7 +114,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
             </Pressable>
           </View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -124,8 +122,10 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
 function useStyles() {
   const insets = useSafeAreaInsets();
   return useThemedStyles((c) => ({
-    flex: { flex: 1, justifyContent: 'flex-end' },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
+    sheetAnchor: { flex: 1, justifyContent: 'flex-end' },
+    formScroll: { flexShrink: 1 },
+    formContent: { flexGrow: 1, paddingBottom: spacing.sm },
     sheet: {
       backgroundColor: c.surface,
       borderTopLeftRadius: radius.lg,
