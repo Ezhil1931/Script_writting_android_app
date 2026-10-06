@@ -1,0 +1,676 @@
+Fix the **keyboard-active layout and bottom-sheet behavior only** in the provided `LocationsScreen` / `LocationEditSheet` React Native code.
+
+Do a careful full inspection of `LocationEditSheet`, because this screen has the same keyboard problem as the Props screen, plus additional layout risks caused by the larger form and wrapping segment controls.
+
+## Main problem
+
+When the keyboard opens inside `LocationEditSheet`:
+
+* The entire sheet can jump too far upward.
+* The sheet can become partially hidden/clipped.
+* The sheet can be pushed toward the top of the screen instead of remaining a proper bottom sheet.
+* The keyboard can overlap the form or action buttons.
+* The Note field is difficult/impossible to access properly on smaller screens.
+* The current `KeyboardAvoidingView` + absolute positioning + `maxHeight` + animated `translateY` combination is causing conflicting layout behavior.
+* The sheet should adapt to the keyboard without treating the keyboard as another reason to animate the entire sheet from scratch.
+
+## Important: inspect the whole sheet architecture
+
+The current structure is approximately:
+
+```tsx
+<Modal>
+  <Animated.View style={styles.backdrop}>
+    ...
+  </Animated.View>
+
+  <KeyboardAvoidingView
+    behavior="padding"
+    style={{
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+    }}
+    keyboardVerticalOffset={insets.top}
+  >
+    <Animated.View
+      style={[
+        styles.sheet,
+        {
+          opacity,
+          transform: [{ translateY }],
+        },
+      ]}
+    >
+      <View style={styles.sheetHeader} />
+
+      <KeyboardScrollView style={{ flex: 1 }}>
+        {/* form */}
+      </KeyboardScrollView>
+
+      <View style={styles.sheetActions} />
+    </Animated.View>
+  </KeyboardAvoidingView>
+</Modal>
+```
+
+Do not assume simply increasing/decreasing `keyboardVerticalOffset` will fix it. Correct the layout architecture where necessary.
+
+---
+
+# Required behavior
+
+### 1. Keep it as a real bottom sheet
+
+Keyboard closed:
+
+* Sheet remains anchored to the bottom.
+* Preserve the current visual design.
+* Preserve the current rounded top corners.
+* Preserve the current approximate maximum height.
+* Preserve the existing slide/fade entrance animation.
+
+Keyboard open:
+
+* Sheet should move/rescale only as much as required to fit above the keyboard.
+* It must NOT jump to the top of the screen.
+* It must NOT disappear behind the keyboard.
+* It must NOT be unnecessarily translated by a large fixed value.
+
+The sheet should feel like one stable panel whose available height changes when the keyboard appears.
+
+---
+
+# 2. Fix the conflict between keyboard avoidance and `translateY`
+
+The current code uses:
+
+```tsx
+const [translateY] = useState(() => new Animated.Value(320));
+```
+
+and:
+
+```tsx
+transform: [{ translateY }]
+```
+
+while also putting the sheet inside a `KeyboardAvoidingView`.
+
+This can create competing vertical translations.
+
+Keep the entrance/exit animation, but make sure:
+
+* `translateY` is used only for the modal's entrance/exit animation.
+* Keyboard avoidance/layout is handled independently.
+* Keyboard appearance does NOT reset `translateY` to `320`.
+* Keyboard appearance does NOT restart the entrance animation.
+* Keyboard disappearance does NOT accidentally trigger the opening animation again.
+
+The keyboard should change the available layout space, not manipulate the entrance animation.
+
+---
+
+# 3. Correct `KeyboardAvoidingView`
+
+The current code has:
+
+```tsx
+behavior="padding"
+keyboardVerticalOffset={insets.top}
+```
+
+Review this carefully.
+
+Do not blindly use `insets.top` as the keyboard offset.
+
+The correct implementation should account for:
+
+* iOS
+* Android
+* status bar
+* navigation/home indicator
+* bottom safe-area inset
+* the actual modal/window coordinate system
+
+Do not introduce a large hardcoded offset.
+
+If platform-specific behavior is necessary, use an appropriate platform-aware implementation.
+
+The result must work correctly on both iOS and Android.
+
+---
+
+# 4. Do not use fixed keyboard compensation
+
+Do NOT solve the problem by doing things like:
+
+```tsx
+translateY: -300
+```
+
+or:
+
+```tsx
+keyboardVerticalOffset={300}
+```
+
+or any other fixed keyboard height.
+
+Keyboard height varies by:
+
+* device
+* OS
+* keyboard
+* orientation
+* input type
+* screen size
+
+The implementation must respond to the actual available screen space.
+
+---
+
+# 5. Use available height correctly
+
+The component already has:
+
+```tsx
+const { height } = useWindowDimensions();
+```
+
+but `height` is currently unused.
+
+Review whether the sheet should calculate an appropriate maximum height from the available window height.
+
+The layout should behave approximately like:
+
+```text
+Available window height
+        ↓
+Keyboard takes some height
+        ↓
+Remaining usable height
+        ↓
+Bottom sheet uses that available height
+```
+
+Do not hardcode the sheet's keyboard-open height.
+
+The sheet may use a dynamic maximum height based on the available viewport.
+
+---
+
+# 6. Keep the header fixed
+
+The sheet header:
+
+```tsx
+<View style={styles.sheetHeader}>
+  ...
+</View>
+```
+
+should remain visible.
+
+Do not put the header into a scroll container if that causes it to disappear while editing.
+
+The preferred structure is:
+
+```text
+Bottom Sheet
+├── Header (fixed)
+├── Scrollable Form
+│   ├── Name
+│   ├── INT/EXT
+│   ├── Time of Day
+│   └── Note
+└── Actions (fixed)
+```
+
+---
+
+# 7. Keep the action buttons accessible
+
+The current:
+
+```tsx
+<View style={styles.sheetActions}>
+  <Cancel />
+  <Save />
+</View>
+```
+
+should remain outside the form scroll area.
+
+The action buttons must remain accessible while the keyboard is open.
+
+They must never be:
+
+* behind the keyboard
+* clipped below the sheet
+* pushed outside the visible screen
+
+The form area should shrink/scroll instead.
+
+If necessary, make the scroll area use:
+
+```tsx
+flex: 1
+```
+
+with a proper bounded parent height.
+
+Avoid using `flexGrow: 1` in a way that causes the scroll content to force the entire sheet taller than the available keyboard-safe height.
+
+---
+
+# 8. Fix the `KeyboardScrollView` behavior
+
+The form contains more content than the Props form:
+
+```text
+Name
+INT. / EXT.
+Time of Day
+Note
+```
+
+and both segment rows can wrap:
+
+```tsx
+segmentRow: {
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  gap: spacing.sm,
+}
+```
+
+Therefore the form must remain genuinely scrollable on smaller screens.
+
+Make sure:
+
+* Name can be focused without moving the whole sheet to the top.
+* INT/EXT controls remain usable.
+* Time of Day controls remain usable.
+* Note can be focused.
+* Note can be scrolled above the keyboard.
+* The user can reach the bottom of the Note field.
+* The action buttons remain visible.
+* There is enough bottom scroll padding so the focused Note field is not hidden behind the keyboard.
+
+Do not rely solely on `contentContainerStyle={{ flexGrow: 1 }}`.
+
+Review whether a suitable `paddingBottom` is needed for keyboard-safe scrolling.
+
+---
+
+# 9. Multiline Note field is especially important
+
+This field:
+
+```tsx
+<TextInput
+  style={[styles.input, styles.multiline]}
+  multiline
+  ...
+/>
+```
+
+is the most likely to expose the problem.
+
+When the user taps Note:
+
+* Keyboard opens.
+* Sheet should remain stable.
+* Form should become smaller/scrollable.
+* Note should be brought into the visible area.
+* The user should be able to type multiple lines.
+* The keyboard must not cover the active text field.
+* Cancel/Save must remain accessible.
+
+Do not make the Note field itself absolutely positioned or apply a manual `translateY`.
+
+---
+
+# 10. Account for the wrapped segment controls
+
+Unlike the Props form, Locations has:
+
+```tsx
+INT_EXT = ['', 'INT.', 'EXT.', 'INT./EXT.']
+```
+
+and:
+
+```tsx
+DAY_NIGHT = ['', 'DAY', 'NIGHT', 'DAWN', 'DUSK', 'CONTINUOUS']
+```
+
+The second row can wrap differently depending on device width.
+
+Do not assume a fixed form height.
+
+The sheet must naturally measure its content.
+
+Do not set a fixed height for either segment row.
+
+Preserve the existing wrapping behavior and styling.
+
+---
+
+# 11. Safe-area handling
+
+The current component uses:
+
+```tsx
+const insets = useSafeAreaInsets();
+```
+
+Make sure the bottom inset is handled correctly.
+
+Requirements:
+
+* Normal keyboard closed state respects the bottom safe area.
+* Keyboard open state does not double-add bottom safe-area padding.
+* Home indicator devices should not have buttons touching the unsafe bottom edge.
+* Do not use `insets.top` as a substitute for keyboard height.
+* Avoid adding the same bottom inset to both the sheet and action area unnecessarily.
+
+---
+
+# 12. Preserve the existing modal/backdrop behavior
+
+Do not change:
+
+```tsx
+<Modal
+  visible
+  transparent
+  animationType="none"
+  onRequestClose={onCancel}
+  statusBarTranslucent
+>
+```
+
+unless a change is absolutely necessary for keyboard correctness.
+
+Preserve:
+
+* transparent modal
+* backdrop
+* backdrop opacity animation
+* tapping backdrop to close
+* close button
+* `onRequestClose`
+
+---
+
+# 13. Preserve opening/closing animations
+
+Current animation:
+
+```tsx
+opacity: 0 → 1
+translateY: 320 → 0
+```
+
+Keep the same general animation.
+
+But separate:
+
+### Modal entrance animation
+
+from:
+
+### Keyboard/layout adjustment
+
+The sequence should be:
+
+```text
+Open sheet
+    ↓
+Entrance animation
+    ↓
+Stable bottom sheet
+    ↓
+Keyboard opens
+    ↓
+Available sheet area changes
+    ↓
+Form scrolls / sheet adjusts
+```
+
+NOT:
+
+```text
+Keyboard opens
+    ↓
+translateY = 320
+    ↓
+sheet animates from bottom again
+    ↓
+sheet jumps toward top
+```
+
+---
+
+# 14. Handle keyboard dismissal cleanly
+
+When the keyboard closes:
+
+* Do not leave the sheet at the keyboard-adjusted height.
+* Restore its normal available height.
+* Do not restart the opening animation.
+* Do not flicker.
+* Do not change the sheet's visual styling.
+* Preserve the user's form data and scroll position where possible.
+
+---
+
+# 15. Handle very small screens
+
+Test mentally against:
+
+* small phone
+* normal phone
+* large phone
+* iOS with home indicator
+* Android navigation bar
+* keyboard open
+* keyboard closed
+* Note focused
+* Name focused
+
+On a small screen, it is acceptable for the form to require scrolling.
+
+It is NOT acceptable for the whole sheet to be pushed off-screen.
+
+---
+
+# 16. Important issue: current `maxHeight: '85%'`
+
+Current style:
+
+```tsx
+sheet: {
+  ...
+  maxHeight: '85%',
+}
+```
+
+Review this carefully.
+
+A percentage `maxHeight` based on the wrong parent/coordinate system can interact badly with `KeyboardAvoidingView`.
+
+Do not blindly remove it.
+
+Instead, make the sheet's maximum height work correctly with the actual available viewport and keyboard state.
+
+The sheet should have a sensible maximum height when the keyboard is closed and a smaller effective height when the keyboard is open.
+
+---
+
+# 17. Important issue: absolute-positioned KeyboardAvoidingView
+
+Current code:
+
+```tsx
+style={{
+  position: 'absolute',
+  left: 0,
+  right: 0,
+  bottom: 0,
+}}
+```
+
+This is one of the areas that must be investigated carefully.
+
+If this absolute wrapper prevents `KeyboardAvoidingView` from calculating its available space correctly, restructure the wrappers.
+
+It is acceptable to change the internal layout architecture of `LocationEditSheet`.
+
+The final architecture should have a reliable relationship between:
+
+```text
+Modal/window
+↓
+keyboard-aware available area
+↓
+bottom-aligned sheet
+↓
+fixed header
+↓
+bounded scroll area
+↓
+fixed actions
+```
+
+---
+
+# 18. Do not change unrelated functionality
+
+Do NOT modify:
+
+* `reload`
+* SQLite queries
+* `getLocations`
+* `updateLocation`
+* `deleteLocation`
+* `createLocation`
+* scene metadata lookup
+* scene/location relationship logic
+* navigation
+* delete behavior
+* location data model
+* INT/EXT values
+* DAY/NIGHT values
+* scene pills
+* card rendering
+* FAB behavior
+* CRUD callbacks
+
+Do not rewrite the screen unnecessarily.
+
+Only fix the layout/keyboard behavior.
+
+---
+
+# 19. Do not change the visual design
+
+Preserve all existing:
+
+* colors
+* spacing
+* radius
+* typography
+* shadows
+* card design
+* buttons
+* segment styling
+* backdrop
+* sheet rounded corners
+* FAB
+* icons
+
+Only make layout changes required for keyboard correctness.
+
+---
+
+# 20. Expected final UX
+
+### Normal state
+
+```text
+┌─────────────────────────┐
+│      Locations          │
+│                         │
+│ Name                    │
+│ [ Coffee Shop        ]  │
+│                         │
+│ INT./EXT.               │
+│ [None] [INT.] [EXT.]    │
+│                         │
+│ Time of Day             │
+│ [None] [DAY] [NIGHT]    │
+│ [DAWN] [DUSK] [...]     │
+│                         │
+│ Note                    │
+│ [                     ] │
+│ [                     ] │
+│                         │
+│ [ Cancel ] [Save]       │
+└─────────────────────────┘
+```
+
+### Keyboard active
+
+```text
+┌─────────────────────────┐
+│ Edit Location       X   │  ← stays visible
+├─────────────────────────┤
+│                         │
+│ Name                    │
+│ [ Coffee Shop        ]  │
+│                         │
+│ INT./EXT.               │
+│ [INT.] [EXT.]           │
+│                         │
+│ Time of Day             │
+│ [DAY] [NIGHT] [DAWN]    │
+│                         │
+│ Note                    │
+│ [ text being typed    ] │
+│ [                     ] │
+├─────────────────────────┤
+│ [ Cancel ] [Save]       │  ← remains reachable
+└─────────────────────────┘
+        KEYBOARD
+```
+
+The exact amount of visible content can vary by device, but the important rule is:
+
+**The sheet must remain a stable bottom sheet above the keyboard, while the form—not the entire sheet—handles overflow through scrolling.**
+
+---
+
+# Final implementation requirement
+
+After modifying the code, inspect the resulting `LocationEditSheet` for all of these potential conflicts:
+
+* absolute bottom positioning
+* `KeyboardAvoidingView`
+* `keyboardVerticalOffset`
+* `maxHeight: '85%'`
+* `flex: 1`
+* `flexGrow: 1`
+* safe-area padding
+* animated `translateY`
+* keyboard-driven layout changes
+* nested scrolling
+* multiline TextInput
+* wrapped segment rows
+
+Do not stop after making the keyboard appear to work for the Name field. Verify the **entire form**, especially the Note field and the bottom action buttons.
+
+Make the smallest clean architectural change that produces reliable keyboard behavior on both iOS and Android while preserving the existing Locations UI and functionality.

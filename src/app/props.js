@@ -9,7 +9,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Keyboard,
   Modal,
   Pressable,
   StyleSheet,
@@ -17,9 +16,12 @@ import {
   TextInput,
   View,
   Animated,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -261,18 +263,21 @@ export default function PropsScreen() {
 function PropEditSheet({ visible, initial, onCancel, onSave }) {
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
-  const [status, setStatus] = useState(DEFAULT_PROP_STATUS);
+  const [status, setStatus] = useState('');
   const [mounted, setMounted] = useState(false);
   const [opacity] = useState(() => new Animated.Value(0));
   const [translateY] = useState(() => new Animated.Value(320));
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardState((state) => state.height);
   // Freeze the mode (edit vs add) at open time so the title doesn't flip
   // to "Add Prop" while the close animation is still running.
   const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
-    setIsEditing(!!initial);
     const timer = setTimeout(() => {
+      setIsEditing(!!initial);
       setName(initial?.name ?? '');
       setNote(initial?.note ?? '');
       setStatus(normalizePropStatus(initial?.status));
@@ -312,18 +317,35 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
       <Animated.View style={[styles.backdrop, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
       </Animated.View>
-      <Animated.View style={[styles.sheet, { opacity, transform: [{ translateY }] }]}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        automaticOffset
+        style={{ flex: 1, justifyContent: 'flex-end' }}
+      >
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              opacity,
+              transform: [{ translateY }],
+              maxHeight: Math.min(height * 0.85, height - keyboardHeight - insets.top - 8),
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+            },
+          ]}
+        >
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle}>{isEditing ? 'Edit Prop' : 'Add Prop'}</Text>
           <Pressable onPress={onCancel} hitSlop={10} style={styles.closeBtn}>
             <Ionicons name="close" size={20} color={colors.ink} />
           </Pressable>
         </View>
-        <KeyboardScrollView 
-          keyboardShouldPersistTaps="handled" 
-          bounces={false}
-          showsVerticalScrollIndicator={true}
-        >
+          <KeyboardScrollView
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.sm }}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+            showsVerticalScrollIndicator={true}
+          >
           <Text style={styles.label}>Name *</Text>
           <TextInput
             style={styles.input}
@@ -374,7 +396,8 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
             <Text style={styles.saveText}>{isEditing ? 'Save Changes' : 'Add Prop'}</Text>
           </Pressable>
         </View>
-      </Animated.View>
+        </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -465,16 +488,12 @@ const styles = StyleSheet.create({
   fabText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
   sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     paddingTop: spacing.lg,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.md,
     maxHeight: '80%',
   },
   sheetHeader: {

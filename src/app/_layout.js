@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StatusBar as NativeStatusBar, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/database';
 import { purgeExpiredTrash } from '../db/scripts';
 import { purgeExpiredSceneTrash } from '../db/scenes';
@@ -124,13 +125,20 @@ function Shell() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded}>
-          <ThemeProvider>
-            <Shell />
-          </ThemeProvider>
-        </SQLiteProvider>
-      </SafeAreaProvider>
+      {/* Keyboard Controller owns every keyboard/inset calculation in the app.
+          The app draws edge to edge (translucent status bar + SafeAreaView edges
+          on every screen), so the provider is told about both translucent bars
+          here instead of on the StatusBar components. Keyboard preloading is off
+          so the IME never flashes up on launch. */}
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent preload={false}>
+        <SafeAreaProvider>
+          <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded}>
+            <ThemeProvider>
+              <Shell />
+            </ThemeProvider>
+          </SQLiteProvider>
+        </SafeAreaProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

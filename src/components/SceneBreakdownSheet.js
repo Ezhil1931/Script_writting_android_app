@@ -18,6 +18,7 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 import { PropStatusPill } from './PropStatusPill';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { getLocations, createLocation } from '../db/locations';
 import { getProps, createProp, setPropStatus } from '../db/props';
@@ -586,26 +587,30 @@ function PickerSheet({
           </View>
         ) : null}
 
-        <View style={p.createRow}>
-          <TextInput
-            style={p.createInput}
-            value={newName}
-            onChangeText={setNewName}
-            placeholder={isLoc ? 'New location name…' : 'New prop name…'}
-            placeholderTextColor={colors.inkFaint}
-            returnKeyType="done"
-            onSubmitEditing={handleCreate}
-          />
-          <Pressable
-            onPress={handleCreate}
-            disabled={!newName.trim() || adding}
-            style={[p.createBtn, (!newName.trim() || adding) && p.createBtnOff]}
-            accessibilityRole="button"
-            accessibilityLabel="Create"
-          >
-            <Ionicons name="add" size={20} color={colors.surface} />
-          </Pressable>
-        </View>
+        {/* The create row is pinned below the scroll area, so it needs its own
+            keyboard avoidance to stay above the keyboard. */}
+        <KeyboardAvoidingView behavior="padding" automaticOffset style={p.createKeyboardArea}>
+          <View style={p.createRow}>
+            <TextInput
+              style={p.createInput}
+              value={newName}
+              onChangeText={setNewName}
+              placeholder={isLoc ? 'New location name…' : 'New prop name…'}
+              placeholderTextColor={colors.inkFaint}
+              returnKeyType="done"
+              onSubmitEditing={handleCreate}
+            />
+            <Pressable
+              onPress={handleCreate}
+              disabled={!newName.trim() || adding}
+              style={[p.createBtn, (!newName.trim() || adding) && p.createBtnOff]}
+              accessibilityRole="button"
+              accessibilityLabel="Create"
+            >
+              <Ionicons name="add" size={20} color={colors.surface} />
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
       </Animated.View>
     </Modal>
   );
@@ -866,6 +871,9 @@ function usePickerStyles() {
   segmentTextSelected: { color: c.surface, fontWeight: '600' },
   itemText: { flex: 1, fontSize: 14, color: c.ink },
   emptyText: { fontSize: 13, color: c.inkMuted, paddingVertical: spacing.md },
+  createKeyboardArea: {
+    width: '100%',
+  },
   createRow: {
     flexDirection: 'row',
     alignItems: 'center',

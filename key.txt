@@ -1,135 +1,96 @@
-KEYBOARD / INPUT FIELD HANDLING IN THIS PROJECT
-(answer only - no code was changed to write this file)
+Redesign only these three bottom-sheet forms:
 
-GOAL
-Keep the input field you are typing in above the soft keyboard, and auto-scroll
-to it, on every platform and screen size - without guessing screen heights and
-without leaving empty space below the last field.
+1. Props Add/Edit
+2. Location Add/Edit
+3. Script Info Add/Edit
 
---------------------------------------------------
-1. THE ONE CONFIG SETTING
---------------------------------------------------
-app.json:22
-  "android": { "softwareKeyboardLayoutMode": "resize" }
+### Main goal
 
-This maps to Android's windowSoftInputMode="adjustResize", so the OS shrinks the
-app window when the keyboard opens. iOS never resizes the window, so the same
-code must also handle the "keyboard floats over the view" case.
+Redesign the three input-form sheets so they have a clean, consistent bottom-sheet layout and work correctly when the keyboard opens.
 
---------------------------------------------------
-2. THE TWO BUILDING BLOCKS
---------------------------------------------------
-A) src/components/KeyboardScrollView.js  -> for scrollable forms
-   A normal ScrollView that keeps the FOCUSED input visible.
+### Keyboard requirements
 
-B) src/hooks/useKeyboardOcclusion.js  -> for centred dialogs / sheets
-   Returns an Animated bottom padding so a vertically centred dialog stays in
-   the free space above the keyboard.
+* Use the existing package already installed in the project:
+  `react-native-keyboard-controller@1.21.9`
+* Use the existing `KeyboardScrollView` implementation/package already used by the project.
+* Do NOT install or introduce another keyboard/keyboard-aware package.
+* Do NOT use the currently problematic keyboard package/implementation.
+* When the keyboard opens:
 
---------------------------------------------------
-3. HOW "SCROLL THE FOCUSED FIELD INTO VIEW" WORKS
---------------------------------------------------
-(KeyboardScrollView)
+  * The focused input must always remain visible.
+  * The keyboard must not cover or hide the input.
+  * The entire parent sheet must not jump to the top of the screen unexpectedly.
+  * The bottom sheet should move/resizes naturally above the keyboard.
+  * Header and action buttons should remain usable.
+  * The form area should scroll when there is not enough vertical space.
+  * Respect the device safe-area insets, especially the bottom inset.
+* Avoid hardcoded keyboard offsets or fixed translations that cause layout problems.
+* Keep the existing open/close animation only for the sheet entrance/exit. Do not use the animation translate value as keyboard handling.
 
-a. Listens to the keyboard:
-   keyboardDidShow -> stores event.endCoordinates.height as the IME height
-                      and sets keyboardVisible = true
-   keyboardDidHide -> clears both
+### Sheet redesign
 
-b. Remembers the keyboard-free height:
-   onLayout saves the height, but only after it stays unchanged for
-   IDLE_HEIGHT_SETTLE_MS (250 ms) with no keyboard. This stops the opening
-   animation's half-shrunk layout from being remembered as the "normal" height.
+Redesign the three sheets using the same clean layout pattern:
 
-c. Finds the focused input without tracking indexes:
-   TextInput.State.currentlyFocusedInput()  -> the input that is focused right now
-   findNodeHandle(...) on it and on the ScrollView
-   UIManager.measureInWindow(...) on both -> window x/y/width/height
+* Full-screen modal/backdrop.
+* Bottom-aligned sheet.
+* Rounded top corners.
+* Header/title area.
+* Close button.
+* Scrollable input/form area.
+* Fixed Cancel/Save action area at the bottom.
+* Proper safe-area spacing.
+* The input/form section must be the part that scrolls when the keyboard reduces available space.
+* Keep the action buttons visible and accessible.
 
-d. Works out how much of the keyboard the viewport did NOT absorb:
-   fullImeInset = imeHeight + safe-area bottom inset
-   absorbed     = max(0, idleHeight - currentViewportHeight)
-   occluded     = max(0, fullImeInset - absorbed)
-   - Android adjustResize: the viewport shrank by the whole inset, so occluded ~ 0
-   - Android 15+/16 forced edge-to-edge: viewport never shrank, so occluded = full
-     keyboard height
-   Both platforms end up correct with the same code, no OS branching.
+Use the existing theme, spacing, colors, typography, buttons, icons, and components wherever possible so the redesigned sheets still match the existing app.
 
-e. Computes the smallest scroll that reveals the field (KEYBOARD_GAP = 12):
-   visibleBottom = viewport.y + viewport.height - occluded
-   if input bottom goes past visibleBottom - gap  -> scroll down by the difference
-   else if input top is above visibleTop + gap     -> scroll up by the difference
-   else                                            -> no scroll (delta 0)
+### Important
 
-f. Applies it with scroll.scrollTo({ y: max(0, currentOffset + delta) }).
-   currentOffset is tracked from onScroll (scrollEventThrottle 16).
+Keep all existing functionality exactly the same:
 
-g. Re-checks on onLayout too, so an Android window resize that is still settling
-   converges to the correct position instead of leaving the field under the
-   keyboard.
+* Props add/edit logic
+* Location add/edit logic
+* Script Info add/edit logic
+* Validation
+* Save handlers
+* Cancel handlers
+* State management
+* Navigation
+* Existing input values and callbacks
+* Existing animations
+* Existing labels/placeholders
+* Existing business logic
 
-Note: it adds NO bottom padding, so there is no dead gap under the last input.
+Only redesign the sheet layout and fix keyboard/safe-area behavior.
 
---------------------------------------------------
-4. THE DIALOG / SHEET VERSION
---------------------------------------------------
-useKeyboardOcclusion(viewRef, basePadding) - same idea, but instead of scrolling
-it animates the bottom padding of the full-height backdrop:
-  padding = basePadding + max(0, imeHeight + insets.bottom - absorbedByResize)
-Animated over APPLY_DURATION_MS (160 ms). Returns 0 extra on platforms where the
-window resize already did the work, so the caller's own padding is preserved.
-Rotation / split-screen resets the remembered height via Dimensions 'change'.
+### Do not change
 
-Used by: CharactersSection, SceneNavigator, SceneDetailsSection (3 places),
-FilenameDialog - each passes the backdrop ref around the centred dialog.
+* Do not redesign the rest of the screens.
+* Do not change unrelated components.
+* Do not change app navigation.
+* Do not change data models.
+* Do not change API calls.
+* Do not change CRUD behavior.
+* Do not add new dependencies.
+* Do not replace existing theme/styling systems.
+* Do not remove existing functionality.
 
---------------------------------------------------
-5. THE EDITOR SCREEN (different, for a fixed toolbar)
---------------------------------------------------
-src/app/editor/[id].js
-The Script Elements toolbar must stay above the keyboard, so instead of scrolling
-it computes the exact overlap:
-  kbTop = event.endCoordinates.screenY      (Android ime() top edge, same
-                                            coordinate space as measureInWindow)
-  pad   = max(0, editorArea.y + editorArea.height - kbTop)
-On iOS it just uses the full event height, because iOS never resizes the window.
-Re-measured on keyboardWill/DidShow, Hide and on the editor area's onLayout.
-The same screen also flushes the pending save on keyboardDidHide and calls
-Keyboard.dismiss() when leaving/leaving focus.
+### Consistency
 
---------------------------------------------------
-6. SHEET COMBINATION
---------------------------------------------------
-src/components/ScriptInfoSheet.js and SceneBreakdownSheet.js stack all three:
-  KeyboardAvoidingView (behavior 'padding' on iOS)
-    -> Animated bottom padding from useKeyboardOcclusion
-      -> KeyboardScrollView for the fields themselves
-Always paired with keyboardShouldPersistTaps="handled" so the first tap on a
-button still works while the keyboard is open.
+Make all three sheets follow the same layout architecture so future keyboard behavior is consistent across:
 
---------------------------------------------------
-7. WHERE EACH PIECE IS USED
---------------------------------------------------
-KeyboardScrollView:
-  src/app/new-script.js, character-form.js, locations.js, props.js
-  src/components/ScriptInfoSheet.js, SceneBreakdownSheet.js
+* Props Add/Edit
+* Location Add/Edit
+* Script Info Add/Edit
 
-useKeyboardOcclusion:
-  CharactersSection.js, SceneNavigator.js, SceneDetailsSection.js,
-  FilenameDialog.js
+Before finishing, test each sheet with:
 
-Plain ScrollView with keyboardShouldPersistTaps="handled":
-  index.js, characters.js, editor/[id].js, ElementToolbar.js
-  (lists / no inputs low on the page)
+1. Keyboard closed.
+2. Keyboard opened on the first input.
+3. Keyboard opened on a lower input.
+4. Multiline input with keyboard open.
+5. Small-screen/limited vertical space.
+6. Bottom safe-area device.
+7. Opening, closing, saving, and cancelling.
 
---------------------------------------------------
-8. THE RULE TO FOLLOW WHEN ADDING A NEW INPUT
---------------------------------------------------
-- Form page with fields        -> wrap in KeyboardScrollView
-                                   (keyboardShouldPersistTaps="handled")
-- Centred dialog / bottom sheet -> useKeyboardOcclusion(backdropRef, spacing.lg)
-                                   on the full-height backdrop + paddingBottom
-                                   on the Animated.View, wrap fields in
-                                   KeyboardScrollView
-- Never hardcode screen height or keyboard height - always derive it from
-  event.endCoordinates and measureInWindow.
+The final result should be a simple, stable bottom-sheet form where the keyboard never hides the focused input and the parent sheet does not incorrectly jump to the top, while leaving all existing UI functionality outside these three sheets untouched.

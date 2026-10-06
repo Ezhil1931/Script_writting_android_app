@@ -11,7 +11,7 @@ import { useScript, useScripts } from '../hooks/useScripts';
 import { parseBlocks, ELEMENTS } from '../models/screenplay';
 import { ConfirmDialog } from './ConfirmDialog';
 import { radius, spacing, shadow } from '../theme/colors';
-import { useKeyboardOcclusion } from '../hooks/useKeyboardOcclusion';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
@@ -517,52 +517,52 @@ function RenameDialog({ visible, value, sceneNumber, onChangeText, onCancel, onS
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
-  const backdropRef = useRef(null);
-  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
-
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View ref={backdropRef} style={[styles.dialogBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-        <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
-          <View style={styles.dialogIcon}>
-            <Ionicons name="pencil" size={24} color={colors.accent} />
-          </View>
-          <Text style={styles.dialogTitle}>
-            {sceneNumber > 0 ? `Rename Scene ${sceneNumber}` : 'Rename Scene'}
-          </Text>
-          <Text style={styles.dialogMessage}>Enter a custom name for this scene.</Text>
-          <TextInput
-            style={styles.dialogInput}
-            value={value}
-            onChangeText={onChangeText}
-            autoFocus
-            autoCorrect={false}
-            placeholder="Scene name"
-            placeholderTextColor={colors.editorMuted}
-            selectionColor={colors.selection}
-            returnKeyType="done"
-            onSubmitEditing={() => canSave && onSave()}
-          />
-          <View style={styles.dialogActions}>
-            <Pressable
-              style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
-              onPress={onCancel}
-              accessibilityRole="button"
-            >
-              <Text style={styles.dialogCancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.dialogBtn, styles.dialogSaveBtn, pressed && styles.dialogBtnPressed]}
-              onPress={onSave}
-              disabled={!canSave}
-              accessibilityRole="button"
-            >
-              <Text style={styles.dialogSaveText}>Save</Text>
-            </Pressable>
-          </View>
+      {/* Keeps the centred card inside the space the keyboard leaves free. */}
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.keyboardArea}>
+        <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+          <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
+            <View style={styles.dialogIcon}>
+              <Ionicons name="pencil" size={24} color={colors.accent} />
+            </View>
+            <Text style={styles.dialogTitle}>
+              {sceneNumber > 0 ? `Rename Scene ${sceneNumber}` : 'Rename Scene'}
+            </Text>
+            <Text style={styles.dialogMessage}>Enter a custom name for this scene.</Text>
+            <TextInput
+              style={styles.dialogInput}
+              value={value}
+              onChangeText={onChangeText}
+              autoFocus
+              autoCorrect={false}
+              placeholder="Scene name"
+              placeholderTextColor={colors.editorMuted}
+              selectionColor={colors.selection}
+              returnKeyType="done"
+              onSubmitEditing={() => canSave && onSave()}
+            />
+            <View style={styles.dialogActions}>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onCancel}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogSaveBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onSave}
+                disabled={!canSave}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogSaveText}>Save</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -737,6 +737,9 @@ function useStyles() {
       color: c.inkMuted,
       textAlign: 'center',
       lineHeight: 18,
+    },
+    keyboardArea: {
+      flex: 1,
     },
     dialogBackdrop: {
       flex: 1,

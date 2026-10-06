@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { radius, spacing, shadow } from '../theme/colors';
-import { useKeyboardOcclusion } from '../hooks/useKeyboardOcclusion';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Custom app popup that asks for a filename before saving an export. Mirrors
@@ -35,57 +35,60 @@ export function FilenameDialog({
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
-  const backdropRef = useRef(null);
-  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
-
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View ref={backdropRef} style={[styles.dialogBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-        <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
-          <View style={styles.dialogIcon}>
-            <Ionicons name="document-text" size={24} color={colors.accent} />
-          </View>
-          <Text style={styles.dialogTitle}>{title}</Text>
-          <Text style={styles.dialogMessage}>{message}</Text>
-          <TextInput
-            style={styles.dialogInput}
-            value={value}
-            onChangeText={onChangeText}
-            autoFocus
-            autoCorrect={false}
-            spellCheck={false}
-            placeholder="Filename"
-            placeholderTextColor={colors.editorMuted}
-            selectionColor={colors.selection}
-            returnKeyType="done"
-            onSubmitEditing={() => canSave && onSave()}
-          />
-          <View style={styles.dialogActions}>
-            <Pressable
-              style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
-              onPress={onCancel}
-              accessibilityRole="button"
-            >
-              <Text style={styles.dialogCancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.dialogBtn, styles.dialogSaveBtn, pressed && styles.dialogBtnPressed]}
-              onPress={onSave}
-              disabled={!canSave}
-              accessibilityRole="button"
-            >
-              <Text style={styles.dialogSaveText}>{saveLabel}</Text>
-            </Pressable>
-          </View>
+      {/* Keeps the centred card inside the space the keyboard leaves free. */}
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.keyboardArea}>
+        <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+          <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
+            <View style={styles.dialogIcon}>
+              <Ionicons name="document-text" size={24} color={colors.accent} />
+            </View>
+            <Text style={styles.dialogTitle}>{title}</Text>
+            <Text style={styles.dialogMessage}>{message}</Text>
+            <TextInput
+              style={styles.dialogInput}
+              value={value}
+              onChangeText={onChangeText}
+              autoFocus
+              autoCorrect={false}
+              spellCheck={false}
+              placeholder="Filename"
+              placeholderTextColor={colors.editorMuted}
+              selectionColor={colors.selection}
+              returnKeyType="done"
+              onSubmitEditing={() => canSave && onSave()}
+            />
+            <View style={styles.dialogActions}>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onCancel}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogSaveBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onSave}
+                disabled={!canSave}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogSaveText}>{saveLabel}</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 function useStyles() {
   return useThemedStyles((c) => ({
+    keyboardArea: {
+      flex: 1,
+    },
     dialogBackdrop: {
       flex: 1,
       backgroundColor: c.scrim,

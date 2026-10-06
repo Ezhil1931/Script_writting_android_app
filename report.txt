@@ -1,0 +1,598 @@
+# Add/Edit Areas — Input Fields, Parent Containers, Styling & Keyboard Scrolling
+
+**Scope:** Location · Props · Edit Info · Character
+**Root:** `D:\C_program\1_Concepts\script_app\` (all paths below are relative to this root unless stated otherwise)
+**Code state analysed:** working tree at commit `394018b` ("all feature added but keyboard scroll want to fix") **plus uncommitted modifications** to `src/app/locations.js`, `src/app/props.js`, `src/app/character-form.js`, `src/components/ScriptInfoSheet.js`, `src/components/KeyboardScrollView.js`, `src/app/_layout.js` (verified with `git diff`).
+**Platform facts:** `expo ~57.0.26`, `react-native 0.86.3`, `react-native-keyboard-controller 1.21.9`, `react-native-safe-area-context ~5.7.0`, `app.json:22` → `"android": { "softwareKeyboardLayoutMode": "resize" }`.
+
+---
+
+# PART 0 — GLOBAL INFORMATION
+
+## 0.1 `KeyboardScrollView` — `src/components/KeyboardScrollView.js` (17 lines, current)
+
+```js
+1:  import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+3:  const KEYBOARD_GAP = 12;
+5:  export function KeyboardScrollView({
+6:    bottomOffset = KEYBOARD_GAP,
+7:    keyboardShouldPersistTaps = 'handled',
+8:    ...props
+9:  }) {
+10:   return (
+11:     <KeyboardAwareScrollView
+12:       bottomOffset={bottomOffset}
+13:       keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+14:       {...props}
+15:     />
+16:   );
+17: }
+```
+
+* **What it is now:** a 17-line thin wrapper over `KeyboardAwareScrollView` from `react-native-keyboard-controller`.
+* **Defaults it injects:** `bottomOffset = 12` (px gap kept between focused input and keyboard top), `keyboardShouldPersistTaps = 'handled'`. Any caller prop overrides these because `{...props}` is spread last (line 14).
+* **What it does NOT set:** no `style`, no `contentContainerStyle`, no `enableAutomaticScroll`, no `disableScrollOnKeyboardHide`, no `extraScrollHeight`, no `scrollRef` exposure — those all come from `KeyboardAwareScrollView` defaults (library defaults: `enableAutomaticScroll=true`, `enableOnAndroid=false` (Android handled by the provider/KAV), `extraScrollHeight=0`).
+* **Behaviour source:** scrolling the focused input into view is done by `react-native-keyboard-controller`'s `KeyboardAwareScrollView` (native-side `textInputScroll`/listener logic) reacting to the keyboard frame reported by `KeyboardProvider`. There is **no** `Keyboard` listener, no `UIManager.measureInWindow`, no manual `scrollTo` left in app code.
+
+### History (removed implementation — for context)
+The previous committed version was ~168 lines of hand-rolled logic: a core-RN `ScrollView`, `Keyboard.addListener('keyboardDidShow'/'keyboardDidHide')`, `TextInput.State.currentlyFocusedInput()` + `UIManager.measureInWindow`, an "idle viewport height" estimator with a 250 ms settle timer, and a manual `scroll.scrollTo()` that computed `occluded = fullImeInset - absorbed` to support both Android `adjustResize` and edge-to-edge. It added **no padding** (only a 12 px `KEYBOARD_GAP` scroll correction). It was fully deleted in the current working tree (see `git diff src/components/KeyboardScrollView.js`).
+
+## 0.2 Root keyboard setup — `src/app/_layout.js`
+
+* Line 9: `import { KeyboardProvider } from 'react-native-keyboard-controller';`
+* Line 127: `<GestureHandlerRootView style={{ flex: 1 }}>` (outermost)
+* Line 133: `<KeyboardProvider statusBarTranslucent navigationBarTranslucent preload={false}>`
+  * `statusBarTranslucent` / `navigationBarTranslucent` — app draws edge-to-edge (translucent status bar + `SafeAreaView` edges on screens), so the provider owns inset math (comment lines 128–132).
+  * `preload={false}` — IME is not pre-warmed, so it never flashes at launch.
+* Line 134: `<SafeAreaProvider>` → 135 `SQLiteProvider` → 136 `ThemeProvider` → 137 `<Shell/>`.
+* Consequence: **every** `KeyboardAvoidingView` / `KeyboardAwareScrollView` in the app (all four areas) runs against `react-native-keyboard-controller`'s provider, not core-RN keyboard events.
+* Screen host: `Stack` with `headerShown:false`, `animation:'slide_from_right'` (lines 99–106).
+
+## 0.3 Related config & dependencies
+
+| Item | Value |
+|---|---|
+| `app.json:22` | `"softwareKeyboardLayoutMode": "resize"` (Android `adjustResize`; on Android 15/16 edge-to-edge the window may not actually resize — this ambiguity is why the old `KeyboardScrollView` measured heights) |
+| `package.json` | `react-native-keyboard-controller: 1.21.9`, `react-native-safe-area-context: ~5.7.0` |
+| `package.json` | `react-native-keyboard-aware-scroll-view: ^0.9.5` — **still in deps but no longer imported anywhere in `src/`** (dead dependency) |
+| `package.json` | `react-native-reanimated: 4.5.1` — not imported directly anywhere in `src/` |
+| Core RN `KeyboardAvoidingView` | no longer used anywhere in `src/` (all KAV imports come from `react-native-keyboard-controller`) |
+
+## 0.4 ScriptInfoSheet `insets` scope issue — fixed, and current state
+
+**Issue class:** an identifier referenced in a scope where it was never declared → `ReferenceError` at render time.
+
+* **Evidence of the bug:** `bug.txt` lines 1–12 record the exact failure shape for this file:
+  `ERROR [ReferenceError: Property 'maxSheetHeight' doesn't exist] … ScriptInfoSheet (src\components\ScriptInfoSheet.js:73:64)` — i.e. the sheet's inline style referenced an identifier that did not exist in that scope.
+* **Current state — FIXED.** In `src/components/ScriptInfoSheet.js` every identifier used is now declared in the scope where it is used:
+  * line 12 `import { useSafeAreaInsets } from 'react-native-safe-area-context';`
+  * line 29 `const insets = useSafeAreaInsets();` → used by `keyboardVerticalOffset={insets.top}` (line 65) inside the component body.
+  * line 114 `const insets = useSafeAreaInsets();` → declared **inside `useStyles()`** so `paddingBottom: Math.max(insets.bottom, spacing.md)` (line 124) resolves. (This second, local declaration is the actual scope fix: the style hook has no access to the component's `insets`.)
+  * line 58 `const maxHeight = Math.min(height * 0.8, 620);` → used at line 73 as `maxHeight: maxHeight` (replaces the broken `maxSheetHeight`).
+* **Residual, still-broken instances of the same class (IMPORTANT):** `src/app/locations.js:308` and `src/app/props.js:318` both evaluate `keyboardVerticalOffset={insets.top}` **but neither file declares or imports `insets`** (verified: no `const insets` and no `useSafeAreaInsets` import in either file; the only occurrence of the token `insets` in each file is that one line). Opening either sheet will throw `ReferenceError: Can't find variable: insets` at render (`if (!mounted) return null;` at `locations.js:296` / `props.js:306` gates only the first render, then line 308/318 is evaluated). `src/app/character-form.js` is correct (`const insets = useSafeAreaInsets();` at line 37).
+
+## 0.5 Summary table (all four areas)
+
+| | **Location** | **Props** | **Edit Info** | **Character** |
+|---|---|---|---|---|
+| Host file | `src/app/locations.js` | `src/app/props.js` | `src/components/ScriptInfoSheet.js` (used by `src/app/index.js:171`) | `src/app/character-form.js` (list `src/app/characters.js`) |
+| Render type | RN `Modal` bottom sheet (`locations.js:301`) | RN `Modal` bottom sheet (`props.js:311`) | RN `Modal` bottom sheet (`ScriptInfoSheet.js:61`) | **Full-screen page** (expo-router Stack screen) |
+| Component | `LocationEditSheet` (line 252) | `PropEditSheet` (line 261) | `ScriptInfoSheet` (line 22) | `CharacterFormScreen` (line 23) |
+| # TextInputs | 2 (name, note) | 2 (name, note) | 2 (title, author) — description field **removed** | 5 (name, age, role, details, relationship) |
+| AutoFocus | always (`:331`) | always (`:341`) | **none** | only in Add mode (`:105`) |
+| Keyboard wrapper | KAV `react-native-keyboard-controller`, `behavior="padding"`, absolute bottom (`:305-309`) | same (`:315-319`) | same (`:62-66`) | KAV `behavior="padding"` **`flex:1`**, inside `SafeAreaView` (`:84-88`) |
+| `keyboardVerticalOffset` | `insets.top` — **UNDEFINED → crash** (`:308`) | `insets.top` — **UNDEFINED → crash** (`:318`) | `insets.top` — declared (`:65`) | `insets.top` — declared (`:87`) |
+| Scroll container | `KeyboardScrollView` `flex:1` + `contentContainerStyle flexGrow:1` (`:317-323`) | same (`:327-333`) | same (`:82-87`) | `KeyboardScrollView` `flex:1` + `styles.form` (`:89-94`) |
+| Container height | `sheet` `maxHeight:'85%'` **percentage**, no fixed height (`:488`) | `sheet` `maxHeight:'80%'` **percentage** (`:482`) | `maxHeight = Math.min(window*0.8, 620)` **numeric** (`:58`,`:73`) | none — `flex:1` chain, `card` content-sized (`:208`) |
+| Safe-area bottom on container | **none** (`paddingBottom: spacing.md` only, `:487`) | **none** (`:481`) | yes `Math.max(insets.bottom, spacing.md)` (`:124`) | yes `Math.max(insets.bottom, spacing.lg)` (`:91`) |
+| Parent container holding inputs | `Animated.View styles.sheet` (`:310`) | `Animated.View styles.sheet` (`:320`) | `Animated.View styles.sheet` (`:70`) | `View styles.card` (`:96`) inside `KeyboardScrollView` |
+| Outermost movable element | KAV anchored `bottom:0` in Modal | KAV anchored `bottom:0` in Modal | KAV anchored `bottom:0` in Modal | KAV `flex:1` inside `SafeAreaView` |
+| Add vs Edit | same component, `initial` null vs object; title/CTA text differ | same + `isEditing` frozen at open (`:270`), values seeded in `setTimeout(0)` (`:275`) | edit-only (no Add mode) | same screen; `editing = !!id`; autofocus, title, CTA, loading card differ |
+
+---
+
+---
+
+# AREA 1 — LOCATION
+
+## 1.1 Overview
+
+* **File:** `src/app/locations.js` (548 lines) — screen `LocationsScreen` (line 38) **and** the sheet component `LocationEditSheet` (line 252) live in the same file.
+* **How Add/Edit is rendered:** a hand-built **bottom sheet inside a React Native `Modal`**, not a route and not a library sheet.
+  * `Modal` — line 301: `<Modal visible transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>` (transparent + `animationType="none"` because the slide is done manually with `Animated`).
+  * Backdrop — lines 302–304: `Animated.View` (`styles.backdrop`, `StyleSheet.absoluteFillObject`, `colors.scrim`) with a full-bleed `Pressable` that cancels.
+  * Sheet — line 310: `Animated.View` with `opacity` + `translateY` (initial 320, animated to 0 over 240 ms; lines 259, 277–281). Close animation reverse (lines 285–294). Sheet is unmounted when closed (line 296).
+* **Two instances of the same component:**
+  * **Edit** — lines 216–221: `visible={!!editTarget}`, `initial={editTarget}`, `onSave={handleEditSave}` (line 90 → `updateLocation`, then `reload()`), opened from the pencil button (line 173).
+  * **Add** — lines 224–229: `visible={createVisible}`, `initial={null}`, `onSave={handleCreate}` (line 102 → `createLocation`), opened from the `+ Add Location` FAB (lines 242–246).
+  * Note the header comment (line 251) says "Edit-only sheet — no Add mode", but an Add path does exist via the FAB; `initial ? 'Edit Location' : 'Add Location'` at line 312 and `'Save Changes' : 'Add Location'` at line 386 switch labels.
+* **Parent screen:** `SafeAreaView` (line 121, `edges={['top','left','right']}`) → `AppHeader` (122) → `FlatList` (124, `keyboardShouldPersistTaps="handled"` at 131) → sheets (216/224) → `ConfirmDialog` (231) → FAB (242). The `FlatList` has **no** TextInputs; keyboard avoidance only matters inside the sheet.
+
+## 1.2 Input fields
+
+| # | Field | Location | Props | Placeholder | Saves |
+|---|---|---|---|---|---|
+| 1 | **Name** (required) | `locations.js:325-332` | `style={styles.input}` (line 506), `value`, `onChangeText`, `placeholderTextColor={colors.inkFaint}`, **`autoFocus` (line 331)**; no `keyboardType`, no `multiline`, no `maxLength` | `"e.g. Coffee Shop"` (329) | `name` state (253) → `onSave({name, note, intExt, dayNight})` (383) → `updateLocation`/`createLocation` |
+| 2 | **Note** (optional) | `locations.js:368-375` | `style={[styles.input, styles.multiline]}` (369; `multiline` style line 516: `minHeight: 72, textAlignVertical: 'top'`), **`multiline` (line 374)**; no `autoFocus` | `"Short description…"` (372) | `note` state (254) |
+
+Non-text inputs (segment `Pressable`s, not `TextInput`):
+
+* **INT./EXT.** label line 333, row lines 334–349, values from `INT_EXT` (line 35: `['', 'INT.', 'EXT.', 'INT./EXT.']`), toggles `intExt` (255).
+* **Time of Day** label line 350, row lines 351–366, values from `DAY_NIGHT` (line 36), toggles `dayNight` (256).
+* Save gate: `canSave = name.trim().length > 0` (line 298) → disables the Save button (382–384).
+
+## 1.3 Parent / container hierarchy
+
+For **field 1 (Name)** — exact chain, innermost → outermost:
+
+```
+TextInput                    locations.js:325      (styles.input)
+└─ content container of      locations.js:319      { flexGrow:1, paddingBottom: spacing.sm (8) }
+   KeyboardScrollView
+   └─ KeyboardScrollView     locations.js:317      style={{ flex: 1 }}  (= KeyboardAwareScrollView)
+      └─ Animated.View       locations.js:310      styles.sheet   ← THE PARENT CONTAINER
+         │                    styles @ 481-489
+         └─ KeyboardAvoidingView  locations.js:305  position:absolute; left:0; right:0; bottom:0
+            └─ Modal content      locations.js:301  (transparent, statusBarTranslucent)
+               └─ <Modal>         (RN modal — separate native window; the screen below is NOT a parent)
+```
+
+* **The "parent container" that contains the inputs = `styles.sheet` (`locations.js:310`, style at 481–489).** It holds: `sheetHeader` (311), `KeyboardScrollView` (317), `sheetActions` (377).
+* **The outermost element that can move with the keyboard = the `KeyboardAvoidingView` (`locations.js:305-309`)**, pinned to the bottom of the modal viewport.
+* `SafeAreaView` (line 121) and the screen's `FlatList` are **not** in the chain (the `Modal` renders outside the screen hierarchy).
+
+## 1.4 Styling info
+
+`styles.sheet` — `locations.js:481-489`:
+
+```js
+sheet: {
+  backgroundColor: colors.surface,
+  borderTopLeftRadius: radius.lg /*18*/, borderTopRightRadius: radius.lg /*18*/,
+  paddingTop: spacing.lg /*20*/,
+  paddingHorizontal: spacing.lg /*20*/,
+  paddingBottom: spacing.md /*14*/,
+  maxHeight: '85%',                    // line 488 — PERCENTAGE
+},
+```
+
+* **No `position`** anymore — the working tree *removed* `position:'absolute', left:0, right:0, bottom:0` from `sheet` (visible in `git diff src/app/locations.js`) and moved that anchoring onto the KAV (`locations.js:307`).
+* **No `height`, no `minHeight`, no `flex`** → the sheet's height is **fully content-driven**, capped only by `maxHeight:'85%'`.
+* **Bottom offset:** `paddingBottom: spacing.md` = 14 px only. **No safe-area/inset bottom padding** (the pre-diff value was `spacing.xl` = 28). On a device with a home indicator the sheet's action row is only 14 px above the screen edge.
+* KAV style (inline, `locations.js:307`): `{ position:'absolute', left:0, right:0, bottom:0 }` — no `flex`, no `height`, no `maxHeight`.
+* `KeyboardScrollView` (317–323): `style={{flex:1}}`, `contentContainerStyle={{flexGrow:1, paddingBottom: spacing.sm (8)}}`, `keyboardShouldPersistTaps="handled"`, `bounces={false}`, `showsVerticalScrollIndicator={true}`.
+* `styles.input` (506–515): hairline border, `paddingHorizontal: 14`, `paddingVertical: 10`, `fontSize: 15`; `styles.multiline` (516): `minHeight: 72, textAlignVertical:'top'`.
+* `styles.sheetActions` (530/377): `flexDirection:'row', gap:14, marginTop:20`; Cancel/Save are `flex:1` pills (531–547).
+* Safe area handling: screen uses `SafeAreaView` `edges=['top','left','right']` (121); the **Modal/sheet has no bottom-inset handling at all**, and the sheet is `statusBarTranslucent` (301) with `keyboardVerticalOffset={insets.top}` (308) intended to compensate for the top inset — but see the crash note below.
+* **Percentage caveat (analysis):** `maxHeight:'85%'` resolves against the KAV's height. The KAV is absolutely positioned with only `bottom/left/right` set, so its height is **auto (content-driven)**; in Yoga a percentage against an undefined/auto parent dimension resolves to `auto`, i.e. the 85 % cap may in fact be inert now that the sheet sits inside the KAV. Needs runtime verification.
+
+## 1.5 Keyboard scrolling implementation
+
+Two layers, both from `react-native-keyboard-controller`:
+
+1. **Outer `KeyboardAvoidingView`** — `locations.js:305-309`, import line 23:
+   ```jsx
+   <KeyboardAvoidingView
+     behavior="padding"
+     style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+     keyboardVerticalOffset={insets.top}     // line 308 — insets is NOT defined in this file
+   >
+   ```
+   * `behavior="padding"` → the KAV grows by the keyboard height as bottom padding.
+   * No `bottomOffset` prop (the library's KAV has none; `automaticOffset` is *not* used here, unlike `index.js:96`, `SceneNavigator.js:523`, `FilenameDialog.js:41`, `CharactersSection.js:136`, `SceneDetailsSection.js:309/414/532`, `SceneBreakdownSheet.js:592`, which all use `behavior="padding" automaticOffset`).
+   * `keyboardVerticalOffset={insets.top}` — intended to subtract/compensate the translucent status-bar inset from the avoidance distance.
+2. **Inner `KeyboardScrollView`** (→ `KeyboardAwareScrollView`) — `locations.js:317-323`: `bottomOffset` default **12**, `keyboardShouldPersistTaps="handled"`, `bounces={false}`.
+
+`keyboardShouldPersistTaps` on the host `FlatList` is `"handled"` (line 131) but irrelevant (no inputs there).
+
+## 1.6 Behaviour when the keyboard becomes active
+
+* **Intended/structural behaviour:** the KAV is bottom-anchored (`bottom:0`), so adding `paddingBottom = keyboard height` pushes its single child — the sheet — **straight up by roughly the keyboard height**. Header, inputs, and the Cancel/Save row are all children of the sheet, so **parent and inputs move up together as one rigid block**; the sheet does not re-layout internally.
+* **The sheet does not shrink:** the KAV grows (padding) and extends upward; the sheet's own height stays content-driven.
+* **Overflow risk:** the KAV has no top bound and the sheet has no effective fixed height, so `sheet height + keyboard height` can exceed the viewport → the sheet's header can travel **above the top of the screen** (exactly the symptom described in `new.txt` item 1). Nothing clamps the rise: the only candidate clamp is `maxHeight:'85%'`, which as noted may resolve to `auto` inside the auto-height KAV.
+* **Scroll area:** `KeyboardScrollView` is `flex:1` inside a content-height parent, so its own height ≈ its content height — there is effectively **no scroll slack** in the closed state; `KeyboardAwareScrollView` scrolls by translating content when a field is focused (`bottomOffset: 12` keeps a 12 px gap). Available scroll area is **not** explicitly reduced to `parent − keyboard`, because the parent is not height-constrained by the viewport.
+* **Inputs cannot leave the parent:** they are normal children of the KSV's content container; if the content exceeds the KSV they scroll within it, otherwise the whole sheet moves.
+* **Crash caveat:** because `insets` is undeclared (§0.4), in the current tree the sheet **throws before any of this runs** — the keyboard behaviour cannot be observed until `insets` is declared (`useSafeAreaInsets()` import + `const insets = useSafeAreaInsets();` in `LocationEditSheet`, mirroring `character-form.js:37`).
+
+## 1.7 Focus behaviour / scrolling to focused input
+
+* `autoFocus` on Name (line 331) → the keyboard opens as soon as the sheet finishes mounting (`requestAnimationFrame` at 273 sets `mounted`), so the slide-up animation and the keyboard rise overlap.
+* Note field: user-tapped focus; `KeyboardAwareScrollView` performs the auto-scroll (library logic), `keyboardShouldPersistTaps="handled"` (line 320) keeps taps working while the keyboard is up.
+* No `scrollRef`, no `scrollTo`, no `onFocus` handlers anywhere in this file.
+
+## 1.8 Add vs Edit differences
+
+| Aspect | Add | Edit |
+|---|---|---|
+| Trigger | FAB `+ Add Location` (243) | Pencil on card (173) |
+| `initial` | `null` | location object |
+| Sheet title | `Add Location` (312) | `Edit Location` (312) |
+| Save CTA | `Add Location` (386) | `Save Changes` (386) |
+| Seed values | `''` for all (263–267 via `initial?.x ?? ''`) | existing values (263–267) |
+| Save handler | `handleCreate` → `createLocation` (102–111) | `handleEditSave` → `updateLocation` (90–100) |
+| Field set, layout, keyboard handling | identical | identical |
+
+(Contrast with Props: Location seeds state synchronously in the open `useEffect` (261–283), Props uses `setTimeout(...,0)`.)
+
+## 1.9 Dependencies / imports used
+
+`react-native-keyboard-controller` → `KeyboardAvoidingView` (line 23) · `src/components/KeyboardScrollView` (line 25) → `KeyboardAwareScrollView` · `react-native-safe-area-context` → `SafeAreaView` only (line 21; **`useSafeAreaInsets` is NOT imported** — root cause of §0.4) · core RN `Modal`, `Animated`, `TextInput`, `FlatList` (lines 9–20) · `expo-router` (line 7) · `@expo/vector-icons` (22).
+
+---
+
+# AREA 2 — PROPS
+
+## 2.1 Overview
+
+* **File:** `src/app/props.js` (542 lines) — screen `PropsScreen` (line 42) + sheet `PropEditSheet` (line 261).
+* **Render type:** identical pattern to Location — RN **`Modal` bottom sheet** built by hand:
+  * `Modal` line 311 (`visible transparent animationType="none" statusBarTranslucent`).
+  * Backdrop lines 312–314.
+  * `KeyboardAvoidingView` lines 315–319 wrapping the animated sheet (line 320).
+  * Slide animation: `translateY` initial 320 → 0, 240 ms (267, 284–287); close 285–304; unmount at 306.
+* **Two instances:**
+  * **Edit** — lines 227–232 (`visible={!!editTarget}`), `handleEditSave` (93 → `updateProp`), pencil button line 184.
+  * **Add** — lines 234–239 (`visible={createVisible}`), `handleCreate` (105 → `createProp`), FAB `+ Add Prop` lines 252–256.
+* Header comment (lines 1–4) notes props are *created* from inside scenes; this screen supports both edit and an "Add Prop" FAB nonetheless.
+* Parent screen mirrors Locations: `SafeAreaView` (124, edges top/left/right) → `AppHeader` (125) → `FlatList` (127, `keyboardShouldPersistTaps="handled"` 134) → sheets (227/234) → `ConfirmDialog` (241) → FAB (252).
+
+## 2.2 Input fields
+
+| # | Field | Location | Props | Placeholder | Saves |
+|---|---|---|---|---|---|
+| 1 | **Name** (required) | `props.js:335-342` | `style={styles.input}` (500), `value`, `onChangeText`, `placeholderTextColor={colors.inkFaint}`, **`autoFocus` (341)** | `"e.g. Phone"` (339) | `name` (262) → `onSave({name, note, status})` (378) |
+| 2 | **Note** (optional) | `props.js:363-370` | `style={[styles.input, styles.multiline]}` (364; style 510 `minHeight:72, textAlignVertical:'top'`), **`multiline` (369)** | `"Short description…"` (367) | `note` (263) |
+
+Non-text input: **Status** segment row lines 344–361 over `PROP_STATUSES` (imported lines 31–37 from `src/models/props.js`), with `accessibilityRole="button"` + `accessibilityState={{selected}}` (352–353); sets `status` (264, default `DEFAULT_PROP_STATUS`, normalised at 278).
+Save gate: `canSave = name.trim().length > 0` (308).
+
+## 2.3 Parent / container hierarchy
+
+```
+TextInput                     props.js:335   (styles.input)
+└─ content container          props.js:329   { flexGrow:1, paddingBottom: spacing.sm (8) }
+   └─ KeyboardScrollView      props.js:327   style={{ flex: 1 }}
+      └─ Animated.View        props.js:320   styles.sheet   ← THE PARENT CONTAINER (style 475-483)
+         └─ KeyboardAvoidingView  props.js:315  position:absolute; left:0; right:0; bottom:0
+            └─ Modal content      props.js:311
+               └─ <Modal>         (RN modal; separate window — screen not a parent)
+```
+
+* **Parent container = `styles.sheet` (`props.js:320`, style 475–483)** containing header (321), KSV (327) and actions (372).
+* **Outermost movable element = KAV (`props.js:315-319`)**, bottom-anchored in the modal.
+* Backdrop (312) is a **sibling above** the KAV (contrast Edit Info §3.3).
+
+## 2.4 Styling info
+
+`styles.sheet` — `props.js:475-483`:
+
+```js
+sheet: {
+  backgroundColor: colors.surface,
+  borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
+  paddingTop: spacing.lg /*20*/, paddingHorizontal: spacing.lg /*20*/,
+  paddingBottom: spacing.md /*14*/,   // line 481
+  maxHeight: '80%',                   // line 482 — PERCENTAGE (80 %, vs Location's 85 %)
+},
+```
+
+* **No `position`** (removed in the working tree; previously `position:absolute; left:0; right:0; bottom:0` on the sheet itself), **no `height`/`minHeight`/`flex`** → content-driven height.
+* **No safe-area bottom padding** (`spacing.md` = 14 only) — same gap as Location; `ScriptInfoSheet` uses `Math.max(insets.bottom, spacing.md)` and `character-form` uses `Math.max(insets.bottom, spacing.lg)`.
+* KAV inline style (`317`): `{ position:'absolute', left:0, right:0, bottom:0 }`.
+* KSV (`327–333`): `style={{flex:1}}`, `contentContainerStyle={{flexGrow:1, paddingBottom: spacing.sm}}`, `keyboardShouldPersistTaps="handled"`, `bounces={false}`, `showsVerticalScrollIndicator={true}`.
+* `styles.input` 500–509, `styles.multiline` 510 (`minHeight:72`), `styles.label` 499 (`marginTop:14, marginBottom:6`), `styles.sheetActions` 524.
+* Same percentage-vs-auto-parent caveat as Location (§1.4): `maxHeight:'80%'` may resolve against an auto-height KAV → possibly inert.
+* Screen list: `styles.list` (393) `paddingBottom: 120` to clear the FAB (`fabStack` 453–461, `position:absolute, bottom:20`).
+
+## 2.5 Keyboard scrolling implementation
+
+Identical two-layer `react-native-keyboard-controller` stack:
+
+1. **KAV** `props.js:315-319` (import line 22):
+   ```jsx
+   <KeyboardAvoidingView behavior="padding"
+     style={{ position:'absolute', left:0, right:0, bottom:0 }}
+     keyboardVerticalOffset={insets.top} />   // line 318 — insets UNDEFINED (crash)
+   ```
+   `behavior="padding"`, **no `automaticOffset`**, no explicit offset source other than the (missing) `insets.top`.
+2. **KSV → `KeyboardAwareScrollView`** `props.js:327-333`: default `bottomOffset=12`, `keyboardShouldPersistTaps="handled"`.
+
+## 2.6 Behaviour when the keyboard becomes active
+
+* Same mechanics as Location: bottom-anchored KAV adds padding → **the whole sheet (header + inputs + buttons) rises together**; the parent does not reflow relative to the inputs.
+* **The reported "Props parent height reduced when focusing" symptom (`new.txt` item 4):** in the *previous* (committed) layout the sheet itself was `position:absolute; bottom:0; maxHeight:'80%'` with **no KAV**, and keyboard handling came from the old measuring `KeyboardScrollView`. Under `softwareKeyboardLayoutMode:"resize"` the modal window shrinks while the IME is open, so `maxHeight:'80%'` was re-evaluated against a **shorter parent**, visibly shrinking the sheet (and forcing `paddingBottom: spacing.xl` onto a shrunken box). In the current tree the sheet is no longer absolutely positioned (the KAV is), so the shrink vector is reduced, **but** the `maxHeight:'80%'` percentage still resolves against a parent whose height depends on the keyboard state → the risk is not fully removed until the cap is expressed in fixed units (as Edit Info does with `Math.min(height*0.8, 620)`) or the sheet gets a non-percentage constraint. *(Analysis, inferred from `git diff src/app/props.js` + `app.json:22`.)*
+* Overflow risk identical to Location: no top clamp on the KAV's rise → sheet header can go past the top of the screen.
+* Inputs stay inside the parent (normal flow children); scroll slack ≈ content height; `KeyboardAwareScrollView` performs the focus scroll with a 12 px gap.
+* **Crash caveat:** `props.js:318` references undeclared `insets` (§0.4) → `ReferenceError` the first time the sheet mounts.
+
+## 2.7 Focus behaviour / scrolling to focused input
+
+* `autoFocus` on Name (341) → keyboard opens right after the open animation's `requestAnimationFrame` (280). Note the value seeding is deferred with `setTimeout(...,0)` (275–279) so `name` may still be `''` on the first frame.
+* Note field: manual focus; auto-scroll handled inside `KeyboardAwareScrollView`; `keyboardShouldPersistTaps="handled"` (330).
+* No manual scroll APIs used.
+
+## 2.8 Add vs Edit differences
+
+| Aspect | Add | Edit |
+|---|---|---|
+| Trigger | FAB `+ Add Prop` (253) | Pencil (184) |
+| Title/CTA | `Add Prop` (322 / 381) | `Edit Prop` / `Save Changes` |
+| Mode flag | `isEditing=false` | `isEditing=true` — **frozen at open time** (line 270 `setIsEditing(!!initial)` at 274) so the title does not flip to "Add Prop" during the close animation (comment 268–269) |
+| Seed values | defaults after `setTimeout(0)` (275–279) | existing values, same deferred seeding |
+| Save | `createProp` (105) | `updateProp` (93) |
+| Layout / keyboard | identical | identical |
+
+## 2.9 Dependencies / imports used
+
+`react-native-keyboard-controller` → `KeyboardAvoidingView` (22) · `../components/KeyboardScrollView` (24) · `react-native-safe-area-context` → `SafeAreaView` (20) — **`useSafeAreaInsets` not imported** · core RN `Modal`/`Animated`/`TextInput`/`FlatList` (8–19) · `../models/props` (31–37) · `expo-router` (6).
+
+---
+
+---
+
+# AREA 3 — EDIT INFO (ScriptInfoSheet)
+
+## 3.1 Overview
+
+* **File:** `src/components/ScriptInfoSheet.js` (190 lines), component `ScriptInfoSheet` at line 22.
+* **Host:** `src/app/index.js` — import line 14, rendered at **lines 171–181**, inside `HomeScreen`'s `SafeAreaView` (75) but as a `Modal` (so it escapes the screen hierarchy). Opened from `ScriptCard`'s `onEdit` (`index.js:136` → `startEdit` 52–57 which seeds `infoTitle/infoDesc/infoAuthor`); saved by `saveInfo` (`index.js:59-72` → `updateScriptMeta`).
+* **Render type:** RN **`Modal` bottom sheet** (`ScriptInfoSheet.js:61`: `visible transparent animationType="none" statusBarTranslucent`), manual `Animated` slide (`translateY` 320 → 0 / 240 ms, lines 27, 37–40; close 45–54; unmount 56).
+* **It is Edit-only** — there is no Add mode; props are `title/description/author/onChange*/onCancel/onSave` (line 22).
+* **Structural difference vs Location/Props:** the `KeyboardAvoidingView` is the **direct child of the `Modal`** and the **backdrop lives inside the KAV** (`ScriptInfoSheet.js:62-66` → backdrop 67 → sheet 70), whereas in Location/Props the backdrop is *outside/above* the KAV (`locations.js:302` vs `305`; `props.js:312` vs `315`).
+
+## 3.2 Input fields
+
+| # | Field | Location | Props | Placeholder | Saves |
+|---|---|---|---|---|---|
+| 1 | **Title** (required) | `ScriptInfoSheet.js:88-94` | `style={[styles.input, styles.spacer]}` (**line 89 — `styles.spacer` does not exist in `useStyles()`; `undefined` entries are ignored by RN, so it is a dead reference**), `value`, `onChangeText={onChangeTitle}`, `placeholderTextColor={colors.inkFaint}`; **no `autoFocus`, no `multiline`, no `keyboardType`** | `"Title *"` (92) | controlled by parent `title` → `index.js` `infoTitle` → `updateScriptMeta({title})` on Save (index.js 62–66) |
+| 2 | **Author** (optional) | `ScriptInfoSheet.js:96` (single JSX line) | `style={styles.input}` (154–163), `value`, `onChangeText={onChangeAuthor}` | `"Written by…"` | `infoAuthor` → `updateScriptMeta({author})` |
+
+**Field removed in the current working tree:** the **Description** multiline `TextInput` (with `styles.multiline`, `minHeight: 80`) was deleted — `git diff src/components/ScriptInfoSheet.js` shows it replaced by the Title input using `styles.spacer`. Consequences in the current state:
+
+* `description` and `onChangeDescription` are still declared in the props signature (line 22) and still passed (`index.js:174`, `index.js:177`) but are **unused inside the sheet**; `index.js` still holds `infoDesc` (29) and still writes it on save (64) — so the saved description is whatever was loaded, never editable here.
+* `styles.multiline` (164–167) and `styles.flex` (116) are now **unused** styles.
+* The sheet therefore has only two single-line inputs.
+
+No non-text inputs in this area.
+
+## 3.3 Parent / container hierarchy
+
+```
+TextInput (Title)               ScriptInfoSheet.js:88
+├─ TextInput (Author)           ScriptInfoSheet.js:96
+   └─ content container         ScriptInfoSheet.js:84  { flexGrow:1, paddingBottom: spacing.sm (8) }
+      └─ KeyboardScrollView     ScriptInfoSheet.js:82  style={{ flex: 1 }}
+         └─ Animated.View       ScriptInfoSheet.js:70  styles.sheet  ← THE PARENT CONTAINER (style 118-127)
+            │                   header 76-81 · actions 99-106
+            ├── (sibling) Animated.View backdrop 67-69  ← also inside the KAV
+            └─ KeyboardAvoidingView  ScriptInfoSheet.js:62  position:absolute; left:0; right:0; bottom:0
+               └─ Modal content      ScriptInfoSheet.js:61
+                  └─ <Modal>         (RN modal)
+```
+
+* **Parent container = `styles.sheet` (`ScriptInfoSheet.js:70`, style 118–127).**
+* **Outermost movable element = KAV (`ScriptInfoSheet.js:62-66`).**
+* Note the backdrop is a *sibling of the sheet inside the KAV*, so when the KAV pads its bottom, the scrim is inside the padded container too (in Location/Props the scrim always covers the full modal viewport because it sits above the KAV).
+
+## 3.4 Styling info
+
+`maxHeight` is **computed numerically**, not as a percentage:
+
+* line 28: `const { height } = useWindowDimensions();`
+* line 58: `const maxHeight = Math.min(height * 0.8, 620);`
+* line 73: `style={[styles.sheet, { opacity, transform:[{translateY}], maxHeight: maxHeight }]}` — a real, parent-independent cap (max 620 logical px, else 80 % of the window).
+
+`styles.sheet` — `ScriptInfoSheet.js:118-127`:
+
+```js
+sheet: {
+  backgroundColor: c.surface,
+  borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
+  paddingTop: spacing.lg /*20*/, paddingHorizontal: spacing.lg /*20*/,
+  paddingBottom: Math.max(insets.bottom, spacing.md),   // line 124 — SAFE AREA HANDLED
+  width: '100%',                                        // line 125
+  alignSelf: 'flex-end',                                // line 126
+},
+```
+
+* **No `position`** on the sheet (anchoring moved to the KAV line 64); **no `height`, no `minHeight`, no `flex`** → content-driven height, capped by the numeric `maxHeight`.
+* **Safe area:** bottom padding `Math.max(insets.bottom, spacing.md)` (line 124) using `insets` declared **inside `useStyles()` at line 114** — this is the fixed scope issue (§0.4).
+* KAV style (line 64): `{ position:'absolute', left:0, right:0, bottom:0 }`.
+* KSV (82–87): `style={{flex:1}}`, `contentContainerStyle={{flexGrow:1, paddingBottom: spacing.sm (8)}}`, `keyboardShouldPersistTaps="handled"`, `bounces={false}`. Note: **no `showsVerticalScrollIndicator` prop** (Location/Props pass `true`, Character passes `false`).
+* `styles.input` 154–163 (hairline border, `paddingVertical:10`, `fontSize:15`), `styles.label` 147–153, `styles.actions` 168–172 (`marginTop: 20`), Cancel/Save pills 173–188.
+* Because `height` comes from `useWindowDimensions` (line 28), **if the Android window actually resizes when the keyboard opens (`app.json:22 "resize"`), `maxHeight` is recomputed smaller while focused** — i.e. this sheet's cap can shrink with the keyboard (analysis; depends on whether the IME resize reaches the RN window on the target Android version).
+
+## 3.5 Keyboard scrolling implementation
+
+1. **KAV** — `ScriptInfoSheet.js:62-66`, import line 13 (`react-native-keyboard-controller`):
+   ```jsx
+   <KeyboardAvoidingView
+     behavior="padding"
+     style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+     keyboardVerticalOffset={insets.top}    // line 65 — insets declared at line 29 ✓
+   >
+   ```
+   * This is a **behaviour change in the working tree**: previously it was `style={styles.flex}` (`{flex:1, justifyContent:'flex-end'}`) with `behavior={Platform.OS === 'ios' ? 'padding' : undefined}` and **no offset**, i.e. on Android it did nothing (see `git diff`).
+   * `automaticOffset` is *not* used (unlike `index.js:96` on the same screen).
+2. **KSV → `KeyboardAwareScrollView`** — lines 82–87: default `bottomOffset = 12`, explicit `keyboardShouldPersistTaps="handled"`, `bounces={false}`.
+
+## 3.6 Behaviour when the keyboard becomes active
+
+* **Bottom-anchored rise:** the KAV pads its bottom by the keyboard height (adjusted by `keyboardVerticalOffset={insets.top}`) → backdrop + sheet move up together; inputs are inside the sheet, so **parent and inputs move as one unit**.
+* **Clamped height:** unlike Location/Props, the sheet height is genuinely capped (`Math.min(height*0.8, 620)`, line 58), so `620 + keyboard` is the worst case; on a typical ~800 dp screen with a ~300 dp keyboard the sheet top stays on-screen. If the window itself shrinks with the keyboard, `maxHeight` shrinks too (see §3.4) → the sheet **can reduce in height while focused** (the "parent shrinks" class of problem, in milder form).
+* **Scroll area:** KSV is `flex:1` in a content-height parent → scroll slack ≈ content; the focused field is scrolled into view by `KeyboardAwareScrollView` with a 12 px gap. Available area is not explicitly set to `parent − keyboard`.
+* **Inputs never leave the parent** (plain children), and the actions row (99–106) stays at the bottom of the sheet, i.e. directly above the keyboard.
+* Safe-area bottom padding keeps the actions row above the home indicator when the keyboard is closed; when the keyboard is open the KAV padding dominates.
+
+## 3.7 Focus behaviour / scrolling to focused input
+
+* **No `autoFocus` anywhere in this area** — the user taps Title or Author; keyboard opens on tap.
+* Auto-scroll is entirely `KeyboardAwareScrollView`'s (library) responsibility; `keyboardShouldPersistTaps="handled"` (85) keeps the Cancel/Save buttons tappable with the keyboard up.
+* Tapping the scrim (68) cancels; because the scrim is inside the KAV, taps still work (`keyboardShouldPersistTaps` is on the KSV, the scrim is outside it).
+
+## 3.8 Add vs Edit differences
+
+**None — Edit only.** Single code path; title always "Script information" (77); Save always labelled "Save" (104).
+
+## 3.9 Dependencies / imports used
+
+`react-native-safe-area-context` → `useSafeAreaInsets` (12, used at 29 and 114) · `react-native-keyboard-controller` → `KeyboardAvoidingView` (13) · `./KeyboardScrollView` (15) · `useTheme`/`useThemedStyles` from `../theme/ThemeProvider` (17) — note this is the only one of the four areas using **themed styles** (`useStyles()` hook) instead of a static `StyleSheet.create` · core RN `Modal`, `Animated`, `TextInput`, `useWindowDimensions` (2–11).
+
+---
+
+# AREA 4 — CHARACTER
+
+## 4.1 Overview
+
+* **List screen:** `src/app/characters.js` (288 lines) — `CharactersScreen` (line 23). **Add:** FAB `+ New Character` (152–159) → `router.push('/character-form?script=…')` (155). **Edit:** pencil (99–107) → `router.push('/character-form?script=…&id=…')` (100). Delete uses `ConfirmDialog` (161–170). List `FlatList` has `keyboardShouldPersistTaps="handled"` (76) and no TextInputs; `styles.list.paddingBottom: 168` (185) clears the absolute FAB (263–271).
+* **Form screen:** `src/app/character-form.js` (294 lines) — `CharacterFormScreen` (line 23).
+* **Render type:** a **full-screen page** (an expo-router `Stack` screen under `src/app/_layout.js`), *not* a modal/sheet. Rendered as:
+  `SafeAreaView` (82) → `AppHeader` (83) → `KeyboardAvoidingView` (84) → `KeyboardScrollView` (89) → form card (96).
+* Mode: `const editing = !!id` (line 26); header title `editing ? 'Edit Character' : 'New Character'` (83).
+
+## 4.2 Input fields
+
+| # | Field | Location | Props | Placeholder | Saves |
+|---|---|---|---|---|---|
+| 1 | **Name** (required) | `character-form.js:99-106` | `style={styles.input}` (223), `placeholderTextColor`, **`autoFocus={!editing}` (105)** — autofocus **only in Add mode** | `"e.g. Detective Mara Voss"` (103) | `name` (28) |
+| 2 | **Age** | `character-form.js:131-138` | **`keyboardType="number-pad"` (137)** | `"e.g. 34"` (135) | `age` (30) |
+| 3 | **Role** | `character-form.js:143-149` | plain single-line | `"e.g. Lead Detective"` (147) | `role` (31) |
+| 4 | **Details** | `character-form.js:154-161` | `style={[styles.input, styles.multiline]}` (155; style 233 `minHeight: 88, textAlignVertical:'top'`), **`multiline` (160)** | `"Appearance, personality, background…"` (158) | `details` (32) |
+| 5 | **Relationship** | `character-form.js:166-172` | plain single-line | `"e.g. Partner to Halen"` (170) | `relationship` (33) |
+
+Non-text input: **Gender** segment row lines 111–126 over `GENDERS = ['Male','Female','Other']` (line 21), toggle clears on re-tap (118).
+Save: `canSave = name.trim() && !saving && !loading` (62) → `handleSave` (64–79) → `updateCharacter` (70) / `createCharacter` (72) → `router.back()` (74). CTA label `saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Character'` (184–186).
+Edit mode also renders an empty placeholder card while loading (line 95) before the real card (96).
+
+## 4.3 Parent / container hierarchy
+
+```
+TextInput (Name, line 99)
+└─ View styles.field           character-form.js:97   (style 214: marginBottom 20)
+   └─ View styles.card         character-form.js:96   (style 208)  ← immediate visual container
+      └─ (content container)   character-form.js:91   [styles.form, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]
+         └─ KeyboardScrollView character-form.js:89   style = styles.flex (flex:1)
+            └─ KeyboardAvoidingView  character-form.js:84  style = styles.flex (flex:1)  ← outermost movable
+               └─ SafeAreaView character-form.js:82   edges=['top','bottom','left','right']  ← full-screen bound
+                  └─ Expo Router <Stack> screen (header hidden, src/app/_layout.js:99-106)
+```
+
+* **Parent container holding the inputs = `styles.card` (`character-form.js:96`, style 208–213)** — one card containing all six fields plus the actions row (175–188).
+* **Outermost element that moves with the keyboard = `KeyboardAvoidingView` (`character-form.js:84-88`)**, which is `flex:1` inside the full-screen `SafeAreaView` (i.e. it is **bounded**, unlike the three modal KAVs).
+* Also note `styles.field` wrappers (97, 109, 129, 141, 152, 164) and `styles.form` (content container, 91).
+
+## 4.4 Styling info
+
+* `styles.safe` (197–200): `flex:1, backgroundColor` — with `edges={['top','bottom','left','right']}` (82) this screen handles **both** top and bottom safe areas itself.
+* `styles.flex` (201–203): `flex:1` — applied to **both** the KAV (86) and the KSV (90).
+* `styles.form` (204–207): `padding: spacing.lg (20), alignItems:'center'`, plus inline `paddingBottom: Math.max(insets.bottom, spacing.lg)` (line 91) → **safe-area bottom handled**.
+* `styles.card` (208–213): `alignSelf:'center'`, `backgroundColor`, `borderRadius: 18`, `padding: 20`; **width** = `Math.min(560, width - spacing.lg*2)` (line 38) — dynamic, recomputed from `useWindowDimensions().width` (36).
+* **No `maxHeight`, no fixed height anywhere** — the layout is a pure `flex:1` chain; the form's height is content-driven up to the screen.
+* `styles.input` (223–232): `paddingVertical: 12` (vs 10 in the sheets), hairline border, `fontSize: 15`; `styles.multiline` (233–236) `minHeight: 88` (vs 72 in Location/Props, 80 in Edit Info).
+* `styles.field` (214–216): `marginBottom: 20`; `styles.actions` (262–266): `row, gap 14, marginTop 14`; Cancel/Save `flex:1` pills `paddingVertical: 14` (267–293).
+* The card is **not** absolutely positioned and has **no bottom offset** of its own — bottom offset comes from `styles.form.paddingBottom = max(insets.bottom, 20)`.
+
+## 4.5 Keyboard scrolling implementation
+
+1. **KAV** — `character-form.js:84-88`, import line 14:
+   ```jsx
+   <KeyboardAvoidingView
+     behavior="padding"
+     style={styles.flex}                 // flex:1 — BOUNDED by SafeAreaView
+     keyboardVerticalOffset={insets.top} // line 87 — insets declared at line 37 ✓
+   >
+   ```
+   * `behavior="padding"` on both platforms (previous code had **no KAV at all** — see `git diff src/app/character-form.js`).
+   * No `automaticOffset`.
+2. **KSV → `KeyboardAwareScrollView`** — lines 89–94:
+   ```jsx
+   <KeyboardScrollView
+     style={styles.flex}
+     contentContainerStyle={[styles.form, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
+     keyboardShouldPersistTaps="handled"
+     showsVerticalScrollIndicator={false}
+   />
+   ```
+   → default `bottomOffset = 12`.
+
+## 4.6 Behaviour when the keyboard becomes active
+
+* **This area behaves fundamentally differently from the three sheets:** the KAV is `flex:1` inside a full-screen `SafeAreaView`, so when it pads its bottom by the keyboard height its **content box shrinks** → the `KeyboardScrollView` (also `flex:1`) **shrinks with it**. Net effect:
+  * The parent/card **does not fly off-screen** — everything stays inside the screen because the chain is bounded.
+  * The **available scroll area is reduced** (scroll viewport = screen − header − keyboard), which is the *correct* mechanism here: the KSV then scrolls the focused field into view within that reduced viewport (`bottomOffset` 12 keeps the gap).
+  * Form content taller than the reduced viewport **scrolls inside the KSV**; the card itself never overlaps the keyboard or leaves its parent.
+* **"Parent shrinks" note:** yes, the KAV/KSV pair shrinks — but that shrink *is* the scroll viewport, so no visual collapse of the card occurs (the card keeps its content height; only the visible window around it narrows). The problematic shrink reported for Props (§2.6) was the sheet's `maxHeight` percentage reacting to the keyboard; nothing like that exists here because there is no `maxHeight`.
+* **Risk of over-rising:** because the KAV is `flex:1` and bounded, `translateY`-style over-scroll beyond the top cannot happen; worst case the card is scrolled to the top of the viewport (the KASV clamps to content bounds) — leaving at most the `styles.form.paddingTop (20)` + header gap, i.e. a top gap is naturally preserved by the padding, not by an explicit clamp.
+
+## 4.7 Focus behaviour / scrolling to focused input
+
+* **Add mode:** `autoFocus` on Name (105) → keyboard opens as soon as the screen mounts; KASV scrolls Name into view.
+* **Edit mode:** no autofocus (so the user can see existing data first); loading placeholder card (95) shown until `getCharacter` resolves (40–60).
+* Age field's `number-pad` (137) opens the numeric keypad (smaller keyboard → less viewport loss).
+* `keyboardShouldPersistTaps="handled"` (92) keeps Cancel/Save tappable; `showsVerticalScrollIndicator={false}` (93).
+* No manual `scrollTo`/`scrollRef`/`onFocus` in this file.
+
+## 4.8 Add vs Edit differences
+
+| Aspect | Add (`/character-form?script=…`) | Edit (`…&id=…`) |
+|---|---|---|
+| `editing` (line 26) | `false` | `true` |
+| Header title (83) | `New Character` | `Edit Character` |
+| `autoFocus` (105) | **yes** | no |
+| Data load (40–60) | none, `loading=false` | `getCharacter(db, id)` seeds all six fields; `loading` gate |
+| Placeholder card (95) | not rendered | rendered while loading |
+| Save (69–73) | `createCharacter(db, scriptId, fields)` | `updateCharacter(db, id, fields)` |
+| Save CTA (184–186) | `Add Character` | `Save Changes` / `Saving…` |
+| Layout / keyboard stack | identical | identical |
+
+## 4.9 Dependencies / imports used
+
+`react-native-safe-area-context` → `SafeAreaView` **and** `useSafeAreaInsets` (line 13, `insets` at 37) · `react-native-keyboard-controller` → `KeyboardAvoidingView` (14) · `../components/KeyboardScrollView` (16) · `expo-sqlite`, `expo-router` (1–2) · core RN `TextInput`, `useWindowDimensions` (4–12) · static `StyleSheet.create` (196).
+
+---
+
+# PART 5 — CROSS-AREA COMPARISON & OBSERVATIONS
+
+## 5.1 Same-pattern matrix
+
+| Aspect | Location | Props | Edit Info | Character |
+|---|---|---|---|---|
+| Container type | Modal bottom sheet | Modal bottom sheet | Modal bottom sheet | Full-screen page |
+| Anchor of keyboard wrapper | `absolute bottom:0` (305-309) | `absolute bottom:0` (315-319) | `absolute bottom:0` (62-66) | `flex:1` in SafeAreaView (84-88) |
+| KAV `behavior` | `padding` | `padding` | `padding` | `padding` |
+| KAV `automaticOffset` | no | no | no | no |
+| `keyboardVerticalOffset` | `insets.top` **(undeclared → crash)** | `insets.top` **(undeclared → crash)** | `insets.top` (declared 29) | `insets.top` (declared 37) |
+| Scroll container | KSV `flex:1`, `flexGrow:1` content, indicator `true` | KSV `flex:1`, `flexGrow:1`, indicator `true` | KSV `flex:1`, `flexGrow:1`, no indicator prop | KSV `flex:1`, `styles.form` content, indicator `false` |
+| `bottomOffset` | 12 (default) | 12 (default) | 12 (default) | 12 (default) |
+| Container height cap | `maxHeight:'85%'` (488) | `maxHeight:'80%'` (482) | `Math.min(h*0.8, 620)` (58) | none (flex chain) |
+| Height cap reliability | % against auto-height KAV → may be inert | % against auto-height KAV → may be inert | numeric → reliable | n/a (bounded by screen) |
+| Safe-area bottom padding on container | **missing** (14 px only) | **missing** (14 px only) | `max(insets.bottom, 14)` (124) | `max(insets.bottom, 20)` (91) |
+| Backdrop position vs KAV | outside/above KAV (302 vs 305) | outside/above KAV (312 vs 315) | **inside** KAV (67) | n/a |
+| Over-rise protection | none | none | `maxHeight` cap only | structural (flex:1 bound) |
+| Auto-focus | always | always | never | Add only |
+| Text inputs | 2 | 2 | 2 (description removed) | 5 |
+| Style system | static `StyleSheet.create` | static `StyleSheet.create` | themed `useStyles()`/`useThemedStyles` | static `StyleSheet.create` |
+
+## 5.2 Behavioural summary when the keyboard opens
+
+* **Location / Props / Edit Info (modal sheets):** bottom-anchored KAV adds padding → the sheet (parent + inputs + actions) **translates upward as a rigid block**; nothing inside reflows, no `parent height − keyboard height` reduction applies, inputs stay inside the parent. Risk: with no top clamp (Location/Props) the sheet can rise past the top of the screen; Edit Info is protected only by its numeric `maxHeight`.
+* **Character (page):** bounded `flex:1` KAV → the **scroll viewport shrinks** while the parent chain stays on-screen; the KSV scrolls the focused field into view. This is the textbook-correct pattern of the four.
+* **All four:** the actual scroll-to-focused-input work is done by `KeyboardAwareScrollView` from `react-native-keyboard-controller` (12 px gap, `keyboardShouldPersistTaps='handled'`), all under the root `KeyboardProvider` (`src/app/_layout.js:133`).
+
+## 5.3 Issues found (facts, with locations)
+
+1. **`insets` undefined — `src/app/locations.js:308` and `src/app/props.js:318`.** Neither file imports `useSafeAreaInsets` nor declares `insets`; both sheets will throw `ReferenceError` when they mount. Same class as the ScriptInfoSheet scope bug, **not yet fixed here**. Fix pattern to copy: `src/app/character-form.js:13,37`.
+2. **ScriptInfoSheet `insets`/`maxSheetHeight` scope issue — fixed** in `ScriptInfoSheet.js`: `insets` now declared at 29 (component) and 114 (`useStyles`), `maxHeight` at 58/73; `bug.txt` still records the old `maxSheetHeight` ReferenceError.
+3. **Missing safe-area bottom padding** on the Location sheet (`locations.js:487`) and Props sheet (`props.js:481`) — 14 px only, unlike the other two areas.
+4. **Percentage `maxHeight` caps** (`locations.js:488` `'85%'`, `props.js:482` `'80%'`) now resolve against an auto-height absolutely-positioned KAV, so they may no longer constrain anything (Yoga resolves % against an undefined parent dimension as `auto`). Edit Info's numeric cap (`ScriptInfoSheet.js:58`) is the reliable pattern.
+5. **Dead references:** `styles.spacer` (`ScriptInfoSheet.js:89`) is undefined; `styles.multiline` and `styles.flex` unused in `ScriptInfoSheet.js` (164–167, 116); `description`/`onChangeDescription` props unused (`ScriptInfoSheet.js:22`, passed from `index.js:174,177`).
+6. **Unused dependency:** `react-native-keyboard-aware-scroll-view` remains in `package.json` but is imported nowhere in `src/`.
+7. **Inconsistent KAV configuration family:** the four areas use `behavior="padding"` + explicit `keyboardVerticalOffset`, while most other surfaces (`index.js:96`, `SceneNavigator.js:523`, `FilenameDialog.js:41`, `CharactersSection.js:136`, `SceneDetailsSection.js:309/414/532`, `SceneBreakdownSheet.js:592`) use `behavior="padding" automaticOffset` with no manual offset.
+
+## 5.4 Related (out-of-scope) creation surfaces for reference
+
+* Location/Prop **creation from a scene**: `src/components/SceneBreakdownSheet.js` — pinned create row inside its own KAV `behavior="padding" automaticOffset` (line 592) with `TextInput` at 594–602; the scrollable list above is a plain `ScrollView` (line 540).
+* Character **rename from the editor**: `src/components/CharactersSection.js` — dialog card inside KAV `behavior="padding" automaticOffset` (line 136), single `autoFocus` `TextInput` (145–157).
+* Editor search/toolbar: `src/app/editor/[id].js` uses `KeyboardAwareScrollView` directly (651) and a KAV `behavior="position" automaticOffset` (718).
+
+*End of report.*

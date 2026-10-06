@@ -10,7 +10,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createCharacter, getCharacter, updateCharacter } from '../db/characters';
@@ -33,6 +34,7 @@ export default function CharacterFormScreen() {
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
 
   useEffect(() => {
@@ -79,13 +81,17 @@ export default function CharacterFormScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <AppHeader title={editing ? 'Edit Character' : 'New Character'} onBack={() => router.back()} />
-      
-      <KeyboardScrollView
+      <KeyboardAvoidingView
+        behavior="padding"
         style={styles.flex}
-        contentContainerStyle={styles.form}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        keyboardVerticalOffset={0}
       >
+        <KeyboardScrollView
+          style={styles.flex}
+          contentContainerStyle={[styles.form, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         {loading ? <View style={[styles.card, { width: formWidth }]} /> : null}
         <View style={[styles.card, { width: formWidth }]}>
           <View style={styles.field}>
@@ -182,6 +188,7 @@ export default function CharacterFormScreen() {
           </View>
         </View>
       </KeyboardScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -26,7 +26,7 @@ import {
   nextPropStatus,
 } from '../models/props';
 import { radius, spacing, shadow } from '../theme/colors';
-import { useKeyboardOcclusion } from '../hooks/useKeyboardOcclusion';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const OPEN_HEIGHT = 400;
@@ -303,70 +303,70 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
     setAdding(false);
   };
 
-  const backdropRef = useRef(null);
-  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
-
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View ref={backdropRef} style={[styles.popupBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
-          <View style={styles.popupIconWrap}>
-            <Ionicons name="location-outline" size={24} color={colors.accent} />
-          </View>
-          <Text style={styles.popupTitle}>Set Location</Text>
+      {/* Keeps the centred card inside the space the keyboard leaves free. */}
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.popupKeyboardArea}>
+        <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
+            <View style={styles.popupIconWrap}>
+              <Ionicons name="location-outline" size={24} color={colors.accent} />
+            </View>
+            <Text style={styles.popupTitle}>Set Location</Text>
 
-          <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm }} nestedScrollEnabled>
-            <Pressable
-              onPress={() => onSelect(null)}
-              style={[styles.popupItem, selectedId == null && styles.popupItemSelected]}
-            >
-              <Text style={styles.popupItemText}>None</Text>
-              {selectedId == null && <Ionicons name="checkmark" size={16} color={colors.accent} />}
+            <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm }} nestedScrollEnabled>
+              <Pressable
+                onPress={() => onSelect(null)}
+                style={[styles.popupItem, selectedId == null && styles.popupItemSelected]}
+              >
+                <Text style={styles.popupItemText}>None</Text>
+                {selectedId == null && <Ionicons name="checkmark" size={16} color={colors.accent} />}
+              </Pressable>
+              {locations.map((loc) => {
+                const checked = selectedId === loc.id;
+                const label = [loc.intExt, loc.name, loc.dayNight].filter(Boolean).join(' · ');
+                return (
+                  <Pressable
+                    key={loc.id}
+                    onPress={() => onSelect(loc.id)}
+                    style={[styles.popupItem, checked && styles.popupItemSelected]}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.popupItemText} numberOfLines={1}>{label}</Text>
+                    {checked && <Ionicons name="checkmark" size={16} color={colors.accent} />}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {/* Quick create */}
+            <View style={styles.popupCreateRow}>
+              <TextInput
+                style={styles.popupCreateInput}
+                value={newName}
+                onChangeText={setNewName}
+                placeholder="New location name…"
+                placeholderTextColor={colors.inkFaint}
+                returnKeyType="done"
+                onSubmitEditing={handleCreate}
+              />
+              <Pressable
+                onPress={handleCreate}
+                disabled={!newName.trim() || adding}
+                style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="add" size={18} color={colors.surface} />
+              </Pressable>
+            </View>
+
+            <Pressable style={styles.popupDoneBtn} onPress={onClose} accessibilityRole="button">
+              <Text style={styles.popupDoneText}>Done</Text>
             </Pressable>
-            {locations.map((loc) => {
-              const checked = selectedId === loc.id;
-              const label = [loc.intExt, loc.name, loc.dayNight].filter(Boolean).join(' · ');
-              return (
-                <Pressable
-                  key={loc.id}
-                  onPress={() => onSelect(loc.id)}
-                  style={[styles.popupItem, checked && styles.popupItemSelected]}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.popupItemText} numberOfLines={1}>{label}</Text>
-                  {checked && <Ionicons name="checkmark" size={16} color={colors.accent} />}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          {/* Quick create */}
-          <View style={styles.popupCreateRow}>
-            <TextInput
-              style={styles.popupCreateInput}
-              value={newName}
-              onChangeText={setNewName}
-              placeholder="New location name…"
-              placeholderTextColor={colors.inkFaint}
-              returnKeyType="done"
-              onSubmitEditing={handleCreate}
-            />
-            <Pressable
-              onPress={handleCreate}
-              disabled={!newName.trim() || adding}
-              style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
-              accessibilityRole="button"
-            >
-              <Ionicons name="add" size={18} color={colors.surface} />
-            </Pressable>
-          </View>
-
-          <Pressable style={styles.popupDoneBtn} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.popupDoneText}>Done</Text>
-          </Pressable>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -408,98 +408,98 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
     setAdding(false);
   };
 
-  const backdropRef = useRef(null);
-  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
-
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View ref={backdropRef} style={[styles.popupBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
-          <View style={styles.popupIconWrap}>
-            <Ionicons name="cube-outline" size={24} color={colors.accent} />
-          </View>
-          <Text style={styles.popupTitle}>Props</Text>
+      {/* Keeps the centred card inside the space the keyboard leaves free. */}
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.popupKeyboardArea}>
+        <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
+            <View style={styles.popupIconWrap}>
+              <Ionicons name="cube-outline" size={24} color={colors.accent} />
+            </View>
+            <Text style={styles.popupTitle}>Props</Text>
 
-          <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm }} nestedScrollEnabled>
-            {allProps.length === 0 && (
-              <Text style={styles.popupEmpty}>No props yet — create one below.</Text>
-            )}
-            {allProps.map((prop) => {
-              const checked = selectedIds.includes(prop.id);
-              return (
-                <View key={prop.id} style={[styles.popupItem, styles.popupItemRow, checked && styles.popupItemSelected]}>
-                  <Pressable
-                    onPress={() => onToggle(prop.id)}
-                    style={styles.popupItemMain}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked }}
-                    accessibilityLabel={`Use ${prop.name} in this scene`}
-                  >
-                    <Text style={styles.popupItemText} numberOfLines={1}>{prop.name}</Text>
-                  </Pressable>
-                  <PropStatusPill
-                    status={prop.status}
-                    onPress={() => onSetPropStatus?.(prop.id, nextPropStatus(prop.status))}
-                    accessibilityLabel={`Status of ${prop.name}`}
-                  />
-                  <View style={styles.popupCheckSlot}>
-                    {checked && <Ionicons name="checkmark" size={16} color={colors.accent} />}
-                  </View>
-                </View>
-              );
-            })}
-          </ScrollView>
-
-          {/* Status for the prop about to be created */}
-          <View style={styles.statusBlock}>
-            <Text style={styles.statusBlockLabel}>New prop status</Text>
-            <View style={styles.segmentRow}>
-              {PROP_STATUSES.map((st) => {
-                const sel = newStatus === st;
+            <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm }} nestedScrollEnabled>
+              {allProps.length === 0 && (
+                <Text style={styles.popupEmpty}>No props yet — create one below.</Text>
+              )}
+              {allProps.map((prop) => {
+                const checked = selectedIds.includes(prop.id);
                 return (
-                  <Pressable
-                    key={st}
-                    onPress={() => setNewStatus(st)}
-                    style={[styles.segment, sel && styles.segmentSelected]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: sel }}
-                  >
-                    <Text style={[styles.segmentText, sel && styles.segmentTextSelected]}>
-                      {PROP_STATUS_LABELS[st]}
-                    </Text>
-                  </Pressable>
+                  <View key={prop.id} style={[styles.popupItem, styles.popupItemRow, checked && styles.popupItemSelected]}>
+                    <Pressable
+                      onPress={() => onToggle(prop.id)}
+                      style={styles.popupItemMain}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                      accessibilityLabel={`Use ${prop.name} in this scene`}
+                    >
+                      <Text style={styles.popupItemText} numberOfLines={1}>{prop.name}</Text>
+                    </Pressable>
+                    <PropStatusPill
+                      status={prop.status}
+                      onPress={() => onSetPropStatus?.(prop.id, nextPropStatus(prop.status))}
+                      accessibilityLabel={`Status of ${prop.name}`}
+                    />
+                    <View style={styles.popupCheckSlot}>
+                      {checked && <Ionicons name="checkmark" size={16} color={colors.accent} />}
+                    </View>
+                  </View>
                 );
               })}
+            </ScrollView>
+
+            {/* Status for the prop about to be created */}
+            <View style={styles.statusBlock}>
+              <Text style={styles.statusBlockLabel}>New prop status</Text>
+              <View style={styles.segmentRow}>
+                {PROP_STATUSES.map((st) => {
+                  const sel = newStatus === st;
+                  return (
+                    <Pressable
+                      key={st}
+                      onPress={() => setNewStatus(st)}
+                      style={[styles.segment, sel && styles.segmentSelected]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: sel }}
+                    >
+                      <Text style={[styles.segmentText, sel && styles.segmentTextSelected]}>
+                        {PROP_STATUS_LABELS[st]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
-          </View>
 
-          {/* Quick create */}
-          <View style={styles.popupCreateRow}>
-            <TextInput
-              style={styles.popupCreateInput}
-              value={newName}
-              onChangeText={setNewName}
-              placeholder="New prop name…"
-              placeholderTextColor={colors.inkFaint}
-              returnKeyType="done"
-              onSubmitEditing={handleCreate}
-            />
-            <Pressable
-              onPress={handleCreate}
-              disabled={!newName.trim() || adding}
-              style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
-              accessibilityRole="button"
-            >
-              <Ionicons name="add" size={18} color={colors.surface} />
+            {/* Quick create */}
+            <View style={styles.popupCreateRow}>
+              <TextInput
+                style={styles.popupCreateInput}
+                value={newName}
+                onChangeText={setNewName}
+                placeholder="New prop name…"
+                placeholderTextColor={colors.inkFaint}
+                returnKeyType="done"
+                onSubmitEditing={handleCreate}
+              />
+              <Pressable
+                onPress={handleCreate}
+                disabled={!newName.trim() || adding}
+                style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="add" size={18} color={colors.surface} />
+              </Pressable>
+            </View>
+
+            <Pressable style={styles.popupDoneBtn} onPress={onClose} accessibilityRole="button">
+              <Text style={styles.popupDoneText}>Done</Text>
             </Pressable>
-          </View>
-
-          <Pressable style={styles.popupDoneBtn} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.popupDoneText}>Done</Text>
-          </Pressable>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -526,46 +526,46 @@ function NotesPopup({ visible, initial, onSave, onClose }) {
     ]).start();
   }, [visible, initial, fade, scale]);
 
-  const backdropRef = useRef(null);
-  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
-
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View ref={backdropRef} style={[styles.popupBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
-          <View style={styles.popupIconWrap}>
-            <Ionicons name="document-text-outline" size={24} color={colors.accent} />
-          </View>
-          <Text style={styles.popupTitle}>Scene Notes</Text>
-          <TextInput
-            style={styles.notesInput}
-            value={text}
-            onChangeText={setText}
-            placeholder="Director notes, reminders, ideas…"
-            placeholderTextColor={colors.inkFaint}
-            multiline
-            textAlignVertical="top"
-            autoFocus
-          />
-          <View style={styles.popupActions}>
-            <Pressable
-              style={({ pressed }) => [styles.popupCancelBtn, pressed && styles.popupBtnPressed]}
-              onPress={onClose}
-              accessibilityRole="button"
-            >
-              <Text style={styles.popupCancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.popupSaveBtn, pressed && styles.popupBtnPressed]}
-              onPress={() => onSave(text)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.popupSaveText}>Save</Text>
-            </Pressable>
-          </View>
+      {/* Keeps the centred card inside the space the keyboard leaves free. */}
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.popupKeyboardArea}>
+        <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
+            <View style={styles.popupIconWrap}>
+              <Ionicons name="document-text-outline" size={24} color={colors.accent} />
+            </View>
+            <Text style={styles.popupTitle}>Scene Notes</Text>
+            <TextInput
+              style={styles.notesInput}
+              value={text}
+              onChangeText={setText}
+              placeholder="Director notes, reminders, ideas…"
+              placeholderTextColor={colors.inkFaint}
+              multiline
+              textAlignVertical="top"
+              autoFocus
+            />
+            <View style={styles.popupActions}>
+              <Pressable
+                style={({ pressed }) => [styles.popupCancelBtn, pressed && styles.popupBtnPressed]}
+                onPress={onClose}
+                accessibilityRole="button"
+              >
+                <Text style={styles.popupCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.popupSaveBtn, pressed && styles.popupBtnPressed]}
+                onPress={() => onSave(text)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.popupSaveText}>Save</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -649,6 +649,9 @@ function useStyles() {
     pencilTop: { marginTop: 2 },
   
     // Popup — same style as CharacterRenameDialog
+    popupKeyboardArea: {
+      flex: 1,
+    },
     popupBackdrop: {
       flex: 1,
       backgroundColor: c.scrim,

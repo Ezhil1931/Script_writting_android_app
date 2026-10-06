@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Keyboard,
   Modal,
   Pressable,
   StyleSheet,
@@ -18,9 +17,12 @@ import {
   TextInput,
   View,
   Animated,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -257,20 +259,17 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
   const [mounted, setMounted] = useState(false);
   const [opacity] = useState(() => new Animated.Value(0));
   const [translateY] = useState(() => new Animated.Value(320));
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const keyboardHeight = useKeyboardState((state) => state.height);
 
   useEffect(() => {
     if (!visible) return;
-    const values = {
-      name: initial?.name ?? '',
-      note: initial?.note ?? '',
-      intExt: initial?.intExt ?? '',
-      dayNight: initial?.dayNight ?? '',
-    };
-    setName(values.name);
-    setNote(values.note);
-    setIntExt(values.intExt);
-    setDayNight(values.dayNight);
     const raf = requestAnimationFrame(() => {
+      setName(initial?.name ?? '');
+      setNote(initial?.note ?? '');
+      setIntExt(initial?.intExt ?? '');
+      setDayNight(initial?.dayNight ?? '');
       setMounted(true);
       opacity.setValue(0);
       translateY.setValue(320);
@@ -280,7 +279,7 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
       ]).start();
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, initial]);
+  }, [visible, initial, opacity, translateY]);
 
   useEffect(() => {
     if (visible || !mounted) return;
@@ -302,15 +301,31 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
       <Animated.View style={[styles.backdrop, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
       </Animated.View>
-      <Animated.View style={[styles.sheet, { opacity, transform: [{ translateY }] }]}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        automaticOffset
+        style={{ flex: 1, justifyContent: 'flex-end' }}
+      >
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              opacity,
+              transform: [{ translateY }],
+              maxHeight: Math.min(height * 0.85, height - keyboardHeight - insets.top - 8),
+            },
+          ]}
+        >
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle}>{initial ? 'Edit Location' : 'Add Location'}</Text>
           <Pressable onPress={onCancel} hitSlop={10} style={styles.closeBtn}>
             <Ionicons name="close" size={20} color={colors.ink} />
           </Pressable>
         </View>
-        <KeyboardScrollView 
-          keyboardShouldPersistTaps="handled" 
+        <KeyboardScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.sm }}
+          keyboardShouldPersistTaps="handled"
           bounces={false}
           showsVerticalScrollIndicator={true}
         >
@@ -379,7 +394,8 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
             <Text style={styles.saveText}>{initial ? 'Save Changes' : 'Add Location'}</Text>
           </Pressable>
         </View>
-      </Animated.View>
+        </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -471,16 +487,12 @@ const styles = StyleSheet.create({
   fabText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
   sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     paddingTop: spacing.lg,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.md,
     maxHeight: '85%',
   },
   sheetHeader: {

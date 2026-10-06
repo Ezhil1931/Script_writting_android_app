@@ -145,7 +145,7 @@ function ActionBtn({ icon, label, onPress, danger }) {
         </Text>
       </Pressable>
     </Animated.View>
-  );``
+  );
 }
 
 function OpenScriptButton({ onPress }) {

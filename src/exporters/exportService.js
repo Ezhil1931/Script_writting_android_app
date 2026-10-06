@@ -1,4 +1,6 @@
+import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
+import { StorageAccessFramework } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { sanitizeFilename } from '../utils/filename';
 import { exportToPdf } from './pdf';
@@ -147,6 +149,67 @@ function verifyFile(file) {
   return file;
 }
 
+// --- Android Storage Access Framework (SAF) destination --------------------
+// Every export format funnels through this single helper, so there is only one
+// folder-picker implementation in the app.
+
+// Ask the user for a destination folder via the native Android picker.
+// Returns the selected `content://` directory URI, or `null` when the user
+// dismisses the picker (which is a clean cancel, not a failure).
+async function pickSafDirectory() {
+  const permissions = await StorageAccessFramework.requestDirectoryPermissionsAsync();
+  if (!permissions?.granted || !permissions.directoryUri) return null;
+  return permissions.directoryUri;
+}
+
+// SAF document ids end with the provider's display name, URL-encoded.
+function safDisplayName(uri) {
+  try {
+    return decodeURIComponent(String(uri).split('/').pop() || '');
+  } catch (_e) {
+    return '';
+  }
+}
+
+// Delete any file already sitting in the target folder under the same name so a
+// repeated export overwrites it instead of producing "name (1).ext" duplicates.
+// Best effort: if the folder cannot be listed we still try to create the file.
+async function removeConflictingSafFile(directoryUri, filename) {
+  try {
+    const children = await StorageAccessFramework.readDirectoryAsync(directoryUri);
+    for (const child of children) {
+      if (safDisplayName(child) !== filename) continue;
+      try {
+        await StorageAccessFramework.deleteAsync(child);
+      } catch (_e) {
+        // Leave it alone; the create below will surface any real problem.
+      }
+    }
+  } catch (_e) {
+    // Folder not listable - proceed to create.
+  }
+}
+
+// Copy the generated cache file into the folder the user picked, so the export
+// really exists at the chosen location instead of only inside app cache.
+// Bytes are moved as base64, which is exact for both text and binary output
+// (PDF, DOCX) and preserves the filename and extension unchanged.
+async function saveToSafDirectory(directoryUri, file, filename, mimeType) {
+  await removeConflictingSafFile(directoryUri, filename);
+  const targetUri = await StorageAccessFramework.createFileAsync(
+    directoryUri,
+    filename,
+    mimeType
+  );
+  const base64 = await StorageAccessFramework.readAsStringAsync(file.uri, {
+    encoding: 'base64',
+  });
+  await StorageAccessFramework.writeAsStringAsync(targetUri, base64, {
+    encoding: 'base64',
+  });
+  return targetUri;
+}
+
 // Share a file via the native sheet using its local file:// URI only.
 // expo-sharing needs a local file URL here; passing a content:// URI directly
 // fails with "Only local file URLs are supported". The file is generated and
@@ -163,9 +226,13 @@ async function shareFile(file, format) {
   });
 }
 
-// Generate the requested format as a file in app storage, verify it, then
-// only after verification open the native share/save sheet. An optional
-// customName overrides the default script-title filename.
+// Generate the requested format as a file in app storage, verify it, then save
+// it to the destination the user chooses: on Android that is a folder picked
+// through SAF, everywhere else the existing native share/save sheet. An
+// optional customName overrides the default script-title filename.
+//
+// Returns the saved filename, or `null` when the user cancels the Android
+// folder picker (a clean cancel, so callers must not report it as an error).
 export async function exportScript(script, blocks, format, customName) {
   if (!script) throw new Error('Script not found.');
   if (!blocks || blocks.length === 0) {
@@ -195,6 +262,17 @@ export async function exportScript(script, blocks, format, customName) {
     throw new Error('Unsupported export format.');
   }
 
+  const mimeType = MIME[format] || 'application/octet-stream';
+
+  // Android: let the user pick the destination folder and write the file there.
+  if (Platform.OS === 'android') {
+    const directoryUri = await pickSafDirectory();
+    if (!directoryUri) return null;
+    await saveToSafDirectory(directoryUri, file, filename, mimeType);
+    return filename;
+  }
+
+  // iOS and other platforms keep the existing share sheet behaviour.
   await shareFile(file, format);
   return filename;
 }

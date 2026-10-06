@@ -1,0 +1,174 @@
+## TASK: Implement Android File Manager Folder Selection for ALL Exports
+
+Implement a proper **Android-only folder picker using Android Storage Access Framework (SAF)** for every file export in the project.
+
+### Package
+
+Use the existing:
+
+* `expo-file-system`
+
+Use its **Storage Access Framework (SAF)** APIs.
+
+**Do NOT add another package.**
+
+### Main requirement
+
+When the user exports any file on Android:
+
+1. Open the native Android **folder/location picker**.
+2. Allow the user to choose the destination folder.
+3. Save the exported file directly into the selected folder.
+4. The exported file must actually appear in that folder in the Android File Manager.
+5. Do not rely on the Android share sheet for the Android export flow.
+6. Do not use hardcoded storage paths.
+7. Do not request broad storage permissions unnecessarily.
+8. Use SAF `content://` URIs correctly.
+
+### ALL export options
+
+The project has multiple export formats/options.
+
+Implement this for **EVERY existing export option**, including all formats currently supported by the project, such as:
+
+* PDF
+* DOCX
+* FDX
+* Fountain
+* TXT
+* HTML
+* and any other existing export format
+
+Do not implement it for only one export button.
+
+Find the central export flow and make the Android SAF destination handling reusable so **all existing exports automatically use the same behavior**.
+
+### Existing export architecture
+
+Preserve the existing:
+
+* filename generation
+* filename sanitization
+* export generators
+* PDF generation
+* DOCX generation
+* FDX generation
+* Fountain generation
+* TXT generation
+* HTML generation
+* validation
+* error handling
+* existing export UI
+
+Only change the final Android file-saving destination.
+
+### Android behavior
+
+For Android:
+
+* Request SAF directory permission using `StorageAccessFramework.requestDirectoryPermissionsAsync()`.
+* If the user grants permission, use the returned directory URI.
+* Create the exported file inside that selected directory.
+* Write the generated export data using the appropriate SAF API.
+* Correctly handle both text and binary files.
+* Preserve the correct filename and MIME type where applicable.
+
+If the user cancels the folder picker:
+
+* Do not show an "Export failed" error.
+* Do not crash.
+* Do not create a partial destination file.
+* Simply cancel the export operation cleanly.
+
+### Temporary/cache file
+
+The existing cache-generation process may remain if needed.
+
+However, the final Android export must be copied/written into the **user-selected SAF folder**.
+
+Do not leave the user thinking the export was saved when it only exists in the app cache.
+
+### IMPORTANT: Android only
+
+This task is **Android-only**.
+
+Do not change or modify iOS export behavior.
+
+Do not add iOS-specific folder picker logic.
+
+Existing iOS behavior must remain unchanged.
+
+### Do NOT affect unrelated code
+
+This is an existing application.
+
+Strictly preserve:
+
+* existing UI
+* existing styling
+* existing layouts
+* existing navigation
+* existing state management
+* existing business logic
+* existing API behavior
+* existing animations
+* existing dialogs
+* existing filename dialog
+* existing export generators
+* existing import functionality
+* existing functionality unrelated to exporting
+
+Do not refactor unrelated components.
+
+Do not change the appearance of the export UI unless absolutely required.
+
+### package.json and lock file
+
+Do not unnecessarily modify `package.json`.
+
+Do not add a new package because `expo-file-system` is already available.
+
+Do not unnecessarily modify the lock file.
+
+### Important project inspection
+
+Before making changes:
+
+1. Inspect the complete export flow.
+2. Find every export format and export button/action.
+3. Find the central export service.
+4. Identify every place where an exported file is currently written/shared.
+5. Make the SAF implementation reusable from the central export path.
+6. Ensure every export format uses the new Android destination logic.
+
+### Verification
+
+After implementation, verify:
+
+* PDF export works.
+* DOCX export works.
+* FDX export works.
+* Fountain export works.
+* TXT export works.
+* HTML export works.
+* Every other existing export works.
+* Folder picker opens on Android.
+* User can select a folder.
+* File is actually created inside that selected folder.
+* Binary files are not corrupted.
+* Text files are not corrupted.
+* Correct filenames/extensions are preserved.
+* Cancelling the picker does not show an error.
+* Repeated exports work correctly.
+* Existing export UI remains unchanged.
+* Existing import functionality remains unchanged.
+* No unrelated functionality is affected.
+* The solution works in the **release APK**, not only development mode.
+
+### Final rule
+
+Implement **Android SAF folder selection once in the central export flow and reuse it for ALL export formats**.
+
+Do not create separate, duplicated folder-picker implementations for each export format.
+
+Keep the implementation minimal, reliable, and isolated to Android export functionality.

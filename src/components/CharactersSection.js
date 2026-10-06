@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SCREENPLAY_FORMATS } from '../format/screenplayFormats';
 import { ELEMENTS } from '../models/screenplay';
 import { radius, spacing, shadow } from '../theme/colors';
-import { useKeyboardOcclusion } from '../hooks/useKeyboardOcclusion';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Max height the expanded list animates to (matches the inner ScrollView).
@@ -130,51 +130,51 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
-  const backdropRef = useRef(null);
-  const keyboardPadding = useKeyboardOcclusion(backdropRef, spacing.lg);
-
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View ref={backdropRef} style={[styles.dialogBackdrop, { opacity: fade, paddingBottom: keyboardPadding }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-        <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
-          <View style={styles.dialogIcon}>
-            <Ionicons name="pencil" size={24} color={colors.accent} />
-          </View>
-          <Text style={styles.dialogTitle}>Rename Character</Text>
-          <Text style={styles.dialogMessage}>Update this character&apos;s name everywhere in the screenplay.</Text>
-          <TextInput
-            style={styles.dialogInput}
-            value={value}
-            onChangeText={onChangeText}
-            autoFocus
-            autoCapitalize="characters"
-            autoCorrect={false}
-            placeholder="Character name"
-            placeholderTextColor={colors.editorMuted}
-            selectionColor={colors.selection}
-            returnKeyType="done"
-            onSubmitEditing={() => canSave && onSave()}
-          />
-          <View style={styles.dialogActions}>
-            <Pressable
-              style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
-              onPress={onCancel}
-              accessibilityRole="button"
-            >
-              <Text style={styles.dialogCancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.dialogBtn, styles.dialogSaveBtn, pressed && styles.dialogBtnPressed]}
-              onPress={onSave}
-              disabled={!canSave}
-              accessibilityRole="button"
-            >
-              <Text style={styles.dialogSaveText}>Save</Text>
-            </Pressable>
-          </View>
+      {/* Keeps the centred card inside the space the keyboard leaves free. */}
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.keyboardArea}>
+        <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+          <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
+            <View style={styles.dialogIcon}>
+              <Ionicons name="pencil" size={24} color={colors.accent} />
+            </View>
+            <Text style={styles.dialogTitle}>Rename Character</Text>
+            <Text style={styles.dialogMessage}>Update this character&apos;s name everywhere in the screenplay.</Text>
+            <TextInput
+              style={styles.dialogInput}
+              value={value}
+              onChangeText={onChangeText}
+              autoFocus
+              autoCapitalize="characters"
+              autoCorrect={false}
+              placeholder="Character name"
+              placeholderTextColor={colors.editorMuted}
+              selectionColor={colors.selection}
+              returnKeyType="done"
+              onSubmitEditing={() => canSave && onSave()}
+            />
+            <View style={styles.dialogActions}>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onCancel}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogSaveBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onSave}
+                disabled={!canSave}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogSaveText}>Save</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -251,6 +251,9 @@ function useStyles() {
       color: c.inkMuted,
       paddingHorizontal: spacing.lg,
       paddingBottom: spacing.md,
+    },
+    keyboardArea: {
+      flex: 1,
     },
     dialogBackdrop: {
       flex: 1,

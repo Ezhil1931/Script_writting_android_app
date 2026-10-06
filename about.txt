@@ -1,9 +1,182 @@
-Fix the Android keyboard layout issue with the **Script Elements** components (Dialogue, Characters, Action, etc.).
+Fix **only the keyboard/keyboard-active layout behavior** of the provided `PropsScreen` / `PropEditSheet` React Native code. Do **not** change the database logic, prop CRUD behavior, navigation, scene usage logic, status logic, animations, visual design, colors, typography, or general component structure unless a change is strictly required to fix the keyboard layout.
 
-The Script Elements appear correctly above the keyboard during development, but after building the Android app, they no longer appear/position correctly above the keyboard.
+### Current problem
 
-Please investigate and fix the Android keyboard/insets/resize handling so the Script Elements remain visible and correctly positioned above the keyboard in the built Android app.
+When the keyboard opens inside `PropEditSheet`:
 
-Check `windowSoftInputMode`, `adjustResize`, keyboard insets, `KeyboardAvoidingView`, and any screen-height/absolute-position calculations if relevant.
+* The entire bottom sheet/div can jump too far toward the top of the screen.
+* Parts of the sheet can become hidden or clipped.
+* The sheet does not maintain a stable bottom-sheet position.
+* The keyboard can overlap the sheet/content instead of the sheet adapting naturally.
+* The input fields, especially the multiline Note field and action buttons, are not consistently visible while typing.
+* The current combination of `Modal`, absolutely positioned `KeyboardAvoidingView`, `maxHeight: '80%'`, `KeyboardScrollView`, `keyboardVerticalOffset={insets.top}`, and animated `translateY` needs to be corrected.
+* The keyboard should move/resize the **sheet appropriately**, not cause the complete sheet to fly to the top of the screen.
 
-**Important:** Make only the minimal fix needed. Do not change the existing UI, styling, functionality, or other code behavior.
+### Required behavior
+
+Implement a robust keyboard-aware bottom-sheet layout with these requirements:
+
+1. **Sheet remains a bottom sheet**
+
+   * The sheet should stay anchored to the bottom of the visible window.
+   * When the keyboard opens, it should move upward only by the amount necessary to remain above the keyboard.
+   * Do NOT move the entire sheet unnecessarily to the top of the screen.
+
+2. **Never hide the sheet**
+
+   * The sheet must remain fully visible as much as reasonably possible.
+   * Header, inputs, and action buttons must not disappear behind the keyboard.
+   * There should never be a situation where the whole sheet is pushed outside the visible screen.
+
+3. **Keyboard-aware content**
+
+   * When the keyboard is active, the form content should become scrollable.
+   * The user must be able to scroll to the Name, Status, and Note fields.
+   * The bottom action buttons (`Cancel` / `Save`) should remain accessible.
+   * Avoid nested scrolling conflicts.
+
+4. **Correct height calculation**
+
+   * The sheet should use the available screen height dynamically.
+   * Do not rely on a fixed `translateY={320}` or a fixed sheet height to compensate for the keyboard.
+   * The existing opening/closing animation can remain, but its animation must not conflict with keyboard avoidance.
+   * Keep the current slide-up animation visually similar.
+
+5. **KeyboardAvoidingView**
+
+   * Correctly configure `KeyboardAvoidingView` for iOS and Android.
+   * Do not use an incorrect `keyboardVerticalOffset` that causes the sheet to jump excessively.
+   * Account for safe-area insets correctly.
+   * The keyboard offset should be based on the actual layout rather than arbitrarily pushing the sheet upward.
+
+6. **Modal behavior**
+
+   * Keep the transparent `Modal`.
+   * Keep the dimmed backdrop.
+   * Keep tapping the backdrop to close the sheet.
+   * Keep the close button working.
+   * Do not break `onRequestClose`.
+
+7. **Safe areas**
+
+   * Respect the bottom safe-area inset, especially on devices with a home indicator.
+   * The bottom sheet should not sit directly against the unsafe bottom edge.
+   * Do not accidentally double-apply safe-area padding when the keyboard is open.
+
+8. **Action buttons**
+
+   * `Cancel` and `Save` must always remain reachable.
+   * They should not be placed inside a scroll area if that causes them to disappear.
+   * Ideally keep the action section fixed below the scrollable form content while allowing only the form area to scroll.
+
+9. **Input visibility**
+
+   * Focusing the Name input should not cause the entire sheet to jump to the top.
+   * Focusing the Note multiline input should automatically allow the Note field to become visible above the keyboard.
+   * `KeyboardScrollView` should be configured appropriately for this behavior.
+   * Make sure `keyboardShouldPersistTaps="handled"` continues to work.
+
+10. **Different screen sizes**
+
+    * The solution must work on small phones, large phones, and devices with different safe-area sizes.
+    * Do not hardcode screen dimensions.
+    * Use `useWindowDimensions()` / measured available height where appropriate.
+
+11. **Keyboard open vs keyboard closed**
+
+    * Closed keyboard: preserve the current visual bottom-sheet appearance and approximately the current maximum height.
+    * Open keyboard: reduce/reposition the sheet based on available keyboard space.
+    * Closing the keyboard should smoothly restore the normal sheet position.
+    * Avoid visual flickering or a second unexpected animation.
+
+12. **Do not break existing animation**
+
+    * Preserve the current fade + slide-in/slide-out behavior.
+    * Separate the initial modal entrance animation from keyboard-driven layout adjustment.
+    * Keyboard appearance/disappearance must not restart the modal entrance animation.
+
+13. **Do not change unrelated styling**
+    Preserve:
+
+    * `colors`
+    * `radius`
+    * `spacing`
+    * `shadow`
+    * card styles
+    * buttons
+    * status badges
+    * scene pills
+    * FAB
+    * typography
+    * header
+    * backdrop appearance
+
+14. **Do not change business logic**
+    Do not modify:
+
+    * `reload`
+    * `getProps`
+    * `updateProp`
+    * `deleteProp`
+    * `createProp`
+    * scene mapping
+    * prop status handling
+    * navigation
+    * delete confirmation
+    * CRUD callbacks
+
+### Important implementation guidance
+
+Inspect the current structure carefully before modifying it:
+
+```tsx
+<Modal>
+  <Animated.View backdrop />
+  <KeyboardAvoidingView
+    style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
+  >
+    <Animated.View style={styles.sheet}>
+      <View header />
+      <KeyboardScrollView>
+        form fields
+      </KeyboardScrollView>
+      <View sheetActions />
+    </Animated.View>
+  </KeyboardAvoidingView>
+</Modal>
+```
+
+The main goal is to correct this layout architecture rather than simply adding a larger `keyboardVerticalOffset`.
+
+Pay particular attention to the interaction between:
+
+* `Modal`
+* absolute bottom positioning
+* `KeyboardAvoidingView`
+* `maxHeight: '80%'`
+* `KeyboardScrollView`
+* `useWindowDimensions`
+* `useSafeAreaInsets`
+* `Animated.View`
+* `translateY`
+* keyboard height
+* safe-area bottom inset
+
+If necessary, restructure the **layout wrappers inside `PropEditSheet`**, but keep the component API and all existing behavior intact.
+
+### Expected final result
+
+When the user taps **Add Prop**:
+
+* The sheet opens from the bottom exactly as it currently does.
+* Keyboard closed → normal sheet height/position.
+* Keyboard opens → sheet stays anchored above the keyboard instead of jumping to the top.
+* Form becomes scrollable within the available space.
+* Focused input remains accessible.
+* Note field can be scrolled into view.
+* Cancel/Save remain visible and clickable.
+* No part of the sheet is unexpectedly clipped.
+* Keyboard closes → sheet returns smoothly to its normal position.
+* No changes to the rest of the Props screen.
+
+Before finishing, inspect the complete `PropEditSheet` implementation for any conflicting absolute positioning, fixed offsets, height constraints, padding, or animated transforms that could still cause the sheet to jump or become hidden. Make the smallest clean architectural change necessary to achieve reliable keyboard behavior on both iOS and Android.

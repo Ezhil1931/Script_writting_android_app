@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,6 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardScrollView } from './KeyboardScrollView';
 import { radius, spacing } from '../theme/colors';
@@ -28,6 +27,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
   const [translateY] = useState(() => new Animated.Value(320));
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardState((state) => state.height);
 
   useEffect(() => {
     if (!visible) return;
@@ -56,13 +56,14 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
 
   if (!mounted) return null;
 
-  const maxHeight = Math.min(height * 0.8, 620);
+  const maxHeight = Math.min(height * 0.9, height - insets.top - 8);
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
       <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        automaticOffset
+        style={{ flex: 1, justifyContent: 'flex-end' }}
       >
         <Animated.View style={[styles.backdrop, { opacity }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
@@ -70,7 +71,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
         <Animated.View
           style={[
             styles.sheet,
-            { opacity, transform: [{ translateY }], maxHeight, paddingBottom: Math.max(insets.bottom, spacing.lg) },
+            { opacity, transform: [{ translateY }], maxHeight: Math.min(height * 0.85, height - keyboardHeight - insets.top - 8) },
           ]}
         >
           <View style={styles.header}>
@@ -79,18 +80,28 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
               <Ionicons name="close" size={20} color={colors.ink} />
             </Pressable>
           </View>
-
-          <KeyboardScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-            <Text style={styles.label}>Title *</Text>
-            <TextInput style={styles.input} value={title} onChangeText={onChangeTitle} placeholder="Script title" placeholderTextColor={colors.inkFaint} />
+          <KeyboardScrollView
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ flexGrow: 1 }}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+          >
+            <TextInput
+              style={[styles.input, styles.spacer]}
+              value={title}
+              onChangeText={onChangeTitle}
+              placeholder="Title *"
+              placeholderTextColor={colors.inkFaint}
+            />
             <Text style={styles.label}>Description</Text>
             <TextInput
-              style={[styles.input, styles.multiline]}
+              style={[styles.input, styles.multiline, styles.spacer]}
               value={description}
               onChangeText={onChangeDescription}
-              placeholder="Short description…"
+              placeholder="Script description…"
               placeholderTextColor={colors.inkFaint}
               multiline
+              numberOfLines={3}
             />
             <Text style={styles.label}>Author (optional)</Text>
             <TextInput style={styles.input} value={author} onChangeText={onChangeAuthor} placeholder="Written by…" placeholderTextColor={colors.inkFaint} />
@@ -111,6 +122,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
 }
 
 function useStyles() {
+  const insets = useSafeAreaInsets();
   return useThemedStyles((c) => ({
     flex: { flex: 1, justifyContent: 'flex-end' },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
@@ -120,6 +132,9 @@ function useStyles() {
       borderTopRightRadius: radius.lg,
       paddingTop: spacing.lg,
       paddingHorizontal: spacing.lg,
+      paddingBottom: Math.max(insets.bottom, spacing.md),
+      width: '100%',
+      alignSelf: 'flex-end',
     },
     header: {
       flexDirection: 'row',
@@ -146,6 +161,9 @@ function useStyles() {
       color: c.inkMuted,
       marginTop: spacing.md,
       marginBottom: 6,
+    },
+    spacer: {
+      marginTop: spacing.md,
     },
     input: {
       backgroundColor: c.background,

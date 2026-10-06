@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
@@ -92,54 +93,56 @@ export default function HomeScreen() {
         ]}
       />
 
-      <TextInput
-        style={[styles.search, { width: contentWidth, alignSelf: 'center' }]}
-        placeholder="Search scripts…"
-        placeholderTextColor={colors.inkFaint}
-        value={search}
-        onChangeText={setSearch}
-        autoCorrect={false}
-      />
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.flex}>
+        <TextInput
+          style={[styles.search, { width: contentWidth, alignSelf: 'center' }]}
+          placeholder="Search scripts…"
+          placeholderTextColor={colors.inkFaint}
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+        />
 
-      <FlatList
-        data={searchResults()}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.list, { maxWidth: CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }]}
-        keyboardShouldPersistTaps="handled"
-        onRefresh={async () => {
-          setRefreshing(true);
-          await reload();
-          setRefreshing(false);
-        }}
-        refreshing={refreshing}
-        ListEmptyComponent={
-          loading ? null : (
-            <EmptyState
-              icon="✎"
-              title={search ? 'No matching scripts' : 'No scripts yet'}
-              message={
-                search
-                  ? 'Try a different search.'
-                  : 'Tap "+ New Script" to start writing your first screenplay.'
-              }
+        <FlatList
+          data={searchResults()}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[styles.list, { maxWidth: CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }]}
+          keyboardShouldPersistTaps="handled"
+          onRefresh={async () => {
+            setRefreshing(true);
+            await reload();
+            setRefreshing(false);
+          }}
+          refreshing={refreshing}
+          ListEmptyComponent={
+            loading ? null : (
+              <EmptyState
+                icon="✎"
+                title={search ? 'No matching scripts' : 'No scripts yet'}
+                message={
+                  search
+                    ? 'Try a different search.'
+                    : 'Tap "+ New Script" to start writing your first screenplay.'
+                }
+              />
+            )
+          }
+          renderItem={({ item }) => (
+            <ScriptCard
+              script={item}
+              expanded={expandedId === item.id}
+              onToggle={() => toggleExpanded(item.id)}
+              onOpen={() => router.push(`/editor/${item.id}`)}
+              onEdit={() => startEdit(item)}
+              onCharacters={() => router.push(`/characters?script=${item.id}`)}
+              onLocations={() => router.push(`/locations?script=${item.id}`)}
+              onProps={() => router.push(`/props?script=${item.id}`)}
+              onSceneBreakdown={() => router.push(`/router/${item.id}`)}
+              onTrash={() => setTrashTarget(item)}
             />
-          )
-        }
-        renderItem={({ item }) => (
-          <ScriptCard
-            script={item}
-            expanded={expandedId === item.id}
-            onToggle={() => toggleExpanded(item.id)}
-            onOpen={() => router.push(`/editor/${item.id}`)}
-            onEdit={() => startEdit(item)}
-            onCharacters={() => router.push(`/characters?script=${item.id}`)}
-            onLocations={() => router.push(`/locations?script=${item.id}`)}
-            onProps={() => router.push(`/props?script=${item.id}`)}
-            onSceneBreakdown={() => router.push(`/router/${item.id}`)}
-            onTrash={() => setTrashTarget(item)}
-          />
-        )}
-      />
+          )}
+        />
+      </KeyboardAvoidingView>
 
       <View style={styles.fabStack}>
         <Pressable style={styles.fab} onPress={() => router.push('/new-script')}>
@@ -182,6 +185,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
   menuBtn: {
     width: 40,
     height: 40,

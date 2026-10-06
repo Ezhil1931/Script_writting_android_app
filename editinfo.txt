@@ -1,0 +1,567 @@
+Fix **only the keyboard and bottom-sheet layout behavior** of the provided `ScriptInfoSheet`.
+
+Do not change the sheet's business logic, props/API, callbacks, form fields, styling theme, colors, typography, animations, or surrounding screens.
+
+The goal is a **small, clean keyboard-layout fix** that makes this sheet behave correctly on iOS and Android without affecting anything else.
+
+## Current problem
+
+When the keyboard opens while editing the Script Information sheet:
+
+* The bottom sheet can move too far upward.
+* The entire sheet can appear to jump toward the top of the screen.
+* Parts of the sheet can become hidden/clipped.
+* The keyboard can overlap the form or action buttons.
+* The available form area is not handled correctly.
+* The current absolute-positioned `KeyboardAvoidingView` conflicts with the bottom-sheet layout.
+* The fixed entrance `translateY` animation can conflict with keyboard-driven movement.
+
+The problematic structure is currently:
+
+```tsx
+<Modal>
+  <KeyboardAvoidingView
+    behavior="padding"
+    style={{
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+    }}
+    keyboardVerticalOffset={0}
+  >
+    <Animated.View style={styles.backdrop}>
+      ...
+    </Animated.View>
+
+    <Animated.View style={styles.sheet}>
+      ...
+    </Animated.View>
+  </KeyboardAvoidingView>
+</Modal>
+```
+
+Fix the layout architecture rather than trying to compensate with a larger `keyboardVerticalOffset`.
+
+---
+
+## Required behavior
+
+### 1. Preserve the existing bottom-sheet appearance
+
+When the keyboard is closed:
+
+* Sheet stays anchored to the bottom.
+* Keep the current rounded top corners.
+* Keep the current width.
+* Keep the current padding.
+* Keep the current maximum-height behavior.
+* Keep the current fade + slide-up entrance animation.
+
+Do not redesign the component.
+
+---
+
+### 2. Keyboard must not push the sheet to the top
+
+When the keyboard opens:
+
+* Sheet should remain a bottom sheet.
+* It should move/reflow only enough to remain above the keyboard.
+* Do NOT translate the entire sheet by an arbitrary large amount.
+* Do NOT make the sheet jump to the top of the screen.
+* Do NOT let the keyboard cover the sheet.
+
+The keyboard should effectively reduce the available viewport for the sheet.
+
+---
+
+### 3. Fix the `KeyboardAvoidingView` architecture
+
+Review this:
+
+```tsx
+<KeyboardAvoidingView
+  behavior="padding"
+  style={{
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  }}
+  keyboardVerticalOffset={0}
+>
+```
+
+The absolute positioning is a major area to investigate.
+
+If necessary, restructure the internal wrappers so that:
+
+```text
+Modal
+├── Backdrop
+└── Keyboard-aware bottom-sheet container
+    └── Sheet
+        ├── Header
+        ├── Scrollable form
+        └── Actions
+```
+
+The keyboard-aware container should have a reliable relationship with the actual modal/window height.
+
+Do not use an arbitrary keyboard offset to compensate for an incorrect parent layout.
+
+---
+
+### 4. Keep backdrop independent from keyboard movement
+
+The backdrop should continue to cover the entire modal/window.
+
+It should NOT be constrained to the keyboard-aware sheet container.
+
+Prefer a structure conceptually like:
+
+```tsx
+<Modal>
+  <Backdrop />
+  <KeyboardAwareContainer>
+    <AnimatedSheet />
+  </KeyboardAwareContainer>
+</Modal>
+```
+
+The backdrop must continue covering the entire screen even when the keyboard opens.
+
+Tapping the backdrop must still call:
+
+```tsx
+onCancel
+```
+
+---
+
+### 5. Preserve the entrance animation
+
+Keep:
+
+```tsx
+opacity
+translateY
+```
+
+and the existing animation timings as close as possible.
+
+However, separate:
+
+**sheet entrance/exit animation**
+
+from:
+
+**keyboard layout adjustment**
+
+The current:
+
+```tsx
+transform: [{ translateY }]
+```
+
+should only represent the sheet's normal opening/closing animation.
+
+When the keyboard appears:
+
+* Do not reset `translateY` to `320`.
+* Do not restart the entrance animation.
+* Do not use `translateY` as keyboard compensation.
+* Do not animate the sheet from the bottom again.
+
+Expected behavior:
+
+```text
+Open sheet
+   ↓
+fade + slide up
+   ↓
+stable bottom sheet
+   ↓
+keyboard opens
+   ↓
+available sheet height/position adapts
+   ↓
+keyboard closes
+   ↓
+normal bottom-sheet layout restored
+```
+
+---
+
+### 6. Use the available window height correctly
+
+The component already has:
+
+```tsx
+const { height } = useWindowDimensions();
+```
+
+and currently calculates:
+
+```tsx
+const maxHeight = Math.min(height * 0.9, height - insets.top - 8);
+```
+
+Review this calculation carefully.
+
+Do not simply delete it.
+
+The sheet should still have a sensible maximum height when the keyboard is closed.
+
+However, when the keyboard is open, the effective available height must be reduced appropriately so that the sheet does not extend underneath the keyboard.
+
+Do not use hardcoded keyboard heights.
+
+Do not assume the keyboard is always 300px or 320px.
+
+---
+
+### 7. Keep the form scrollable
+
+The sheet contains:
+
+```text
+Title
+Description
+Author
+```
+
+with Description being multiline.
+
+The form must remain scrollable when the available height becomes smaller.
+
+The preferred structure is:
+
+```text
+Sheet
+├── Header (fixed)
+├── KeyboardScrollView (flexible/scrollable)
+│   ├── Title
+│   ├── Description
+│   └── Author
+└── Actions (fixed)
+```
+
+Do not put the action buttons inside the scroll view.
+
+---
+
+### 8. Keep action buttons visible
+
+These:
+
+```tsx
+<View style={styles.actions}>
+  <Cancel />
+  <Save />
+</View>
+```
+
+must remain accessible when the keyboard is active.
+
+The keyboard must never cover them.
+
+If the available height becomes too small:
+
+* the form should scroll/shrink
+* the action area should remain reachable
+
+Do not allow the action buttons to be pushed below the keyboard.
+
+---
+
+### 9. Fix `KeyboardScrollView` usage
+
+Current:
+
+```tsx
+<KeyboardScrollView
+  keyboardShouldPersistTaps="handled"
+  bounces={false}
+>
+```
+
+Keep `keyboardShouldPersistTaps="handled"`.
+
+Configure the scroll view only as necessary to ensure:
+
+* focused inputs can be brought into view
+* Description can be edited while keyboard is open
+* Author can be reached
+* content can scroll on small devices
+* bottom content is not hidden behind the keyboard
+* scrolling does not cause the entire sheet to move unexpectedly
+
+Avoid unnecessary nested scroll views.
+
+---
+
+### 10. Description field is the important test
+
+This field:
+
+```tsx
+<TextInput
+  style={[styles.input, styles.multiline]}
+  multiline
+  numberOfLines={3}
+/>
+```
+
+must work correctly when focused.
+
+Test the following behavior:
+
+1. Open Script Information.
+2. Tap Description.
+3. Keyboard opens.
+4. Sheet remains anchored above keyboard.
+5. Description remains visible.
+6. User can type multiple lines.
+7. User can scroll if necessary.
+8. Save/Cancel remain reachable.
+9. Keyboard closes.
+10. Sheet returns to its normal bottom position without jumping.
+
+---
+
+### 11. Safe-area behavior
+
+The component currently uses:
+
+```tsx
+const insets = useSafeAreaInsets();
+```
+
+and:
+
+```tsx
+paddingBottom: Math.max(insets.bottom, spacing.md)
+```
+
+Preserve the safe-area handling.
+
+Make sure:
+
+* Home-indicator devices have enough bottom spacing.
+* Keyboard-open state does not double-apply bottom inset.
+* `insets.top` is not incorrectly used as keyboard height.
+* The action buttons do not touch the unsafe bottom edge.
+
+Do not unnecessarily change the visual padding.
+
+---
+
+### 12. `keyboardVerticalOffset`
+
+Current:
+
+```tsx
+keyboardVerticalOffset={0}
+```
+
+Do not blindly change this to a large value.
+
+Determine whether the correct architecture makes `0` appropriate.
+
+If an offset is actually required, it should represent the relevant surrounding UI/safe-area layout—not the keyboard height itself.
+
+The solution must work across different device sizes.
+
+---
+
+### 13. Preserve `maxHeight`
+
+Current:
+
+```tsx
+const maxHeight = Math.min(height * 0.9, height - insets.top - 8);
+```
+
+Keep the intent of this calculation:
+
+* Sheet should never consume the entire screen unnecessarily.
+* Sheet should have a reasonable maximum height.
+* Top of the sheet should remain visible.
+
+But make sure the max-height works correctly when the keyboard is active.
+
+Do not let `maxHeight` force the sheet underneath the keyboard.
+
+---
+
+### 14. Do not change the visual design
+
+Preserve all existing:
+
+* theme colors
+* `radius`
+* `spacing`
+* typography
+* button styling
+* input styling
+* multiline styling
+* header
+* close button
+* backdrop
+* sheet corner radius
+* padding
+* shadows, if later added
+* animation timing
+* overall appearance
+
+This is a **layout/keyboard fix**, not a UI redesign.
+
+---
+
+### 15. Do not change component API
+
+Keep:
+
+```tsx
+ScriptInfoSheet({
+  visible,
+  title,
+  description,
+  author,
+  onChangeTitle,
+  onChangeDescription,
+  onChangeAuthor,
+  onCancel,
+  onSave
+})
+```
+
+Do not change the props or callback behavior.
+
+Do not modify how the parent screen opens or saves the sheet.
+
+---
+
+### 16. Do not change unrelated functionality
+
+Do not modify:
+
+* script data handling
+* title updates
+* description updates
+* author updates
+* save logic
+* cancel logic
+* navigation
+* theme system
+* `useTheme`
+* `useThemedStyles`
+* other sheets
+* other screens
+* database code
+
+Only modify `ScriptInfoSheet` layout/keyboard handling and its immediately necessary styles.
+
+---
+
+## Important implementation constraint
+
+Do NOT solve this with hacks such as:
+
+```tsx
+translateY: -300
+```
+
+```tsx
+keyboardVerticalOffset={300}
+```
+
+```tsx
+marginTop: -300
+```
+
+```tsx
+top: -300
+```
+
+or any hardcoded keyboard height.
+
+Also do not add arbitrary delays to detect the keyboard.
+
+Use the React Native / `react-native-keyboard-controller` layout mechanisms already present in the project.
+
+---
+
+## Final layout goal
+
+The final structure should behave conceptually like:
+
+```text
+NORMAL
+┌────────────────────────────┐
+│       Script information   │
+│                         X  │
+├────────────────────────────┤
+│ Title                      │
+│ [                        ] │
+│                            │
+│ Description                │
+│ [                        ] │
+│ [                        ] │
+│                            │
+│ Author                     │
+│ [                        ] │
+│                            │
+│ [ Cancel ]    [ Save ]     │
+└────────────────────────────┘
+
+
+KEYBOARD OPEN
+┌────────────────────────────┐
+│       Script information   │
+│                         X  │
+├────────────────────────────┤
+│ Title                      │
+│ [                        ] │
+│                            │
+│ Description                │
+│ [ text being edited      ] │
+│ [                        ] │
+├────────────────────────────┤
+│ [ Cancel ]    [ Save ]     │
+└────────────────────────────┘
+████████ KEYBOARD ███████████
+```
+
+The exact amount of visible form content can vary by device. The critical requirement is:
+
+**The sheet must stay above the keyboard, the header and action buttons must remain usable, and the form itself must handle overflow through scrolling.**
+
+---
+
+## Final verification
+
+Before finishing, inspect the entire `ScriptInfoSheet` and specifically check the interaction between:
+
+* `Modal`
+* `KeyboardAvoidingView`
+* absolute positioning
+* `maxHeight`
+* `useWindowDimensions`
+* `useSafeAreaInsets`
+* `KeyboardScrollView`
+* multiline `TextInput`
+* `Animated.View`
+* `translateY`
+* keyboard appearance/disappearance
+* bottom safe-area padding
+
+Make the **smallest clean change possible**.
+
+Do not rewrite the component unnecessarily.
+
+Do not change its UI or functionality.
+
+The only objective is to make the Script Information bottom sheet reliably keyboard-aware without jumping to the top, being clipped, or having its form/actions hidden behind the keyboard on iOS or Android.

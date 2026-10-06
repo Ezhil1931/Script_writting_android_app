@@ -6,9 +6,7 @@ import {
   Animated,
   AppState,
   Keyboard,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,6 +15,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  KeyboardAvoidingView,
+  KeyboardAwareScrollView,
+  useKeyboardState,
+} from 'react-native-keyboard-controller';
 import { AppHeader } from '../../components/AppHeader';
 import { CharactersSection } from '../../components/CharactersSection';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -107,18 +110,15 @@ export default function EditorScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
-  // Bottom padding that keeps the Script Elements toolbar above the keyboard.
-  // On Android this is computed from the IME event (based on WindowInsetsCompat
-  // IME insets) plus a direct measure of where the editor area's own bottom edge
-  // sits, so it stays correct whether or not Android resizes the window for the
-  // keyboard. On iOS it is just the keyboard height from the event.
-  const [kbHeight, setKbHeight] = useState(0);
-  // Top edge of the visible keyboard in window coordinates, as reported by the
-  // keyboard event (same coordinate space measureInWindow works in).
-  const kbTopRef = useRef(0);
-  // The editor area (ScrollView + Script Elements toolbar); measured to find the
-  // toolbar's real bottom edge once any native window resize has settled.
-  const editorAreaRef = useRef(null);
+  // True while the soft keyboard is on screen, taken straight from Keyboard
+  // Controller. Used to re-frame the focused block once the editing area has
+  // resized; no keyboard height is read or calculated here.
+  const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  // Real keyboard frame height as measured natively by Keyboard Controller
+  // (never hardcoded). Only used to know how much of the scroll viewport the
+  // keyboard covers, so the focused block can be framed in the screen area that
+  // is still visible above it.
+  const keyboardHeight = useKeyboardState((state) => state.height);
 
   const inputRefs = useRef({});
   const blockYs = useRef({});
@@ -213,75 +213,6 @@ export default function EditorScreen() {
     };
   }, [flushSave]);
 
-  // Keep the Script Elements toolbar above the keyboard on every platform and
-  // screen size, using the IME's own insets instead of only relying on
-  // adjustResize or a fixed screen-height estimate.
-  //
-  // React Native builds the keyboard event's endCoordinates from Android's
-  // WindowInsetsCompat.Type.ime(): screenY is the IME's top edge in the same
-  // window coordinate space measureInWindow reports. The padding is exactly the
-  // overlap between that top edge and the editor area's real bottom edge,
-  // measured directly:
-  //
-  //   - Android 12-14 with a working window resize (adjustResize): the editor
-  //     area is already lifted by the OS, so the overlap is ~0 and almost no
-  //     padding is added.
-  //   - Android 15+ / forced edge-to-edge (no window resize): the editor area
-  //     still reaches the screen bottom, so the overlap is the full keyboard
-  //     height and we pad by that.
-  //
-  // measureInWindow runs on the show event and again whenever the editor area
-  // re-lays out, so a window resize that is still settling converges to the
-  // correct pad instead of double-counting or leaving the toolbar underneath
-  // the keyboard.
-  const measureEditorPad = useCallback(() => {
-    const node = editorAreaRef.current;
-    const kbTop = kbTopRef.current;
-    if (!kbTop || !node || typeof node.measureInWindow !== 'function') {
-      if (!kbTop) setKbHeight(0);
-      return;
-    }
-    node.measureInWindow((_x, y, _w, h) => {
-      // Only touch the pad while the keyboard is still up, ignoring the window
-      // growing back while the keyboard is being dismissed.
-      if (kbTopRef.current > 0) {
-        setKbHeight(Math.max(0, Math.round(y + h - kbTopRef.current)));
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    const show = (e) => {
-      const ec = e?.endCoordinates;
-      if (Platform.OS === 'ios') {
-        // iOS never resizes the window for the keyboard, so pad the full IME
-        // height right away.
-        setKbHeight(Math.round(ec?.height ?? 0));
-        return;
-      }
-      kbTopRef.current = ec?.screenY ?? ec?.height ?? 0;
-      measureEditorPad();
-    };
-    const hide = () => {
-      kbTopRef.current = 0;
-      setKbHeight(0);
-    };
-    const subs = [
-      Keyboard.addListener('keyboardWillShow', show),
-      Keyboard.addListener('keyboardDidShow', show),
-      Keyboard.addListener('keyboardWillHide', hide),
-      Keyboard.addListener('keyboardDidHide', hide),
-    ];
-    return () => subs.forEach((s) => s.remove());
-  }, [measureEditorPad]);
-
-  // Whenever the editor area re-lays out while the keyboard is up (e.g. Android
-  // finishing its window resize), re-measure so a half-settled native resize
-  // converges to the exact overlap instead of keeping a stale pad.
-  const handleEditorAreaLayout = useCallback(() => {
-    measureEditorPad();
-  }, [measureEditorPad]);
-
   const commitBlocks = useCallback(
     (updater, session) => {
       const next = typeof updater === 'function' ? updater(blocksRef.current) : updater;
@@ -370,7 +301,15 @@ export default function EditorScreen() {
     if (y == null || !(vh > 0)) return;
     const TOP_MARGIN = 100;
     const rowH = blockHs.current[index] ?? 28;
-    const bottomCover = TOOLBAR_HEIGHT;
+    // The viewport keeps its full height while the keyboard is open, so the
+    // only unusable strip is the one the keyboard covers at the bottom of it,
+    // plus the Script Elements toolbar that rides on top of that strip.
+    // Everything above it is real screen space the focused block may scroll into
+    // (it stops TOP_MARGIN below the top of the viewport, which is already well
+    // inside the safe area). With the keyboard closed nothing is covered, so
+    // this is exactly the previous bottomCover.
+    const keyboardCover = keyboardVisible ? keyboardHeight : 0;
+    const bottomCover = TOOLBAR_HEIGHT + keyboardCover;
     const visibleBottom = sy + vh - bottomCover;
     let target = null;
     if (y < sy) {
@@ -379,10 +318,12 @@ export default function EditorScreen() {
       target = Math.max(0, y + rowH + 16 - (vh - bottomCover));
     }
     if (target == null || Math.abs(target - sy) < 4) return;
-    const maxScroll = Math.max(0, contentHRef.current - vh);
+    // The keyboard also extends the scrollable range at the end of the content,
+    // so the reachable maximum grows with it.
+    const maxScroll = Math.max(0, contentHRef.current + keyboardCover - vh);
     const animated = Math.abs(target - sy) < vh;
     scrollRef.current?.scrollTo({ y: Math.min(target, maxScroll), animated });
-  }, []);
+  }, [keyboardVisible, keyboardHeight]);
 
   const onFocusBlock = (index) => {
     setFocusedIndex(index);
@@ -446,21 +387,16 @@ export default function EditorScreen() {
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
   const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.ACTION;
 
-  // Extra bottom space applied to the editor area so the Script Elements toolbar
-  // always sits above the keyboard. On Android it is the measured overlap
-  // produced by measureEditorPad; on iOS it is the full keyboard height.
-  const editorPadBottom = kbHeight;
-
-  // Whenever the keyboard changes how much editing space remains, re-frame the
-  // focused block so the line being typed stays visible above keyboard+toolbar.
+  // Whenever the keyboard opens or closes (or changes height), the area of the
+  // viewport that is still visible changes, so re-frame the focused block and
+  // keep the line being typed visible above the keyboard and the toolbar.
   useEffect(() => {
-    if (editorPadBottom <= 0) return;
+    if (!keyboardVisible) return;
     const t = setTimeout(() => {
       if (activeIndex >= 0) keepBlockVisible(activeIndex);
     }, 120);
     return () => clearTimeout(t);
-  }, [editorPadBottom, activeIndex, keepBlockVisible]);
-
+  }, [keyboardVisible, activeIndex, keepBlockVisible]);
   const searchQ = searchQuery.trim();
   const searchMatches = useMemo(
     () => (searchVisible && searchQ ? findMatches(blocks, searchQ) : []),
@@ -567,7 +503,10 @@ export default function EditorScreen() {
   const runExport = async (format, snapshot, customName) => {
     setExporting(formatLabelSafe(format));
     try {
-      await exportScript(script, snapshot, format, customName);
+      // Returns null when the user cancels the Android folder picker, which is
+      // a clean cancel rather than a failure.
+      const savedName = await exportScript(script, snapshot, format, customName);
+      if (savedName === null) return;
     } catch (e) {
       console.warn('export error', e);
       Alert.alert('Export failed', e?.message || 'Something went wrong while exporting.');
@@ -677,11 +616,14 @@ export default function EditorScreen() {
         </View>
       </View>
 
-      <View
-        ref={editorAreaRef}
-        style={[styles.flex, { paddingBottom: editorPadBottom }]}
-        onLayout={handleEditorAreaLayout}
-      >
+      {/* Plain column on purpose: it must NOT be shrunk by the keyboard. Resizing
+          this container used to reduce the editing viewport to
+          "parent height - keyboard height", so the focused line could only be
+          framed inside that tiny leftover strip. The Script Elements toolbar is
+          lifted above the keyboard on its own (below), and Keyboard Controller
+          adds the keyboard height to the scrollable area, so the content can now
+          use every pixel of the screen above the keyboard. */}
+      <View style={styles.flex}>
           <View style={styles.charactersWrap}>
             <View style={{ width: pageWidth }}>
               <CharactersSection
@@ -703,10 +645,14 @@ export default function EditorScreen() {
               </View>
             ) : null}
           </View>
-          <ScrollView
+          {/* Keeps the line being typed above the keyboard: the focused block is
+              scrolled into view by Keyboard Controller, with the toolbar height
+              added so it can clear the Script Elements toolbar too. */}
+          <KeyboardAwareScrollView
           ref={scrollRef}
           style={styles.editorScroll}
           contentContainerStyle={styles.editorContent}
+          extraKeyboardSpace={TOOLBAR_HEIGHT}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           contentInset={{ bottom: TOOLBAR_HEIGHT }}
@@ -762,8 +708,14 @@ onLayout={(y, h) => {
               ))
             )}
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
+        {/* Keeps the Script Elements toolbar above the keyboard on every platform
+            and screen size. Keyboard Controller measures the real keyboard frame
+            natively, so no height is hardcoded or calculated here. "position"
+            only offsets the toolbar visually, leaving the space it occupies in the
+            column untouched so the scroll viewport above is never resized. */}
+        <KeyboardAvoidingView behavior="position" automaticOffset style={styles.toolbarSlot}>
         <ElementToolbar
           active={activeElement}
           onSelect={changeElement}
@@ -778,6 +730,7 @@ onLayout={(y, h) => {
               : []
           }
         />
+        </KeyboardAvoidingView>
       </View>
 
       <NavDrawer
@@ -1037,6 +990,10 @@ function BlockRow({
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1, overflow: 'hidden' },
+  // Holds the Script Elements toolbar's slot in the column. It keeps its normal
+  // height so the editor viewport is identical whether the keyboard is open or
+  // closed, and stays unclipped because the toolbar is drawn above this box.
+  toolbarSlot: { flexShrink: 0, overflow: 'visible' },
   sceneNavBar: {
     flexShrink: 0,
     flexDirection: 'row',
