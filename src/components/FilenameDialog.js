@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { radius, spacing, shadow } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
@@ -22,6 +22,14 @@ export function FilenameDialog({
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
+  // The dialog never resizes with the keyboard, so the KAV must derive its
+  // keyboard position from the dialog's own height instead of the main-window
+  // height (which is measured in a different coordinate space and can be stale
+  // while the keyboard is open). Measuring the backdrop gives us a height that
+  // is always in the same space as the card, so the card settles exactly at the
+  // keyboard top no matter what the main window reports.
+  const { height: screenHeight } = useWindowDimensions();
+  const [dialogH, setDialogH] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
@@ -37,10 +45,25 @@ export function FilenameDialog({
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      {/* Keeps the centred card inside the space the keyboard leaves free. */}
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.keyboardArea}>
-        <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+      {/* Full-screen scrim: direct child of the Modal so it always fills the
+          entire screen (including the status-bar area), no matter the keyboard. */}
+      <Animated.View
+        style={[styles.dialogBackdrop, { opacity: fade }]}
+        onLayout={(e) => setDialogH(e.nativeEvent.layout.height)}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+        {/* Inside the backdrop, so only the card is moved up while the keyboard
+            is open; the scrim above it is never shrunk. The offset cancels the
+            KAV's main-window height against the measured dialog height, leaving
+            the card stopped just above the keyboard (small gap) instead of
+            being pushed toward the top of the screen. */}
+        <KeyboardAvoidingView
+          behavior="padding"
+          automaticOffset
+          keyboardVerticalOffset={dialogH > 0 ? screenHeight - dialogH + spacing.sm : 0}
+          pointerEvents="box-none"
+          style={styles.keyboardArea}
+        >
           <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
             <View style={styles.dialogIcon}>
               <Ionicons name="document-text" size={24} color={colors.accent} />
@@ -78,8 +101,8 @@ export function FilenameDialog({
               </Pressable>
             </View>
           </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
@@ -87,7 +110,8 @@ export function FilenameDialog({
 function useStyles() {
   return useThemedStyles((c) => ({
     keyboardArea: {
-      flex: 1,
+      alignSelf: 'stretch',
+      alignItems: 'center',
     },
     dialogBackdrop: {
       flex: 1,

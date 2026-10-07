@@ -105,6 +105,9 @@ export default function EditorScreen() {
   const [filenameVisible, setFilenameVisible] = useState(false);
   const [filenameValue, setFilenameValue] = useState('');
   const [filenameFormat, setFilenameFormat] = useState('pdf');
+  // 'save' writes to the device via the folder picker, 'share' opens the
+  // native share sheet. Chosen by the two action buttons in the Export sheet.
+  const [filenameMode, setFilenameMode] = useState('save');
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [trashConfirmVisible, setTrashConfirmVisible] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
@@ -387,16 +390,28 @@ export default function EditorScreen() {
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
   const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.ACTION;
 
+  // The filename dialog opens in its own window, so the editor's focused line
+  // keeps its cursor and stays wired to the keyboard even while the dialog's
+  // input is focused (a second cursor + keyboard-driven editor movement).
+  // Release the editor's focus the moment the dialog opens so the filename
+  // field is the only focused input; nothing is re-focused on close.
+  useEffect(() => {
+    if (!filenameVisible) return;
+    Object.values(inputRefs.current).forEach((ref) => ref?.blur?.());
+  }, [filenameVisible]);
+
   // Whenever the keyboard opens or closes (or changes height), the area of the
   // viewport that is still visible changes, so re-frame the focused block and
   // keep the line being typed visible above the keyboard and the toolbar.
+  // Skipped while the filename dialog is open: that keyboard belongs to the
+  // dialog, so the editor must not re-frame or scroll.
   useEffect(() => {
-    if (!keyboardVisible) return;
+    if (!keyboardVisible || filenameVisible) return;
     const t = setTimeout(() => {
       if (activeIndex >= 0) keepBlockVisible(activeIndex);
     }, 120);
     return () => clearTimeout(t);
-  }, [keyboardVisible, activeIndex, keepBlockVisible]);
+  }, [keyboardVisible, activeIndex, keepBlockVisible, filenameVisible]);
   const searchQ = searchQuery.trim();
   const searchMatches = useMemo(
     () => (searchVisible && searchQ ? findMatches(blocks, searchQ) : []),
@@ -484,7 +499,7 @@ export default function EditorScreen() {
     }
   };
 
-  const handleExport = async (format) => {
+  const handleExport = async (format, mode = 'save') => {
     if (handledFormatRef.current === format || exporting) return;
     handledFormatRef.current = format;
     setExportVisible(false);
@@ -496,16 +511,17 @@ export default function EditorScreen() {
     }
     // Every format asks for a filename first via the app's custom popup.
     setFilenameFormat(format);
+    setFilenameMode(mode);
     setFilenameValue(script?.title || '');
     setFilenameVisible(true);
   };
 
-  const runExport = async (format, snapshot, customName) => {
+  const runExport = async (format, snapshot, customName, mode = 'save') => {
     setExporting(formatLabelSafe(format));
     try {
       // Returns null when the user cancels the Android folder picker, which is
       // a clean cancel rather than a failure.
-      const savedName = await exportScript(script, snapshot, format, customName);
+      const savedName = await exportScript(script, snapshot, format, customName, mode);
       if (savedName === null) return;
     } catch (e) {
       console.warn('export error', e);
@@ -517,16 +533,21 @@ export default function EditorScreen() {
 
   const handledFormatRef = useRef(null);
 
-  const filenameDialogTitle =
+  const filenameSaveLabel = filenameMode === 'share' ? 'Share' : 'Save';
+
+  const filenameDialogTitle = (
     filenameFormat === 'fdx' ? 'Save FDX As'
     : filenameFormat === 'fountain' ? 'Save Fountain As'
     : filenameFormat === 'docx' ? 'Save DOCX As'
     : filenameFormat === 'txt' ? 'Save TXT As'
     : filenameFormat === 'html' ? 'Save HTML As'
-    : 'Save PDF As';
+    : 'Save PDF As'
+  ).replace('Save', filenameSaveLabel);
 
   const filenameDialogMessage =
-    `Enter a filename for this ${formatLabelSafe(filenameFormat)} export. You can edit it before saving.`;
+    filenameMode === 'share'
+      ? `Enter a filename for this ${formatLabelSafe(filenameFormat)} file to share.`
+      : `Enter a filename for this ${formatLabelSafe(filenameFormat)} export. You can edit it before saving.`;
 
   const openExportMenu = () => {
     handledFormatRef.current = null;
@@ -714,8 +735,10 @@ onLayout={(y, h) => {
             and screen size. Keyboard Controller measures the real keyboard frame
             natively, so no height is hardcoded or calculated here. "position"
             only offsets the toolbar visually, leaving the space it occupies in the
-            column untouched so the scroll viewport above is never resized. */}
-        <KeyboardAvoidingView behavior="position" automaticOffset style={styles.toolbarSlot}>
+            column untouched so the scroll viewport above is never resized.
+            Disabled while the filename dialog is open so its keyboard never moves
+            the underlying editor; the dialog handles its own keyboard layout. */}
+        <KeyboardAvoidingView behavior="position" automaticOffset enabled={!filenameVisible} style={styles.toolbarSlot}>
         <ElementToolbar
           active={activeElement}
           onSelect={changeElement}
@@ -759,14 +782,19 @@ onLayout={(y, h) => {
         visible={filenameVisible}
         value={filenameValue}
         onChangeText={setFilenameValue}
-        saveLabel="Export"
+        saveLabel={filenameMode === 'share' ? 'Share' : 'Export'}
         title={filenameDialogTitle}
         message={filenameDialogMessage}
         onCancel={closeFilenameDialog}
         onSave={() => {
           if (!filenameValue.trim()) return;
           setFilenameVisible(false);
-          runExport(filenameFormat, blocksRef.current.map((b) => ({ ...b })), filenameValue);
+          runExport(
+            filenameFormat,
+            blocksRef.current.map((b) => ({ ...b })),
+            filenameValue,
+            filenameMode
+          );
         }}
       />
 

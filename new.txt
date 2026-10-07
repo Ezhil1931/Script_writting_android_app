@@ -1,52 +1,5 @@
-Fix the keyboard behavior in **`src/components/ScriptInfoSheet.js` only**.
+Fix the FilenameDialog UI issue where the modal background/scrim does not cover the full screen.
 
-First inspect the existing implementation and fix the actual layout problem. Do not rewrite the component unnecessarily.
+The issue is caused by `KeyboardAvoidingView` wrapping the entire modal backdrop. Move `KeyboardAvoidingView` inside the full-screen backdrop so the scrim always fills the entire screen, including the status-bar area.
 
-### Required behavior
-
-When the keyboard opens:
-
-* The focused TextInput must always remain visible above the keyboard.
-* The bottom sheet must move upward together with the focused input.
-* The sheet must never move beyond the top of the screen/safe area.
-* Keep a small safe gap at the top.
-* Respect the device safe-area insets.
-* The sheet must not visually shrink or jump because the keyboard opened.
-* `KeyboardScrollView` should continue handling focused-input scrolling.
-* Do not add a second keyboard-handling system, manual keyboard listeners, or manual keyboard-height calculations.
-
-### Important implementation constraint
-
-The current combination of:
-
-* bottom-anchored `KeyboardAvoidingView`
-* animated sheet
-* fixed `maxHeight`
-
-is causing the keyboard layout to behave incorrectly.
-
-Change the layout structure/styles only as much as necessary so the sheet has a bounded available area and the `KeyboardScrollView` can scroll inside that area.
-
-Do not calculate the sheet height as `screen height - keyboard height`.
-
-Keep the existing `KeyboardScrollView`, animation, inputs, buttons, save/cancel handlers, and component behavior.
-
-### Strict scope
-
-Only modify:
-
-`src/components/ScriptInfoSheet.js`
-
-Do not modify:
-
-* `KeyboardScrollView`
-* Script Editing Area
-* other screens/components
-* input handlers
-* save/cancel logic
-* data/state logic
-* unrelated styling
-
-After the fix, verify the behavior on an actual Android build/APK, not only development mode.
-
-Make the smallest clean fix possible.
+Keep `Modal` with `transparent` and `statusBarTranslucent`. Do not change the existing design, animation, colors, spacing, buttons, or dialog UI—only fix the full-screen background coverage.

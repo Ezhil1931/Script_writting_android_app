@@ -231,9 +231,13 @@ async function shareFile(file, format) {
 // through SAF, everywhere else the existing native share/save sheet. An
 // optional customName overrides the default script-title filename.
 //
+// mode 'save' (default) keeps the existing save-to-device flow untouched.
+// mode 'share' generates the file in cache and opens the native share sheet
+// (expo-sharing) so the file can be sent to any installed app.
+//
 // Returns the saved filename, or `null` when the user cancels the Android
 // folder picker (a clean cancel, so callers must not report it as an error).
-export async function exportScript(script, blocks, format, customName) {
+export async function exportScript(script, blocks, format, customName, mode = 'save') {
   if (!script) throw new Error('Script not found.');
   if (!blocks || blocks.length === 0) {
     throw new Error('This script has no content to export.');
@@ -263,6 +267,13 @@ export async function exportScript(script, blocks, format, customName) {
   }
 
   const mimeType = MIME[format] || 'application/octet-stream';
+
+  // Share mode: open the native share sheet with the cache file so the user
+  // can send it to any installed app. Runs on every platform.
+  if (mode === 'share') {
+    await shareFile(file, format);
+    return filename;
+  }
 
   // Android: let the user pick the destination folder and write the file there.
   if (Platform.OS === 'android') {

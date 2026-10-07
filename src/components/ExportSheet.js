@@ -137,12 +137,21 @@ export function ExportSheet({ visible, onClose, onExport }) {
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
             <Pressable
-              style={[styles.exportBtn, !selected && styles.exportBtnOff]}
+              style={[styles.saveBtn, !selected && styles.actionBtnOff]}
               disabled={!selected}
-              onPress={() => { if (selected) onExport(selected); }}
+              onPress={() => { if (selected) onExport(selected, 'save'); }}
             >
-              <Text style={[styles.exportText, !selected && styles.exportTextOff]}>
-                Export
+              <Text style={[styles.saveText, !selected && styles.actionTextOff]} numberOfLines={1}>
+                Save to Device
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.shareBtn, !selected && styles.actionBtnOff]}
+              disabled={!selected}
+              onPress={() => { if (selected) onExport(selected, 'share'); }}
+            >
+              <Text style={[styles.shareText, !selected && styles.actionTextOff]} numberOfLines={1}>
+                Share
               </Text>
             </Pressable>
           </View>
@@ -253,6 +262,7 @@ function useStyles() {
     },
     actions: {
       flexDirection: 'row',
+      alignItems: 'center',
       gap: spacing.sm,
       marginTop: spacing.md,
       marginBottom: spacing.sm,
@@ -265,15 +275,25 @@ function useStyles() {
       alignItems: 'center',
     },
     cancelText: { fontSize: 14, fontWeight: '600', color: c.ink },
-    exportBtn: {
-      flex: 1,
+    saveBtn: {
+      flex: 1.7,
       backgroundColor: c.ink,
       borderRadius: radius.pill,
       paddingVertical: 12,
+      paddingHorizontal: spacing.sm,
       alignItems: 'center',
     },
-    exportBtnOff: { backgroundColor: c.surfaceMuted },
-    exportText: { fontSize: 14, fontWeight: '700', color: c.surface },
-    exportTextOff: { color: c.inkFaint },
+    saveText: { fontSize: 13, fontWeight: '700', color: c.surface },
+    shareBtn: {
+      flex: 1,
+      backgroundColor: c.accent,
+      borderRadius: radius.pill,
+      paddingVertical: 12,
+      paddingHorizontal: spacing.sm,
+      alignItems: 'center',
+    },
+    shareText: { fontSize: 13, fontWeight: '700', color: c.surface },
+    actionBtnOff: { backgroundColor: c.surfaceMuted },
+    actionTextOff: { color: c.inkFaint },
   }));
 }

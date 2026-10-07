@@ -1,13 +1,77 @@
- WARN  Route "./props.js" is missing the required default export. Ensure a React component is exported as default.
- ERROR  [ReferenceError: Property 'insets' doesn't exist]
+Fix the FilenameDialog focus, cursor, and keyboard layout issue.
 
-Code: props.js
-  491 |     paddingTop: spacing.lg,
-  492 |     paddingHorizontal: spacing.lg,
-> 493 |     paddingBottom: Math.max(insets.bottom, spacing.md),
-      |                             ^
-  494 |     maxHeight: '80%',
-  495 |   },
-  496 |   sheetHeader: {
-Call Stack
-  <global> (src\app\props.js:493:29)
+### Problem
+
+When `FilenameDialog` opens while the script editor is active:
+
+* The script editor still shows its cursor.
+* A second cursor appears because the filename `TextInput` becomes active.
+* The script editor's elements move upward when the popup opens.
+* This happens only when the script editing area was active before opening the popup.
+* The popup background itself is already working correctly.
+
+### Required solution
+
+1. When `FilenameDialog` opens, completely blur/unfocus the script editor.
+2. The script editor must not retain its cursor while the dialog is open.
+3. Only the filename `TextInput` should have focus while the dialog is open.
+4. Prevent the underlying script editor from responding to keyboard/focus changes caused by the modal.
+5. Prevent the script editor's layout, position, height, or elements from moving upward when the dialog opens.
+6. Keyboard handling must be isolated to the modal/dialog and must not affect the underlying editor layout.
+7. When the dialog closes, restore the editor's normal behavior without forcing it to regain focus unless it was already designed to do so.
+8. Check the parent component that controls the script editor, because simply changing `FilenameDialog` may not be enough if the editor's focus state is managed by the parent.
+9. If the editor uses `TextInput`, `TextInput`-based code editor, WebView, or another editable component, use the appropriate blur/focus mechanism for that component.
+10. Do not remove the existing `autoFocus` behavior from the filename field unless it is technically necessary. The filename field should become the active input.
+11. Do not change the popup's existing UI design, dimensions, colors, spacing, animation, buttons, icon, or backdrop.
+12. Do not change unrelated editor functionality.
+13. Do not introduce a global keyboard/layout change that could affect other screens.
+14. Keep the fix localized to the modal/editor focus and keyboard interaction.
+15. Make sure Android and iOS behavior are both considered.
+
+### Important rule
+
+Do NOT solve this by simply changing the popup's height, adding arbitrary margins, changing `flex`, or hiding the editor visually. The underlying cause is focus/keyboard/layout interaction, so fix the focus and keyboard ownership correctly.
+
+### Expected result
+
+When the script editor is active and the user opens `FilenameDialog`:
+
+* The editor cursor disappears.
+* No second cursor remains in the editor.
+* The editor stays exactly in its original position.
+* The editor elements do not move upward.
+* The filename field is the only focused input.
+* The popup works normally.
+* Closing the popup returns the screen to its normal editor behavior.
+Fix only the FilenameDialog issue described below.
+
+### Task
+
+When the FilenameDialog opens while the script editor is active:
+
+* The editor cursor must disappear.
+* No second cursor should remain in the script editor.
+* The script editor elements must not move upward.
+* The filename input must be the only focused input.
+* The popup must work normally.
+
+### Strict rules
+
+1. **Do not modify any existing UI design.**
+2. **Do not modify unrelated code or functionality.**
+3. **Do not change the script editor's normal behavior.**
+4. **Do not change colors, spacing, sizing, animations, buttons, icons, or styles.**
+5. **Do not change navigation or screen layout.**
+6. **Do not remove or rewrite existing features.**
+7. **Do not add unnecessary dependencies.**
+8. **Do not solve the issue with arbitrary margins, heights, padding, or positioning hacks.**
+9. Only add the minimum code required to handle **editor focus/cursor and keyboard interaction when FilenameDialog is open**.
+10. The fix must affect only the FilenameDialog + currently active script editor interaction.
+11. When the dialog closes, everything must behave exactly as before.
+12. Do not affect any other screen, component, or UI behavior.
+
+### Implementation goal
+
+Add the smallest possible change so that opening FilenameDialog automatically releases focus from the active script editor and prevents the keyboard/modal interaction from moving the editor.
+
+**Only add the required fix. Do not refactor or change existing code unnecessarily.**
