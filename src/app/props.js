@@ -276,47 +276,50 @@ function PropEditSheet({ visible, initial, onCancel, onSave }) {
   // Freeze the mode (edit vs add) at open time so the title doesn't flip
   // to "Add Prop" while the close animation is still running.
   const [isEditing, setIsEditing] = useState(false);
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible && !wasVisible) {
+    setWasVisible(true);
+    setIsEditing(!!initial);
+    setName(initial?.name ?? '');
+    setNote(initial?.note ?? '');
+    setStatus(normalizePropStatus(initial?.status));
+  } else if (!visible && wasVisible) {
+    setWasVisible(false);
+  }
 
   useEffect(() => {
     if (!visible) return;
-    const timer = setTimeout(() => {
-      setIsEditing(!!initial);
-      setName(initial?.name ?? '');
-      setNote(initial?.note ?? '');
-      setStatus(normalizePropStatus(initial?.status));
-    }, 0);
     const raf = requestAnimationFrame(() => {
       setMounted(true);
-      opacity.setValue(0);
-      translateY.setValue(320);
+      opacity.stopAnimation();
+      translateY.stopAnimation();
       Animated.parallel([
         Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
         Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
       ]).start();
     });
-    return () => {
-      clearTimeout(timer);
-      cancelAnimationFrame(raf);
-    };
-  }, [visible, initial, opacity, translateY]);
+    return () => cancelAnimationFrame(raf);
+  }, [visible, opacity, translateY]);
 
   useEffect(() => {
     if (visible || !mounted) return;
     const raf = requestAnimationFrame(() => {
+      opacity.stopAnimation();
+      translateY.stopAnimation();
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 320, duration: 150, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),
+        Animated.timing(translateY, { toValue: 320, duration: 180, useNativeDriver: true }),
       ]).start(() => setMounted(false));
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, mounted]);
+  }, [visible, mounted, opacity, translateY]);
 
-  if (!mounted) return null;
+  if (!visible && !mounted) return null;
 
   const canSave = name.trim().length > 0;
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
       <Animated.View style={[styles.backdrop, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
       </Animated.View>

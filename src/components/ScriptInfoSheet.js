@@ -36,8 +36,8 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
     if (!visible) return;
     const raf = requestAnimationFrame(() => {
       setMounted(true);
-      opacity.setValue(0);
-      translateY.setValue(320);
+      opacity.stopAnimation();
+      translateY.stopAnimation();
       Animated.parallel([
         Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
         Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
@@ -49,18 +49,20 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
   useEffect(() => {
     if (visible || !mounted) return;
     const raf = requestAnimationFrame(() => {
+      opacity.stopAnimation();
+      translateY.stopAnimation();
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 320, duration: 150, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),
+        Animated.timing(translateY, { toValue: 320, duration: 180, useNativeDriver: true }),
       ]).start(() => setMounted(false));
     });
     return () => cancelAnimationFrame(raf);
   }, [visible, mounted, opacity, translateY]);
 
-  if (!mounted) return null;
+  if (!visible && !mounted) return null;
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
       <Animated.View style={[styles.backdrop, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
       </Animated.View>

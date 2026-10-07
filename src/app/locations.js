@@ -265,42 +265,50 @@ function LocationEditSheet({ visible, initial, onCancel, onSave }) {
   const [closedHeight, setClosedHeight] = useState(height);
   if (keyboardHeight === 0 && closedHeight !== height) setClosedHeight(height);
   const kbFill = Math.max(0, keyboardHeight - Math.max(0, closedHeight - height));
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible && !wasVisible) {
+    setWasVisible(true);
+    setName(initial?.name ?? '');
+    setNote(initial?.note ?? '');
+    setIntExt(initial?.intExt ?? '');
+    setDayNight(initial?.dayNight ?? '');
+  } else if (!visible && wasVisible) {
+    setWasVisible(false);
+  }
 
   useEffect(() => {
     if (!visible) return;
     const raf = requestAnimationFrame(() => {
-      setName(initial?.name ?? '');
-      setNote(initial?.note ?? '');
-      setIntExt(initial?.intExt ?? '');
-      setDayNight(initial?.dayNight ?? '');
       setMounted(true);
-      opacity.setValue(0);
-      translateY.setValue(320);
+      opacity.stopAnimation();
+      translateY.stopAnimation();
       Animated.parallel([
         Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
         Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
       ]).start();
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, initial, opacity, translateY]);
+  }, [visible, opacity, translateY]);
 
   useEffect(() => {
     if (visible || !mounted) return;
     const raf = requestAnimationFrame(() => {
+      opacity.stopAnimation();
+      translateY.stopAnimation();
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 320, duration: 150, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),
+        Animated.timing(translateY, { toValue: 320, duration: 180, useNativeDriver: true }),
       ]).start(() => setMounted(false));
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, mounted]);
+  }, [visible, mounted, opacity, translateY]);
 
-  if (!mounted) return null;
+  if (!visible && !mounted) return null;
 
   const canSave = name.trim().length > 0;
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
       <Animated.View style={[styles.backdrop, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
       </Animated.View>
