@@ -13,11 +13,11 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  KeyboardAvoidingView,
   KeyboardAwareScrollView,
+  KeyboardStickyView,
   useKeyboardState,
 } from 'react-native-keyboard-controller';
 import { AppHeader } from '../../components/AppHeader';
@@ -80,6 +80,7 @@ export default function EditorScreen() {
   const sceneId = scene ? String(scene) : null;
   const { script, loading } = useScript(scriptId);
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const pageWidth = Math.min(PAGE_MAX_WIDTH, width - spacing.md * 2);
 
   const history = useHistory([]);
@@ -298,6 +299,9 @@ export default function EditorScreen() {
   // Enter) are applied instantly so the view never visibly travels to the top
   // and back.
   const keepBlockVisible = useCallback((index) => {
+    // The filename dialog's keyboard must never re-frame the script: while it
+    // is open the script stays exactly where it is (only script typing moves it).
+    if (filenameVisible) return;
     const y = blockYs.current[index];
     const vh = viewportHRef.current;
     const sy = scrollYRef.current;
@@ -326,7 +330,7 @@ export default function EditorScreen() {
     const maxScroll = Math.max(0, contentHRef.current + keyboardCover - vh);
     const animated = Math.abs(target - sy) < vh;
     scrollRef.current?.scrollTo({ y: Math.min(target, maxScroll), animated });
-  }, [keyboardVisible, keyboardHeight]);
+  }, [keyboardVisible, keyboardHeight, filenameVisible]);
 
   const onFocusBlock = (index) => {
     setFocusedIndex(index);
@@ -389,6 +393,27 @@ export default function EditorScreen() {
 
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
   const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.ACTION;
+
+  // The Script Elements toolbar element. Rendered in one of two holders below:
+  // inside a KeyboardStickyView while typing in the editor (so it rides above
+  // the editor keyboard), and inside a plain View while the filename dialog is
+  // open (so that dialog's keyboard can never lift it).
+  const scriptElementsToolbar = (
+    <ElementToolbar
+      active={activeElement}
+      onSelect={changeElement}
+      bottomInset={0}
+      // Scene-only mode: the Scene Heading element is normally locked, but
+      // only while the scene still has a typed heading. If the heading was
+      // cleared (or never entered), unlock it so it can be made again;
+      // once a heading exists, it locks again.
+      disabledKeys={
+        sceneId && blocks.some((b) => b.type === ELEMENTS.SCENE_HEADING && b.text.trim())
+          ? [ELEMENTS.SCENE_HEADING]
+          : []
+      }
+    />
+  );
 
   // The filename dialog opens in its own window, so the editor's focused line
   // keeps its cursor and stays wired to the keyboard even while the dialog's
@@ -668,9 +693,12 @@ export default function EditorScreen() {
           </View>
           {/* Keeps the line being typed above the keyboard: the focused block is
               scrolled into view by Keyboard Controller, with the toolbar height
-              added so it can clear the Script Elements toolbar too. */}
+              added so it can clear the Script Elements toolbar too. Disabled
+              while the filename dialog is open so its keyboard never scrolls or
+              pads the script. */}
           <KeyboardAwareScrollView
           ref={scrollRef}
+          enabled={!filenameVisible}
           style={styles.editorScroll}
           contentContainerStyle={styles.editorContent}
           extraKeyboardSpace={TOOLBAR_HEIGHT}
@@ -732,28 +760,27 @@ onLayout={(y, h) => {
         </KeyboardAwareScrollView>
 
         {/* Keeps the Script Elements toolbar above the keyboard on every platform
-            and screen size. Keyboard Controller measures the real keyboard frame
-            natively, so no height is hardcoded or calculated here. "position"
-            only offsets the toolbar visually, leaving the space it occupies in the
-            column untouched so the scroll viewport above is never resized.
-            Disabled while the filename dialog is open so its keyboard never moves
-            the underlying editor; the dialog handles its own keyboard layout. */}
-        <KeyboardAvoidingView behavior="position" automaticOffset enabled={!filenameVisible} style={styles.toolbarSlot}>
-        <ElementToolbar
-          active={activeElement}
-          onSelect={changeElement}
-          bottomInset={0}
-          // Scene-only mode: the Scene Heading element is normally locked, but
-          // only while the scene still has a typed heading. If the heading was
-          // cleared (or never entered), unlock it so it can be made again;
-          // once a heading exists, it locks again.
-          disabledKeys={
-            sceneId && blocks.some((b) => b.type === ELEMENTS.SCENE_HEADING && b.text.trim())
-              ? [ELEMENTS.SCENE_HEADING]
-              : []
-          }
-        />
-        </KeyboardAvoidingView>
+            and screen size. Keyboard Controller drives the vertical position from
+            the real keyboard frame natively (UI thread), so no height is hardcoded
+            or measured on the JS side and it works identically in debug and
+            release builds. Lifting only offsets the toolbar visually, leaving the
+            space it occupies in the column untouched so the scroll viewport above
+            is never resized. The screen's safe-area bottom inset is added back so
+            the toolbar sits flush on top of the keyboard (the SafeAreaView keeps
+            it that much above the very bottom of the window).
+
+            Strict rule: the toolbar is lifted ONLY while the Script Elements
+            keyboard is the one being typed in. While the filename dialog is open
+            it drops back into its plain holder (no animated translate at all), so
+            that dialog's keyboard can never move it — guaranteed by a plain React
+            render, not by a reanimated flag that can be skipped in a build. */}
+        {filenameVisible ? (
+          <View style={styles.toolbarSlot}>{scriptElementsToolbar}</View>
+        ) : (
+          <KeyboardStickyView offset={{ opened: insets.bottom }} style={styles.toolbarSlot}>
+            {scriptElementsToolbar}
+          </KeyboardStickyView>
+        )}
       </View>
 
       <NavDrawer

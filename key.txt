@@ -1,96 +1,129 @@
-Redesign only these three bottom-sheet forms:
+I have an existing **Expo + React Native mobile app** for script writing.
 
-1. Props Add/Edit
-2. Location Add/Edit
-3. Script Info Add/Edit
+I want you to create a **separate Windows PC desktop version** of this app using **Electron + React**.
 
-### Main goal
+### Critical requirement
 
-Redesign the three input-form sheets so they have a clean, consistent bottom-sheet layout and work correctly when the keyboard opens.
+**DO NOT MODIFY, DELETE, rename, or break anything in the existing Expo mobile app project.**
 
-### Keyboard requirements
+Create the Windows/Electron version in a **completely separate folder outside the existing project folder**.
 
-* Use the existing package already installed in the project:
-  `react-native-keyboard-controller@1.21.9`
-* Use the existing `KeyboardScrollView` implementation/package already used by the project.
-* Do NOT install or introduce another keyboard/keyboard-aware package.
-* Do NOT use the currently problematic keyboard package/implementation.
-* When the keyboard opens:
+For example:
 
-  * The focused input must always remain visible.
-  * The keyboard must not cover or hide the input.
-  * The entire parent sheet must not jump to the top of the screen unexpectedly.
-  * The bottom sheet should move/resizes naturally above the keyboard.
-  * Header and action buttons should remain usable.
-  * The form area should scroll when there is not enough vertical space.
-  * Respect the device safe-area insets, especially the bottom inset.
-* Avoid hardcoded keyboard offsets or fixed translations that cause layout problems.
-* Keep the existing open/close animation only for the sheet entrance/exit. Do not use the animation translate value as keyboard handling.
+```text
+outdir/
+├── my-mobile-app/          ← EXISTING EXPO APP — DO NOT TOUCH
+└── my-script-desktop/      ← NEW ELECTRON WINDOWS APP
+```
+so make that project in cd .. outside of this current dir 
 
-### Sheet redesign
+The desktop app should reproduce the functionality and UI of the existing mobile app as closely as reasonably possible, but it must be properly adapted for Windows desktop use.
 
-Redesign the three sheets using the same clean layout pattern:
+### Desktop requirements
 
-* Full-screen modal/backdrop.
-* Bottom-aligned sheet.
-* Rounded top corners.
-* Header/title area.
-* Close button.
-* Scrollable input/form area.
-* Fixed Cancel/Save action area at the bottom.
-* Proper safe-area spacing.
-* The input/form section must be the part that scrolls when the keyboard reduces available space.
-* Keep the action buttons visible and accessible.
+* Use **Electron**
+* Use **React**
+* Windows PC only
+* Proper mouse support
+* Full keyboard support
+* Keyboard shortcuts where useful
+* Proper desktop navigation and layouts
+* Resizable window
+* Windows-native behavior where appropriate
+* Proper scrolling with mouse wheel
+* Right-click/context-menu behavior where useful
+* Text selection and copy/paste
+* Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A
+* Ctrl+S for saving
+* Ctrl+Z / Ctrl+Shift+Z for undo/redo where appropriate
+* File open/save functionality
+* Store scripts/files locally on the Windows PC
+* Allow users to create, edit, rename, save, open, and delete scripts
+* Remember user data safely between app launches
+* Handle file paths correctly on Windows
+* Use Electron's main/preload/renderer architecture properly
+* Do not expose Node.js APIs directly to the renderer
+* Use secure Electron IPC communication
+* Configure an appropriate Electron security model
+* Build the app so it can eventually be packaged as a Windows `.exe`
 
-Use the existing theme, spacing, colors, typography, buttons, icons, and components wherever possible so the redesigned sheets still match the existing app.
+### UI/UX
+
+Take the existing mobile app as the **source of truth for functionality and design**, but don't blindly copy mobile layouts.
+
+Adapt the interface for a desktop monitor:
+
+* Desktop sidebar/navigation where appropriate
+* Larger workspace
+* Proper toolbar/menu placement
+* Keyboard-friendly controls
+* Mouse-friendly buttons
+* Resizable panels where useful
+* Desktop-sized dialogs
+* Proper Windows window behavior
+* Responsive layout for different desktop resolutions
+
+The desktop version should feel like a **professional Windows script-writing application**, not a mobile app running inside a desktop window.
+
+### Data/files
+
+Implement proper local Windows file handling.
+
+The user should be able to:
+
+1. Create a script
+2. Write/edit the script
+3. Save it locally
+4. Open an existing script
+5. Rename it
+6. Delete it
+7. Continue editing it later
+8. Avoid losing work if the application closes unexpectedly
+
+Use an appropriate local storage/file architecture for Electron.
+
+Do not upload user scripts to a server unless the existing application already requires a backend.
+
+### Existing project protection
+
+Before doing anything:
+
+1. Inspect the existing Expo project.
+2. Understand its screens, components, navigation, state, data models, and functionality.
+3. Do **not** modify files inside the existing Expo project.
+4. Create the new desktop project in a sibling folder outside the mobile project.
+5. Reuse concepts/code only by copying what is necessary into the new project.
+6. Do not create symlinks or shared files that could accidentally modify the mobile project.
+7. Keep the two projects independently buildable.
 
 ### Important
 
-Keep all existing functionality exactly the same:
+Do not just create a visual mockup.
 
-* Props add/edit logic
-* Location add/edit logic
-* Script Info add/edit logic
-* Validation
-* Save handlers
-* Cancel handlers
-* State management
-* Navigation
-* Existing input values and callbacks
-* Existing animations
-* Existing labels/placeholders
-* Existing business logic
+Implement the actual working application.
 
-Only redesign the sheet layout and fix keyboard/safe-area behavior.
+Test the major workflows on Windows, including:
 
-### Do not change
+* App startup
+* Creating a script
+* Editing text
+* Saving
+* Opening
+* Renaming
+* Deleting
+* Closing and reopening
+* Keyboard shortcuts
+* Mouse interactions
+* File dialogs
+* Local data persistence
 
-* Do not redesign the rest of the screens.
-* Do not change unrelated components.
-* Do not change app navigation.
-* Do not change data models.
-* Do not change API calls.
-* Do not change CRUD behavior.
-* Do not add new dependencies.
-* Do not replace existing theme/styling systems.
-* Do not remove existing functionality.
+If the existing Expo app uses mobile-specific APIs that don't make sense on Windows, replace them with appropriate Electron/desktop equivalents while preserving the intended functionality.
 
-### Consistency
+At the end, provide:
 
-Make all three sheets follow the same layout architecture so future keyboard behavior is consistent across:
-
-* Props Add/Edit
-* Location Add/Edit
-* Script Info Add/Edit
-
-Before finishing, test each sheet with:
-
-1. Keyboard closed.
-2. Keyboard opened on the first input.
-3. Keyboard opened on a lower input.
-4. Multiline input with keyboard open.
-5. Small-screen/limited vertical space.
-6. Bottom safe-area device.
-7. Opening, closing, saving, and cancelling.
-
-The final result should be a simple, stable bottom-sheet form where the keyboard never hides the focused input and the parent sheet does not incorrectly jump to the top, while leaving all existing UI functionality outside these three sheets untouched.
+* The exact location of the new Electron project
+* How to install dependencies
+* How to run it in development
+* How to build the Windows `.exe`
+* Any important Windows-specific configuration
+* Confirmation that the original Expo mobile project was not modified
