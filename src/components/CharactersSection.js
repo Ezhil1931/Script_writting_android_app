@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SCREENPLAY_FORMATS } from '../format/screenplayFormats';
 import { ELEMENTS } from '../models/screenplay';
 import { radius, spacing, shadow } from '../theme/colors';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Max height the expanded list animates to (matches the inner ScrollView).
@@ -14,7 +14,7 @@ const OPEN_HEIGHT = 240;
 // Character names reuse the screenplay Character typography (Courier Prime,
 // bold, uppercase) so the list matches the editor exactly. The section grows
 // and collapses with a smooth height animation instead of a sudden jump.
-export function CharactersSection({ characters, expanded = false, onToggle, onRenameCharacter }) {
+export function CharactersSection({ characters, expanded = false, onToggle, onRenameCharacter, onPopupOpenChange }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const fmt = SCREENPLAY_FORMATS[ELEMENTS.CHARACTER];
@@ -41,6 +41,12 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
   };
 
   const closeRename = () => setRenameTarget(null);
+
+  // Let the editor know this rename dialog owns the keyboard, so it keeps the
+  // Script Elements toolbar at the bottom (not lifted) while the dialog is open.
+  useEffect(() => {
+    onPopupOpenChange?.(renameTarget != null);
+  }, [renameTarget, onPopupOpenChange]);
 
   const saveRename = () => {
     const name = renameText.trim();
@@ -117,25 +123,58 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
+  const [mounted, setMounted] = useState(false);
+  // Measured scrim height keeps the keyboard offset in the same coordinate
+  // space as the card, so it settles just above the keyboard instead of being
+  // pushed toward the top of the screen.
+  const { height: screenHeight } = useWindowDimensions();
+  const [dialogH, setDialogH] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
-    fade.setValue(0);
-    scale.setValue(0.92);
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
+    const raf = requestAnimationFrame(() => {
+      setMounted(true);
+      fade.setValue(0);
+      scale.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible, fade, scale]);
+
+  useEffect(() => {
+    if (visible || !mounted) return;
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+  }, [visible, mounted, fade, scale]);
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      {/* Keeps the centred card inside the space the keyboard leaves free. */}
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.keyboardArea}>
-        <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+      {/* Full-screen scrim: a direct child of the Modal so it always fills the
+          screen. The keyboard only moves the card, never shrinks the scrim. */}
+      <Animated.View
+        style={[styles.dialogBackdrop, { opacity: fade }]}
+        onLayout={(e) => setDialogH(e.nativeEvent.layout.height)}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+        {/* Sits inside the scrim so only the card is lifted, stopping just above
+            the keyboard, instead of the whole scrim being pushed toward the top
+            (same approach as the Filename / export-name dialog). */}
+        <KeyboardAvoidingView
+          behavior="padding"
+          automaticOffset
+          keyboardVerticalOffset={dialogH > 0 ? screenHeight - dialogH + spacing.sm : 0}
+          pointerEvents="box-none"
+          style={styles.keyboardArea}
+        >
           <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
             <View style={styles.dialogIcon}>
               <Ionicons name="pencil" size={24} color={colors.accent} />
@@ -173,8 +212,8 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
               </Pressable>
             </View>
           </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
@@ -253,7 +292,8 @@ function useStyles() {
       paddingBottom: spacing.md,
     },
     keyboardArea: {
-      flex: 1,
+      alignSelf: 'stretch',
+      alignItems: 'center',
     },
     dialogBackdrop: {
       flex: 1,

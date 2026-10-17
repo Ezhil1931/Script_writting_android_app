@@ -2,15 +2,15 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
-import { useEffect } from 'react';
-import { ActivityIndicator, StatusBar as NativeStatusBar, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, StatusBar as NativeStatusBar, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/database';
 import { purgeExpiredTrash } from '../db/scripts';
 import { purgeExpiredSceneTrash } from '../db/scenes';
-import { courierFonts } from '../theme/fonts';
+import { courierFonts, FONT_REGULAR } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 
 // React Native 0.86 marks InteractionManager deprecated: reading it from the
@@ -74,11 +74,38 @@ function Startup() {
   return null;
 }
 
-function LoadingView() {
-  const { colors } = useTheme();
+function SplashView({ showTitle }) {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-      <ActivityIndicator size="large" color={colors.accent} />
+    <View
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#000000',
+      }}
+    >
+      <Image
+        source={require('../../assets/splash_icon.png')}
+        style={{ width: 180, height: 180 }}
+        resizeMode="contain"
+      />
+      {/* The title is rendered only once the bundled Courier Prime font has
+          finished loading, so the splash text always uses the real
+          CourierPrime-Regular face from assets instead of a system fallback. */}
+      {showTitle ? (
+        <Text
+          style={{
+            position: 'absolute',
+            bottom: 56,
+            color: '#FFFFFF',
+            fontSize: 22,
+            fontFamily: FONT_REGULAR,
+            letterSpacing: 1,
+          }}
+        >
+          Key Scripts
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -109,10 +136,21 @@ function App() {
   );
 }
 
+const SPLASH_MIN_MS = 1200;
+
 function Shell() {
   const [fontsLoaded] = useFonts(courierFonts);
+  const [splashElapsed, setSplashElapsed] = useState(false);
 
-  if (!fontsLoaded) return <LoadingView />;
+  useEffect(() => {
+    // Start the minimum splash time only after the font has loaded, so the
+    // Courier Prime title is actually shown (and never flashes a fallback).
+    if (!fontsLoaded) return;
+    const t = setTimeout(() => setSplashElapsed(true), SPLASH_MIN_MS);
+    return () => clearTimeout(t);
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded || !splashElapsed) return <SplashView showTitle={fontsLoaded} />;
 
   return (
     <>

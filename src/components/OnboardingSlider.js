@@ -316,7 +316,7 @@ function EditorCard({ accent, colors }) {
           (to herself)
         </Text>
         <Text style={[styles.editorLine, { fontFamily: 'CourierPrime-Regular', color: themeColors.ink, marginLeft: 80 }]}>
-          This can't be happening.
+          This can&apos;t be happening.
         </Text>
       </View>
     </View>
@@ -334,7 +334,7 @@ function SceneBreakdownCard({ accent, colors }) {
       </View>
       <View style={[styles.sbRow, { backgroundColor: themeColors.surface + '80' }]}>
         <Text style={[styles.sbLabel, { color: themeColors.inkMuted }]}>Location</Text>
-        <Text style={[styles.sbValue, { color: themeColors.ink }]}>John's Apartment</Text>
+        <Text style={[styles.sbValue, { color: themeColors.ink }]}>John&apos;s Apartment</Text>
       </View>
       <View style={[styles.sbRow, { backgroundColor: themeColors.surface + '80' }]}>
         <Text style={[styles.sbLabel, { color: themeColors.inkMuted }]}>Props</Text>
@@ -462,15 +462,10 @@ export function OnboardingSlider({ visible, onComplete }) {
   const flatListRef = useRef(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   
-  // Create refs for dot animations - MUST be created at top level
-  const dotRefs = useRef([]);
-  
-  // Initialize dot refs if not already created
-  if (dotRefs.current.length === 0) {
-    for (let i = 0; i < 6; i++) {
-      dotRefs.current[i] = new Animated.Value(i === 0 ? 1 : 0);
-    }
-  }
+  // Animated values for the dots - created once, at the top level.
+  const [dotValues] = useState(() =>
+    Array.from({ length: 6 }, (_, i) => new Animated.Value(i === 0 ? 1 : 0))
+  );
   
   // Debug logging
   console.log('OnboardingSlider rendering:', { visible, SW, hasColors: !!colors });
@@ -496,7 +491,7 @@ export function OnboardingSlider({ visible, onComplete }) {
     if (index < 0 || index >= slides.length) return;
     
     // Animate dots
-    const animations = dotRefs.current.map((val, i) => 
+    const animations = dotValues.map((val, i) => 
       Animated.timing(val, {
         toValue: i === index ? 1 : 0,
         duration: 320,
@@ -557,11 +552,11 @@ export function OnboardingSlider({ visible, onComplete }) {
       <View style={[styles.footer, { backgroundColor: colors.background, borderTopColor: colors.line }]}>
         <View style={styles.dots}>
           {slides.map((_, i) => {
-            const width = dotRefs.current[i].interpolate({
+            const width = dotValues[i].interpolate({
               inputRange: [0, 1],
               outputRange: [7, 20],
             });
-            const bgColor = dotRefs.current[i].interpolate({
+            const bgColor = dotValues[i].interpolate({
               inputRange: [0, 1],
               outputRange: [colors.lineStrong, accent],
             });

@@ -4,7 +4,7 @@
     "slug": "script_app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/app_logo.png",
+    "icon": "./assets/main_icon.png",
     "userInterfaceStyle": "light",
     "scheme": "scriptwriter",
     "ios": {
@@ -16,7 +16,7 @@
       "backgroundColor": "#F4F3EF",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/app_logo.png",
+        "foregroundImage": "./assets/main_icon.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "softwareKeyboardLayoutMode": "resize"
@@ -60,10 +60,17 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash_logo.png",
+          "image": "./assets/splash_icon.png",
           "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF"
+          "backgroundColor": "#000000"
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
         }
       ]
     ],

@@ -41,6 +41,7 @@ import {
   ELEMENTS,
   extractCharacters,
   findMatches,
+  isUppercaseElement,
   parseBlocks,
   SMART_NEXT,
 } from '../../models/screenplay';
@@ -104,6 +105,23 @@ export default function EditorScreen() {
   const [exporting, setExporting] = useState(null);
   const [exportVisible, setExportVisible] = useState(false);
   const [filenameVisible, setFilenameVisible] = useState(false);
+  // True while a Scene Breakdown popup (Location / Props / Notes) is open. Those
+  // popups own their keyboard, so the editor treats them exactly like the
+  // filename dialog: the Script Elements toolbar is not lifted and the editing
+  // area is neither scrolled nor re-focused while they are open.
+  const [scenePopupOpen, setScenePopupOpen] = useState(false);
+  // True while the Characters section's Rename dialog is open. Like the Scene
+  // Breakdown popups it owns its keyboard, so the editor treats it the same way.
+  const [characterPopupOpen, setCharacterPopupOpen] = useState(false);
+  // Any editor section popup (Characters rename / Scene Breakdown Location /
+  // Props / Notes) that takes over the keyboard.
+  const editorPopupOpen = scenePopupOpen || characterPopupOpen;
+  const dialogOpen = filenameVisible || editorPopupOpen;
+  // Keeps the Script Elements toolbar in its hidden, un-lifted state for the
+  // whole time a Scene Breakdown popup owns the keyboard AND while that keyboard
+  // is still dismissing. Without it the toolbar swaps back into its lifted
+  // holder mid-dismiss and visibly jumps up before settling back down.
+  const [hideToolbar, setHideToolbar] = useState(false);
   const [filenameValue, setFilenameValue] = useState('');
   const [filenameFormat, setFilenameFormat] = useState('pdf');
   // 'save' writes to the device via the folder picker, 'share' opens the
@@ -152,10 +170,26 @@ export default function EditorScreen() {
       const parsed = parseBlocks(script.content);
       fullRef.current = parsed;
       const working = sceneId ? sliceScene(parsed, sceneId) : parsed;
-      resetHistory(working);
+      // A brand-new project is opened ready to write: its first line is an
+      // empty Scene Heading with the cursor already in it. This only happens
+      // when the script has no typed content at all, so opening a script that
+      // already has text never steals focus or moves the reading position.
+      const blankNew = !sceneId && !working.some((b) => b.text.trim());
+      // An empty/new project always opens on a Scene Heading line (default
+      // element), even if an empty placeholder block of another type exists.
+      const initial = blankNew
+        ? working.length === 0
+          ? [createBlock(ELEMENTS.SCENE_HEADING)]
+          : working.map((b, i) => (i === 0 ? { ...b, type: ELEMENTS.SCENE_HEADING } : b))
+        : working;
+      resetHistory(initial);
+      // Focus the first line once its row lays out, reusing the same deferred
+      // focus path used after pressing Enter, so no hardcoded delay is needed.
+      if (blankNew) pendingFocusIdRef.current = initial[0]?.id ?? null;
       const initialise = () => {
         setFocusedIndex(0);
         setSaveState('idle');
+        if (blankNew) return;
         if (focusBlockRef.current) {
           const idx = working.findIndex((b) => b.id === focusBlockRef.current);
           focusBlockRef.current = null;
@@ -299,9 +333,10 @@ export default function EditorScreen() {
   // Enter) are applied instantly so the view never visibly travels to the top
   // and back.
   const keepBlockVisible = useCallback((index) => {
-    // The filename dialog's keyboard must never re-frame the script: while it
-    // is open the script stays exactly where it is (only script typing moves it).
-    if (filenameVisible) return;
+    // The filename dialog's and the Scene Breakdown popups' keyboards must
+    // never re-frame the script: while either is open the script stays exactly
+    // where it is (only script typing moves it).
+    if (dialogOpen) return;
     const y = blockYs.current[index];
     const vh = viewportHRef.current;
     const sy = scrollYRef.current;
@@ -330,12 +365,17 @@ export default function EditorScreen() {
     const maxScroll = Math.max(0, contentHRef.current + keyboardCover - vh);
     const animated = Math.abs(target - sy) < vh;
     scrollRef.current?.scrollTo({ y: Math.min(target, maxScroll), animated });
-  }, [keyboardVisible, keyboardHeight, filenameVisible]);
+  }, [keyboardVisible, keyboardHeight, dialogOpen]);
 
   const onFocusBlock = (index) => {
     setFocusedIndex(index);
     setNavSceneId(null);
     pendingFocusIdRef.current = null;
+    // Typing in the script always collapses the Characters / Scene Breakdown
+    // cards so the script gets the full height. They can be re-opened from
+    // their headers at any time.
+    setCharactersExpanded(false);
+    setSceneDetailsExpanded(false);
     setTimeout(() => {
       keepBlockVisible(index);
     }, 60);
@@ -392,7 +432,7 @@ export default function EditorScreen() {
   };
 
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
-  const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.ACTION;
+  const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.SCENE_HEADING;
 
   // The Script Elements toolbar element. Rendered in one of two holders below:
   // inside a KeyboardStickyView while typing in the editor (so it rides above
@@ -425,18 +465,65 @@ export default function EditorScreen() {
     Object.values(inputRefs.current).forEach((ref) => ref?.blur?.());
   }, [filenameVisible]);
 
+  // Scene Breakdown popups and the character rename dialog own their keyboard
+  // too. Release the editor's focus while one is open (so the popup's own input
+  // is the only focused one) and again right after it closes — otherwise the OS
+  // hands focus straight back to a script field, dropping the cursor into the
+  // typing area. Nothing is focused again until the user taps a line themselves.
+  const scenePopupWasOpenRef = useRef(false);
+  useEffect(() => {
+    const wasOpen = scenePopupWasOpenRef.current;
+    scenePopupWasOpenRef.current = editorPopupOpen;
+    const blurEditors = () =>
+      Object.values(inputRefs.current).forEach((ref) => ref?.blur?.());
+    if (editorPopupOpen) {
+      blurEditors();
+      return;
+    }
+    if (!wasOpen) return;
+    // The popup keeps itself mounted for its close animation, and Android only
+    // hands focus back to the script field once the dialog is fully dismissed.
+    // Clear the returned cursor with blurs that land after the dialog is gone,
+    // so no cursor is left active in the typing area.
+    const clearFocus = () => {
+      Keyboard.dismiss();
+      blurEditors();
+    };
+    const t1 = setTimeout(clearFocus, 200);
+    const t2 = setTimeout(clearFocus, 450);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [editorPopupOpen]);
+
+  // Keep the Script Elements toolbar hidden until the popup's / filename
+  // dialog's keyboard has fully gone, so it never re-enters its lifted holder
+  // while the keyboard is still sliding away. The flag is set from a scheduled
+  // callback (never synchronously inside the effect) to avoid cascading renders;
+  // the 700ms fallback only fires if the keyboard visibility event is missed.
+  useEffect(() => {
+    if (dialogOpen) {
+      const t = setTimeout(() => setHideToolbar(true), 0);
+      return () => clearTimeout(t);
+    }
+    if (!hideToolbar) return undefined;
+    const t = setTimeout(() => setHideToolbar(false), keyboardVisible ? 700 : 0);
+    return () => clearTimeout(t);
+  }, [dialogOpen, keyboardVisible, hideToolbar]);
+
   // Whenever the keyboard opens or closes (or changes height), the area of the
   // viewport that is still visible changes, so re-frame the focused block and
   // keep the line being typed visible above the keyboard and the toolbar.
   // Skipped while the filename dialog is open: that keyboard belongs to the
   // dialog, so the editor must not re-frame or scroll.
   useEffect(() => {
-    if (!keyboardVisible || filenameVisible) return;
+    if (!keyboardVisible || dialogOpen) return;
     const t = setTimeout(() => {
       if (activeIndex >= 0) keepBlockVisible(activeIndex);
     }, 120);
     return () => clearTimeout(t);
-  }, [keyboardVisible, activeIndex, keepBlockVisible, filenameVisible]);
+  }, [keyboardVisible, activeIndex, keepBlockVisible, dialogOpen]);
   const searchQ = searchQuery.trim();
   const searchMatches = useMemo(
     () => (searchVisible && searchQ ? findMatches(blocks, searchQ) : []),
@@ -677,6 +764,7 @@ export default function EditorScreen() {
                 expanded={charactersExpanded}
                 onToggle={toggleCharacters}
                 onRenameCharacter={renameCharacter}
+                onPopupOpenChange={setCharacterPopupOpen}
               />
             </View>
             {sceneId ? (
@@ -687,6 +775,7 @@ export default function EditorScreen() {
                   characters={characters}
                   expanded={sceneDetailsExpanded}
                   onToggle={toggleSceneDetails}
+                  onPopupOpenChange={setScenePopupOpen}
                 />
               </View>
             ) : null}
@@ -698,7 +787,7 @@ export default function EditorScreen() {
               pads the script. */}
           <KeyboardAwareScrollView
           ref={scrollRef}
-          enabled={!filenameVisible}
+          enabled={!dialogOpen}
           style={styles.editorScroll}
           contentContainerStyle={styles.editorContent}
           extraKeyboardSpace={TOOLBAR_HEIGHT}
@@ -719,7 +808,7 @@ export default function EditorScreen() {
         >
           <View style={[styles.page, { width: pageWidth }]}>
             {blocks.length === 0 ? (
-              <Pressable onPress={() => changeElement(ELEMENTS.ACTION)} style={styles.startEmpty}>
+              <Pressable onPress={() => changeElement(ELEMENTS.SCENE_HEADING)} style={styles.startEmpty}>
                 <Text style={styles.startEmptyText}>Tap here and start typing…</Text>
               </Pressable>
             ) : (
@@ -770,17 +859,18 @@ onLayout={(y, h) => {
             it that much above the very bottom of the window).
 
             Strict rule: the toolbar is lifted ONLY while the Script Elements
-            keyboard is the one being typed in. While the filename dialog is open
-            it drops back into its plain holder (no animated translate at all), so
-            that dialog's keyboard can never move it — guaranteed by a plain React
-            render, not by a reanimated flag that can be skipped in a build. */}
-        {filenameVisible ? (
-          <View style={styles.toolbarSlot}>{scriptElementsToolbar}</View>
-        ) : (
-          <KeyboardStickyView offset={{ opened: insets.bottom }} style={styles.toolbarSlot}>
-            {scriptElementsToolbar}
-          </KeyboardStickyView>
-        )}
+            keyboard is the one being typed in. While a Scene Breakdown popup or
+            the filename dialog owns the keyboard it is rendered in place with
+            `enabled` off, so it never rides above that keyboard; while either is
+            the owner it is also hidden until the keyboard has fully dismissed, so
+            it can never jump up as the popup closes. */}
+        <KeyboardStickyView
+          enabled={!dialogOpen && !hideToolbar}
+          offset={{ opened: insets.bottom }}
+          style={[styles.toolbarSlot, (dialogOpen || hideToolbar) && styles.toolbarHidden]}
+        >
+          {scriptElementsToolbar}
+        </KeyboardStickyView>
       </View>
 
       <NavDrawer
@@ -965,6 +1055,24 @@ function BlockRow({
       onChangeText(t);
     }
   };
+  // Caret position, used to split the line where Enter was pressed without the
+  // native field ever inserting a newline (see submitBehavior below).
+  const caretRef = useRef(null);
+  const handleSelectionChange = (e) => {
+    const sel = e.nativeEvent?.selection;
+    if (sel) caretRef.current = sel;
+  };
+  // Enter is handled as a "submit": the field never grows a newline (which the
+  // JS then had to strip, briefly bouncing the caret back a line), so the caret
+  // moves cleanly straight to the new block.
+  const handleSubmit = () => {
+    const text = block.text;
+    const idx = caretRef.current ? caretRef.current.start : text.length;
+    const left = text.slice(0, idx);
+    const right = text.slice(idx).replace(/\n+/g, ' ').trim();
+    if (left !== text) onChangeText(left);
+    onEnter(right);
+  };
 
   const isParenthetical = block.type === ELEMENTS.PARENTHETICAL;
   const { marginTop, marginBottom, paddingLeft, paddingRight, ...inputStyles } = blockStyles;
@@ -979,10 +1087,14 @@ function BlockRow({
         style={[styles.blockInput, inputStyles]}
         value={block.text}
         multiline
+        submitBehavior="submit"
         onFocus={onFocus}
         onChangeText={handleChange}
+        onSelectionChange={handleSelectionChange}
+        onSubmitEditing={handleSubmit}
         onKeyPress={handleKey}
         selectionColor={colors.accent}
+        autoCapitalize={isUppercaseElement(block.type) ? 'characters' : undefined}
         placeholder={inputPlaceholder}
         placeholderTextColor={colors.editorMuted}
         autoCorrect={false}
@@ -1049,6 +1161,9 @@ const styles = StyleSheet.create({
   // height so the editor viewport is identical whether the keyboard is open or
   // closed, and stays unclipped because the toolbar is drawn above this box.
   toolbarSlot: { flexShrink: 0, overflow: 'visible' },
+  // Keeps the slot's height (so the editor viewport never changes) while hiding
+  // the toolbar completely while a Scene Breakdown popup owns the keyboard.
+  toolbarHidden: { opacity: 0 },
   sceneNavBar: {
     flexShrink: 0,
     flexDirection: 'row',

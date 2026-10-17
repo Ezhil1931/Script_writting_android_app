@@ -1,129 +1,20 @@
-I have an existing **Expo + React Native mobile app** for script writing.
+Act as an expert Mobile UI Developer and Legal Compliance Writer.
 
-I want you to create a **separate Windows PC desktop version** of this app using **Electron + React**.
+I need you to create two simple, in-app screens (or modal dialogs) for my offline scriptwriting app:
+1. "Privacy Policy" Screen
+2. "Terms & Conditions" Screen
 
-### Critical requirement
+Please design these screens to be cleanly displayed inside the app (under Settings or About Us) with scrollable text and a simple "Close" or "Back" button.
 
-**DO NOT MODIFY, DELETE, rename, or break anything in the existing Expo mobile app project.**
+APP DETAILS & FEATURES TO FIT:
+- Application Type: 100% Offline Scriptwriting Application.
+- Data Collection: ZERO data collected, transmitted, or shared. No tracking, no external servers, no user accounts.
+- File Storage: Everything is saved locally on the user's device.
 
-Create the Windows/Electron version in a **completely separate folder outside the existing project folder**.
+CRITICAL DEVELOPER SAFEGUARD CLAUSES TO INCLUDE IN THE TERMS & CONDITIONS TEXT:
+1. Data Loss Disclaimer: State clearly that all user scripts are stored strictly on the user's local device storage.
+2. Uninstallation Warning: Explicitly warn the user that if they uninstall the app, clear app storage/data, or lose/damage their device, ALL scripts and files inside the app will be PERMANENTLY DELETED and CANNOT BE RECOVERED by the developer.
+3. No Responsibility: State that the developer holds NO liability or responsibility for any lost, deleted, or corrupted scripts/work.
+4. User Backup Responsibility: State that the user is 100% responsible for manually backing up or exporting their scripts outside the app.
 
-For example:
-
-```text
-outdir/
-├── my-mobile-app/          ← EXISTING EXPO APP — DO NOT TOUCH
-└── my-script-desktop/      ← NEW ELECTRON WINDOWS APP
-```
-so make that project in cd .. outside of this current dir 
-
-The desktop app should reproduce the functionality and UI of the existing mobile app as closely as reasonably possible, but it must be properly adapted for Windows desktop use.
-
-### Desktop requirements
-
-* Use **Electron**
-* Use **React**
-* Windows PC only
-* Proper mouse support
-* Full keyboard support
-* Keyboard shortcuts where useful
-* Proper desktop navigation and layouts
-* Resizable window
-* Windows-native behavior where appropriate
-* Proper scrolling with mouse wheel
-* Right-click/context-menu behavior where useful
-* Text selection and copy/paste
-* Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A
-* Ctrl+S for saving
-* Ctrl+Z / Ctrl+Shift+Z for undo/redo where appropriate
-* File open/save functionality
-* Store scripts/files locally on the Windows PC
-* Allow users to create, edit, rename, save, open, and delete scripts
-* Remember user data safely between app launches
-* Handle file paths correctly on Windows
-* Use Electron's main/preload/renderer architecture properly
-* Do not expose Node.js APIs directly to the renderer
-* Use secure Electron IPC communication
-* Configure an appropriate Electron security model
-* Build the app so it can eventually be packaged as a Windows `.exe`
-
-### UI/UX
-
-Take the existing mobile app as the **source of truth for functionality and design**, but don't blindly copy mobile layouts.
-
-Adapt the interface for a desktop monitor:
-
-* Desktop sidebar/navigation where appropriate
-* Larger workspace
-* Proper toolbar/menu placement
-* Keyboard-friendly controls
-* Mouse-friendly buttons
-* Resizable panels where useful
-* Desktop-sized dialogs
-* Proper Windows window behavior
-* Responsive layout for different desktop resolutions
-
-The desktop version should feel like a **professional Windows script-writing application**, not a mobile app running inside a desktop window.
-
-### Data/files
-
-Implement proper local Windows file handling.
-
-The user should be able to:
-
-1. Create a script
-2. Write/edit the script
-3. Save it locally
-4. Open an existing script
-5. Rename it
-6. Delete it
-7. Continue editing it later
-8. Avoid losing work if the application closes unexpectedly
-
-Use an appropriate local storage/file architecture for Electron.
-
-Do not upload user scripts to a server unless the existing application already requires a backend.
-
-### Existing project protection
-
-Before doing anything:
-
-1. Inspect the existing Expo project.
-2. Understand its screens, components, navigation, state, data models, and functionality.
-3. Do **not** modify files inside the existing Expo project.
-4. Create the new desktop project in a sibling folder outside the mobile project.
-5. Reuse concepts/code only by copying what is necessary into the new project.
-6. Do not create symlinks or shared files that could accidentally modify the mobile project.
-7. Keep the two projects independently buildable.
-
-### Important
-
-Do not just create a visual mockup.
-
-Implement the actual working application.
-
-Test the major workflows on Windows, including:
-
-* App startup
-* Creating a script
-* Editing text
-* Saving
-* Opening
-* Renaming
-* Deleting
-* Closing and reopening
-* Keyboard shortcuts
-* Mouse interactions
-* File dialogs
-* Local data persistence
-
-If the existing Expo app uses mobile-specific APIs that don't make sense on Windows, replace them with appropriate Electron/desktop equivalents while preserving the intended functionality.
-
-At the end, provide:
-
-* The exact location of the new Electron project
-* How to install dependencies
-* How to run it in development
-* How to build the Windows `.exe`
-* Any important Windows-specific configuration
-* Confirmation that the original Expo mobile project was not modified
+Please provide the exact UI component code (or layout file) and clear policy text ready to embed directly inside the application.

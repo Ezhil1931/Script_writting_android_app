@@ -5,37 +5,27 @@
 // is supported here, but the relationship itself is controlled from the scene.
 import { useSQLiteContext } from 'expo-sqlite';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
-  Animated,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useKeyboardState } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
-import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
-import { getLocations, updateLocation, deleteLocation, createLocation } from '../db/locations';
+import { getLocations, deleteLocation } from '../db/locations';
 import { getScript } from '../db/scripts';
 import { getAllSceneMetadataForScript } from '../db/sceneMetadata';
 import { ELEMENTS } from '../models/screenplay';
 import { colors, radius, spacing, shadow } from '../theme/colors';
 
 const CONTENT_MAX_WIDTH = 560;
-const INT_EXT = ['', 'INT.', 'EXT.', 'INT./EXT.'];
-const DAY_NIGHT = ['', 'DAY', 'NIGHT', 'DAWN', 'DUSK', 'CONTINUOUS'];
 
 export default function LocationsScreen() {
   const db = useSQLiteContext();
@@ -44,8 +34,6 @@ export default function LocationsScreen() {
   // Each item: { location, scenes: [{num, name, id}] }
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editTarget, setEditTarget] = useState(null);
-  const [createVisible, setCreateVisible] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const reload = useCallback(async () => {
@@ -88,29 +76,6 @@ export default function LocationsScreen() {
   }, [db, scriptId]);
 
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
-
-  const handleEditSave = async ({ name, note, intExt, dayNight }) => {
-    if (!editTarget) return;
-    try {
-      await updateLocation(db, editTarget.id, { name, note, intExt, dayNight });
-      setEditTarget(null);
-      reload();
-    } catch (error) {
-      console.error('Error updating location:', error);
-      Alert.alert('Error', 'Failed to update location. Please try again.');
-    }
-  };
-
-  const handleCreate = async ({ name, note, intExt, dayNight }) => {
-    try {
-      await createLocation(db, scriptId, { name, note, intExt, dayNight });
-      setCreateVisible(false);
-      reload();
-    } catch (error) {
-      console.error('Error creating location:', error);
-      Alert.alert('Error', 'Failed to create location. Please try again.');
-    }
-  };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -172,7 +137,7 @@ export default function LocationsScreen() {
                 </View>
                 <View style={styles.actionBtns}>
                   <Pressable
-                    onPress={() => setEditTarget(location)}
+                    onPress={() => router.push(`/location-form?script=${scriptId}&id=${location.id}`)}
                     hitSlop={8}
                     style={({ pressed }) => [styles.circleBtn, pressed && styles.circleBtnPressed]}
                   >
@@ -214,22 +179,6 @@ export default function LocationsScreen() {
         }}
       />
 
-      {/* Edit sheet */}
-      <LocationEditSheet
-        visible={!!editTarget}
-        initial={editTarget}
-        onCancel={() => setEditTarget(null)}
-        onSave={handleEditSave}
-      />
-
-      {/* Create sheet */}
-      <LocationEditSheet
-        visible={createVisible}
-        initial={null}
-        onCancel={() => setCreateVisible(false)}
-        onSave={handleCreate}
-      />
-
       <ConfirmDialog
         visible={!!deleteTarget}
         title="Remove location?"
@@ -242,170 +191,11 @@ export default function LocationsScreen() {
       />
 
       <View style={styles.fabStack}>
-        <Pressable style={styles.fab} onPress={() => setCreateVisible(true)}>
+        <Pressable style={styles.fab} onPress={() => router.push(`/location-form?script=${scriptId}`)}>
           <Text style={styles.fabText}>+ Add Location</Text>
         </Pressable>
       </View>
     </SafeAreaView>
-  );
-}
-
-// Edit-only sheet — no "Add" mode here, locations come from scenes
-function LocationEditSheet({ visible, initial, onCancel, onSave }) {
-  const [name, setName] = useState('');
-  const [note, setNote] = useState('');
-  const [intExt, setIntExt] = useState('');
-  const [dayNight, setDayNight] = useState('');
-  const [mounted, setMounted] = useState(false);
-  const [opacity] = useState(() => new Animated.Value(0));
-  const [translateY] = useState(() => new Animated.Value(320));
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const keyboardHeight = useKeyboardState((state) => state.height);
-  const [closedHeight, setClosedHeight] = useState(height);
-  if (keyboardHeight === 0 && closedHeight !== height) setClosedHeight(height);
-  const kbFill = Math.max(0, keyboardHeight - Math.max(0, closedHeight - height));
-  const [wasVisible, setWasVisible] = useState(false);
-  if (visible && !wasVisible) {
-    setWasVisible(true);
-    setName(initial?.name ?? '');
-    setNote(initial?.note ?? '');
-    setIntExt(initial?.intExt ?? '');
-    setDayNight(initial?.dayNight ?? '');
-  } else if (!visible && wasVisible) {
-    setWasVisible(false);
-  }
-
-  useEffect(() => {
-    if (!visible) return;
-    const raf = requestAnimationFrame(() => {
-      setMounted(true);
-      opacity.stopAnimation();
-      translateY.stopAnimation();
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
-      ]).start();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [visible, opacity, translateY]);
-
-  useEffect(() => {
-    if (visible || !mounted) return;
-    const raf = requestAnimationFrame(() => {
-      opacity.stopAnimation();
-      translateY.stopAnimation();
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 320, duration: 180, useNativeDriver: true }),
-      ]).start(() => setMounted(false));
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [visible, mounted, opacity, translateY]);
-
-  if (!visible && !mounted) return null;
-
-  const canSave = name.trim().length > 0;
-
-  return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View style={[styles.backdrop, { opacity }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-      </Animated.View>
-      <View style={[styles.sheetAnchor, { paddingBottom: kbFill }]}>
-        <Animated.View
-          style={[
-            styles.sheet,
-            {
-              opacity,
-              transform: [{ translateY }],
-              maxHeight: Math.min(height * 0.85, height - kbFill - insets.top - 8),
-              paddingBottom: Math.max(insets.bottom, spacing.md),
-            },
-          ]}
-        >
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>{initial ? 'Edit Location' : 'Add Location'}</Text>
-            <Pressable onPress={onCancel} hitSlop={10} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color={colors.ink} />
-            </Pressable>
-          </View>
-          <KeyboardScrollView
-            enabled={false}
-            style={styles.formScroll}
-            contentContainerStyle={styles.formContent}
-            keyboardShouldPersistTaps="handled"
-            bounces={false}
-            showsVerticalScrollIndicator
-          >
-          <Text style={styles.label}>Name *</Text>
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="e.g. Coffee Shop"
-            placeholderTextColor={colors.inkFaint}
-            autoFocus
-          />
-          <Text style={styles.label}>INT. / EXT.</Text>
-          <View style={styles.segmentRow}>
-            {INT_EXT.map((v) => {
-              const selected = intExt === v;
-              return (
-                <Pressable
-                  key={v || 'none'}
-                  style={[styles.segment, selected && styles.segmentSelected]}
-                  onPress={() => setIntExt(selected && v !== '' ? '' : v)}
-                >
-                  <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-                    {v || 'None'}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={styles.label}>Time of Day</Text>
-          <View style={styles.segmentRow}>
-            {DAY_NIGHT.map((v) => {
-              const selected = dayNight === v;
-              return (
-                <Pressable
-                  key={v || 'none'}
-                  style={[styles.segment, selected && styles.segmentSelected]}
-                  onPress={() => setDayNight(selected && v !== '' ? '' : v)}
-                >
-                  <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-                    {v || 'None'}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={styles.label}>Note (optional)</Text>
-          <TextInput
-            style={[styles.input, styles.multiline]}
-            value={note}
-            onChangeText={setNote}
-            placeholder="Short description…"
-            placeholderTextColor={colors.inkFaint}
-            multiline
-          />
-        </KeyboardScrollView>
-        <View style={styles.sheetActions}>
-          <Pressable style={styles.cancelBtn} onPress={onCancel}>
-            <Text style={styles.cancelText}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
-            onPress={() => canSave && onSave({ name, note, intExt, dayNight })}
-            disabled={!canSave}
-          >
-            <Text style={styles.saveText}>{initial ? 'Save Changes' : 'Add Location'}</Text>
-          </Pressable>
-        </View>
-        </Animated.View>
-      </View>
-    </Modal>
   );
 }
 

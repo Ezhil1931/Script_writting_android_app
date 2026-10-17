@@ -26,12 +26,12 @@ import {
   nextPropStatus,
 } from '../models/props';
 import { radius, spacing, shadow } from '../theme/colors';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const OPEN_HEIGHT = 400;
 
-export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = false, onToggle }) {
+export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = false, onToggle, onPopupOpenChange }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const db = useSQLiteContext();
@@ -79,6 +79,9 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
   }, [db, sceneId, scriptId]);
 
   useEffect(() => {
+    // setState happens after the awaited DB reads, not synchronously during
+    // render; the compiler lint cannot see through the async callback.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
   }, [loadData]);
 
@@ -86,6 +89,12 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
   const [locationPopupVisible, setLocationPopupVisible] = useState(false);
   const [propsPopupVisible, setPropsPopupVisible] = useState(false);
   const [notesPopupVisible, setNotesPopupVisible] = useState(false);
+
+  // Let the editor know a popup owns the keyboard so it can keep the Script
+  // Elements toolbar and the editing area still while these popups are open.
+  useEffect(() => {
+    onPopupOpenChange?.(locationPopupVisible || propsPopupVisible || notesPopupVisible);
+  }, [locationPopupVisible, propsPopupVisible, notesPopupVisible, onPopupOpenChange]);
 
   const selectedLocation = locations.find((l) => l.id === locationId);
   const selectedProps = allProps.filter((p) => propIds.includes(p.id));
@@ -120,9 +129,8 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
     await setSceneNotes(db, sceneId, scriptId, text);
   };
 
-  const handleCreatedLocation = async (newId) => {
+  const handleCreatedLocation = async () => {
     await loadData();
-    await handleSetLocation(newId);
   };
 
   const handleCreatedProp = async (newId) => {
@@ -279,17 +287,39 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
   const [scale] = useState(() => new Animated.Value(0.92));
   const [newName, setNewName] = useState('');
   const [adding, setAdding] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  // Selection is staged locally: tapping a row only highlights it, and the
+  // choice is written to the scene only when Done is pressed (Cancel / backdrop
+  // / back leave the scene untouched).
+  const [pendingId, setPendingId] = useState(null);
+  const { height: screenHeight } = useWindowDimensions();
+  const [backdropH, setBackdropH] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
-    setNewName('');
-    fade.setValue(0);
-    scale.setValue(0.92);
+    const raf = requestAnimationFrame(() => {
+      setMounted(true);
+      setNewName('');
+      setPendingId(selectedId ?? null);
+      fade.setValue(0);
+      scale.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [visible, selectedId, fade, scale]);
+
+  useEffect(() => {
+    if (visible || !mounted) return;
     Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
-  }, [visible, fade, scale]);
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+  }, [visible, mounted, fade, scale]);
 
   const handleCreate = async () => {
     const n = newName.trim();
@@ -298,17 +328,32 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
     try {
       const created = await createLocation(db, scriptId, { name: n });
       setNewName('');
-      onCreated?.(created.id);
+      setPendingId(created.id);
+      onCreated?.();
     } catch (_e) {}
     setAdding(false);
   };
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      {/* Keeps the centred card inside the space the keyboard leaves free. */}
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.popupKeyboardArea}>
-        <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      {/* Full-screen scrim: a direct child of the Modal so it always fills the
+          screen. The keyboard only moves the card, never shrinks the scrim. */}
+      <Animated.View
+        style={[styles.popupBackdrop, { opacity: fade }]}
+        onLayout={(e) => setBackdropH(e.nativeEvent.layout.height)}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        {/* Does NOT wrap the scrim: it sits inside it so only the card is
+            lifted, stopping just above the keyboard (same approach as the
+            Filename dialog) instead of being pushed to the top of the screen. */}
+        <KeyboardAvoidingView
+          behavior="position"
+          automaticOffset
+          keyboardVerticalOffset={backdropH > 0 ? screenHeight - backdropH + spacing.sm : 0}
+          pointerEvents="box-none"
+          style={styles.popupKeyboardArea}
+          contentContainerStyle={styles.popupKeyboardArea}
+        >
           <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
             <View style={styles.popupIconWrap}>
               <Ionicons name="location-outline" size={24} color={colors.accent} />
@@ -317,19 +362,20 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
 
             <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm }} nestedScrollEnabled>
               <Pressable
-                onPress={() => onSelect(null)}
-                style={[styles.popupItem, selectedId == null && styles.popupItemSelected]}
+                onPress={() => setPendingId(null)}
+                style={[styles.popupItem, pendingId == null && styles.popupItemSelected]}
+                accessibilityRole="button"
               >
                 <Text style={styles.popupItemText}>None</Text>
-                {selectedId == null && <Ionicons name="checkmark" size={16} color={colors.accent} />}
+                {pendingId == null && <Ionicons name="checkmark" size={16} color={colors.accent} />}
               </Pressable>
               {locations.map((loc) => {
-                const checked = selectedId === loc.id;
+                const checked = pendingId === loc.id;
                 const label = [loc.intExt, loc.name, loc.dayNight].filter(Boolean).join(' · ');
                 return (
                   <Pressable
                     key={loc.id}
-                    onPress={() => onSelect(loc.id)}
+                    onPress={() => setPendingId(loc.id)}
                     style={[styles.popupItem, checked && styles.popupItemSelected]}
                     accessibilityRole="button"
                   >
@@ -361,12 +407,12 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
               </Pressable>
             </View>
 
-            <Pressable style={styles.popupDoneBtn} onPress={onClose} accessibilityRole="button">
+            <Pressable style={styles.popupDoneBtn} onPress={() => onSelect(pendingId)} accessibilityRole="button">
               <Text style={styles.popupDoneText}>Done</Text>
             </Pressable>
           </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
@@ -383,18 +429,35 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
   const [newName, setNewName] = useState('');
   const [newStatus, setNewStatus] = useState(DEFAULT_PROP_STATUS);
   const [adding, setAdding] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const { height: screenHeight } = useWindowDimensions();
+  const [backdropH, setBackdropH] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
-    setNewName('');
-    setNewStatus(DEFAULT_PROP_STATUS);
-    fade.setValue(0);
-    scale.setValue(0.92);
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
+    const raf = requestAnimationFrame(() => {
+      setMounted(true);
+      setNewName('');
+      setNewStatus(DEFAULT_PROP_STATUS);
+      fade.setValue(0);
+      scale.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible, fade, scale]);
+
+  useEffect(() => {
+    if (visible || !mounted) return;
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+  }, [visible, mounted, fade, scale]);
 
   const handleCreate = async () => {
     const n = newName.trim();
@@ -409,18 +472,32 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
   };
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      {/* Keeps the centred card inside the space the keyboard leaves free. */}
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.popupKeyboardArea}>
-        <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      {/* Full-screen scrim: a direct child of the Modal so it always fills the
+          screen. The keyboard only moves the card, never shrinks the scrim. */}
+      <Animated.View
+        style={[styles.popupBackdrop, { opacity: fade }]}
+        onLayout={(e) => setBackdropH(e.nativeEvent.layout.height)}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        {/* Does NOT wrap the scrim: it sits inside it so only the card is
+            lifted, stopping just above the keyboard (same approach as the
+            Filename dialog) instead of being pushed to the top of the screen. */}
+        <KeyboardAvoidingView
+          behavior="position"
+          automaticOffset
+          keyboardVerticalOffset={backdropH > 0 ? screenHeight - backdropH + spacing.sm : 0}
+          pointerEvents="box-none"
+          style={styles.popupKeyboardArea}
+          contentContainerStyle={styles.popupKeyboardArea}
+        >
           <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
             <View style={styles.popupIconWrap}>
               <Ionicons name="cube-outline" size={24} color={colors.accent} />
             </View>
             <Text style={styles.popupTitle}>Props</Text>
 
-            <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm }} nestedScrollEnabled>
+            <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm, gap: spacing.sm }} nestedScrollEnabled>
               {allProps.length === 0 && (
                 <Text style={styles.popupEmpty}>No props yet — create one below.</Text>
               )}
@@ -498,8 +575,8 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
               <Text style={styles.popupDoneText}>Done</Text>
             </Pressable>
           </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
@@ -514,24 +591,55 @@ function NotesPopup({ visible, initial, onSave, onClose }) {
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
   const [text, setText] = useState('');
+  const [mounted, setMounted] = useState(false);
+  const { height: screenHeight } = useWindowDimensions();
+  const [backdropH, setBackdropH] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
-    setText(initial ?? '');
-    fade.setValue(0);
-    scale.setValue(0.92);
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
+    const raf = requestAnimationFrame(() => {
+      setMounted(true);
+      setText(initial ?? '');
+      fade.setValue(0);
+      scale.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible, initial, fade, scale]);
 
+  useEffect(() => {
+    if (visible || !mounted) return;
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+  }, [visible, mounted, fade, scale]);
+
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      {/* Keeps the centred card inside the space the keyboard leaves free. */}
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.popupKeyboardArea}>
-        <Animated.View style={[styles.popupBackdrop, { opacity: fade }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      {/* Full-screen scrim: a direct child of the Modal so it always fills the
+          screen. The keyboard only moves the card, never shrinks the scrim. */}
+      <Animated.View
+        style={[styles.popupBackdrop, { opacity: fade }]}
+        onLayout={(e) => setBackdropH(e.nativeEvent.layout.height)}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        {/* Does NOT wrap the scrim: it sits inside it so only the card is
+            lifted, stopping just above the keyboard (same approach as the
+            Filename dialog) instead of being pushed to the top of the screen. */}
+        <KeyboardAvoidingView
+          behavior="position"
+          automaticOffset
+          keyboardVerticalOffset={backdropH > 0 ? screenHeight - backdropH + spacing.sm : 0}
+          pointerEvents="box-none"
+          style={styles.popupKeyboardArea}
+          contentContainerStyle={styles.popupKeyboardArea}
+        >
           <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
             <View style={styles.popupIconWrap}>
               <Ionicons name="document-text-outline" size={24} color={colors.accent} />
@@ -564,8 +672,8 @@ function NotesPopup({ visible, initial, onSave, onClose }) {
               </Pressable>
             </View>
           </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
@@ -650,7 +758,8 @@ function useStyles() {
   
     // Popup — same style as CharacterRenameDialog
     popupKeyboardArea: {
-      flex: 1,
+      alignSelf: 'stretch',
+      alignItems: 'center',
     },
     popupBackdrop: {
       flex: 1,

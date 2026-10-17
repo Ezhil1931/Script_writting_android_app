@@ -4,36 +4,25 @@
 // Props are added from inside scenes; editing details is done here.
 import { useSQLiteContext } from 'expo-sqlite';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
-  Animated,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useKeyboardState } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
-import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
-import { getProps, updateProp, deleteProp, createProp } from '../db/props';
+import { getProps, deleteProp } from '../db/props';
 import { getScript } from '../db/scripts';
 import { getAllSceneMetadataForScript } from '../db/sceneMetadata';
 import { ELEMENTS } from '../models/screenplay';
 import {
-  PROP_STATUSES,
-  PROP_STATUS_LABELS,
-  DEFAULT_PROP_STATUS,
   normalizePropStatus,
   propStatusLabel,
 } from '../models/props';
@@ -48,8 +37,6 @@ export default function PropsScreen() {
   // Each item: { prop, scenes: [{num, name, id}] }
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editTarget, setEditTarget] = useState(null);
-  const [createVisible, setCreateVisible] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const reload = useCallback(async () => {
@@ -91,29 +78,6 @@ export default function PropsScreen() {
   }, [db, scriptId]);
 
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
-
-  const handleEditSave = async ({ name, note, status }) => {
-    if (!editTarget) return;
-    try {
-      await updateProp(db, editTarget.id, { name, note, status });
-      setEditTarget(null);
-      reload();
-    } catch (error) {
-      console.error('Error updating prop:', error);
-      Alert.alert('Error', 'Failed to update prop. Please try again.');
-    }
-  };
-
-  const handleCreate = async ({ name, note, status }) => {
-    try {
-      await createProp(db, scriptId, { name, note, status });
-      setCreateVisible(false);
-      reload();
-    } catch (error) {
-      console.error('Error creating prop:', error);
-      Alert.alert('Error', 'Failed to create prop. Please try again.');
-    }
-  };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -183,7 +147,7 @@ export default function PropsScreen() {
                 </View>
                 <View style={styles.actionBtns}>
                   <Pressable
-                    onPress={() => setEditTarget(prop)}
+                    onPress={() => router.push(`/prop-form?script=${scriptId}&id=${prop.id}`)}
                     hitSlop={8}
                     style={({ pressed }) => [styles.circleBtn, pressed && styles.circleBtnPressed]}
                   >
@@ -226,20 +190,6 @@ export default function PropsScreen() {
         }}
       />
 
-      <PropEditSheet
-        visible={!!editTarget}
-        initial={editTarget}
-        onCancel={() => setEditTarget(null)}
-        onSave={handleEditSave}
-      />
-
-      <PropEditSheet
-        visible={createVisible}
-        initial={null}
-        onCancel={() => setCreateVisible(false)}
-        onSave={handleCreate}
-      />
-
       <ConfirmDialog
         visible={!!deleteTarget}
         title="Remove prop?"
@@ -252,156 +202,11 @@ export default function PropsScreen() {
       />
 
       <View style={styles.fabStack}>
-        <Pressable style={styles.fab} onPress={() => setCreateVisible(true)}>
+        <Pressable style={styles.fab} onPress={() => router.push(`/prop-form?script=${scriptId}`)}>
           <Text style={styles.fabText}>+ Add Prop</Text>
         </Pressable>
       </View>
     </SafeAreaView>
-  );
-}
-
-function PropEditSheet({ visible, initial, onCancel, onSave }) {
-  const [name, setName] = useState('');
-  const [note, setNote] = useState('');
-  const [status, setStatus] = useState('');
-  const [mounted, setMounted] = useState(false);
-  const [opacity] = useState(() => new Animated.Value(0));
-  const [translateY] = useState(() => new Animated.Value(320));
-  const { height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardState((state) => state.height);
-  const [closedHeight, setClosedHeight] = useState(height);
-  if (keyboardHeight === 0 && closedHeight !== height) setClosedHeight(height);
-  const kbFill = Math.max(0, keyboardHeight - Math.max(0, closedHeight - height));
-  // Freeze the mode (edit vs add) at open time so the title doesn't flip
-  // to "Add Prop" while the close animation is still running.
-  const [isEditing, setIsEditing] = useState(false);
-  const [wasVisible, setWasVisible] = useState(false);
-  if (visible && !wasVisible) {
-    setWasVisible(true);
-    setIsEditing(!!initial);
-    setName(initial?.name ?? '');
-    setNote(initial?.note ?? '');
-    setStatus(normalizePropStatus(initial?.status));
-  } else if (!visible && wasVisible) {
-    setWasVisible(false);
-  }
-
-  useEffect(() => {
-    if (!visible) return;
-    const raf = requestAnimationFrame(() => {
-      setMounted(true);
-      opacity.stopAnimation();
-      translateY.stopAnimation();
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
-      ]).start();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [visible, opacity, translateY]);
-
-  useEffect(() => {
-    if (visible || !mounted) return;
-    const raf = requestAnimationFrame(() => {
-      opacity.stopAnimation();
-      translateY.stopAnimation();
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 320, duration: 180, useNativeDriver: true }),
-      ]).start(() => setMounted(false));
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [visible, mounted, opacity, translateY]);
-
-  if (!visible && !mounted) return null;
-
-  const canSave = name.trim().length > 0;
-
-  return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View style={[styles.backdrop, { opacity }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-      </Animated.View>
-      <View style={[styles.sheetAnchor, { paddingBottom: kbFill }]}>
-        <Animated.View
-          style={[
-            styles.sheet,
-            {
-              opacity,
-              transform: [{ translateY }],
-              maxHeight: Math.min(height * 0.85, height - kbFill - insets.top - 8),
-              paddingBottom: Math.max(insets.bottom, spacing.md),
-            },
-          ]}
-        >
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>{isEditing ? 'Edit Prop' : 'Add Prop'}</Text>
-            <Pressable onPress={onCancel} hitSlop={10} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color={colors.ink} />
-            </Pressable>
-          </View>
-          <KeyboardScrollView
-            enabled={false}
-            style={styles.formScroll}
-            contentContainerStyle={styles.formContent}
-            keyboardShouldPersistTaps="handled"
-            bounces={false}
-            showsVerticalScrollIndicator
-          >
-          <Text style={styles.label}>Name *</Text>
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="e.g. Phone"
-            placeholderTextColor={colors.inkFaint}
-            autoFocus
-          />
-          <Text style={styles.label}>Status</Text>
-          <View style={styles.segmentRow}>
-            {PROP_STATUSES.map((s) => {
-              const selected = status === s;
-              return (
-                <Pressable
-                  key={s}
-                  style={[styles.segment, selected && styles.segmentSelected]}
-                  onPress={() => setStatus(s)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                >
-                  <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-                    {PROP_STATUS_LABELS[s]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={styles.label}>Note (optional)</Text>
-          <TextInput
-            style={[styles.input, styles.multiline]}
-            value={note}
-            onChangeText={setNote}
-            placeholder="Short description…"
-            placeholderTextColor={colors.inkFaint}
-            multiline
-          />
-        </KeyboardScrollView>
-        <View style={styles.sheetActions}>
-          <Pressable style={styles.cancelBtn} onPress={onCancel}>
-            <Text style={styles.cancelText}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
-            onPress={() => canSave && onSave({ name, note, status })}
-            disabled={!canSave}
-          >
-            <Text style={styles.saveText}>{isEditing ? 'Save Changes' : 'Add Prop'}</Text>
-          </Pressable>
-        </View>
-        </Animated.View>
-      </View>
-    </Modal>
   );
 }
 

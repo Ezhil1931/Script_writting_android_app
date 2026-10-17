@@ -29,8 +29,6 @@ export default function HomeScreen() {
   const [infoDesc, setInfoDesc] = useState('');
   const [infoAuthor, setInfoAuthor] = useState('');
   const [expandedId, setExpandedId] = useState(null);
-  // Onboarding — show every time for now (set to false after testing)
-  const [onboardingVisible, setOnboardingVisible] = useState(true);
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.md * 2);
 
@@ -149,9 +147,6 @@ export default function HomeScreen() {
           <Text style={styles.fabText}>+ New Script</Text>
         </Pressable>
       </View>
-
-      {/* Onboarding slides — shown on every launch for now */}
-      
 
       <ConfirmDialog
         visible={!!trashTarget}

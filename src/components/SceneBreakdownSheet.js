@@ -32,7 +32,6 @@ import {
   PROP_STATUSES,
   PROP_STATUS_LABELS,
   DEFAULT_PROP_STATUS,
-  propStatusLabel,
   nextPropStatus,
 } from '../models/props';
 import { radius, spacing } from '../theme/colors';
@@ -121,6 +120,9 @@ export function SceneBreakdownSheet({
   }, [db, sceneId, scriptId]);
 
   useEffect(() => {
+    // setState runs after the awaited DB reads inside loadData, not
+    // synchronously during render; the compiler lint cannot see through it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (visible && sceneId) loadData();
   }, [visible, sceneId, loadData]);
 
@@ -413,9 +415,11 @@ function PickerSheet({
 
   useEffect(() => {
     if (!visible) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
     setNewName('');
     setNewStatus(DEFAULT_PROP_STATUS);
     setAdding(false);
+    /* eslint-enable react-hooks/set-state-in-effect */
     // Initialize tempLocationId with current selection when opening location picker
     if (mode === 'location' && selectedLocationId) {
       onTempLocationSelect?.(selectedLocationId);
@@ -430,6 +434,10 @@ function PickerSheet({
       ]).start();
     });
     return () => cancelAnimationFrame(raf);
+    // onTempLocationSelect is intentionally omitted: it is called only when the
+    // picker opens and re-running this effect on its identity would reset the
+    // open form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, opacity, translateY, mode, selectedLocationId]);
 
   useEffect(() => {

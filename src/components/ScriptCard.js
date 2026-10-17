@@ -1,6 +1,6 @@
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { radius, spacing, shadow } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import { relativeTime } from '../utils/datetime';
@@ -11,7 +11,7 @@ import { countWords, estimatePages } from '../models/screenplay';
 export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onCharacters, onLocations, onProps, onTrash, onSceneBreakdown }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const progress = useRef(new Animated.Value(expanded ? 1 : 0)).current;
+  const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
 
   useEffect(() => {
     Animated.timing(progress, {
@@ -86,8 +86,8 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
 function ActionBtn({ icon, label, onPress, danger }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const opacityAnim = useRef(new Animated.Value(1)).current;
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+  const [opacityAnim] = useState(() => new Animated.Value(1));
   const isPressed = useRef(false);
 
   const handlePress = () => {
@@ -151,8 +151,8 @@ function ActionBtn({ icon, label, onPress, danger }) {
 function OpenScriptButton({ onPress }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const opacityAnim = useRef(new Animated.Value(1)).current;
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+  const [opacityAnim] = useState(() => new Animated.Value(1));
   const isPressed = useRef(false);
 
   const handlePress = () => {

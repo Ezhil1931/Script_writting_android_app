@@ -22,19 +22,34 @@ export function ConfirmDialog({
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
-    fade.setValue(0);
-    scale.setValue(0.92);
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
+    const raf = requestAnimationFrame(() => {
+      setMounted(true);
+      fade.setValue(0);
+      scale.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible, fade, scale]);
 
+  useEffect(() => {
+    if (visible || !mounted) return;
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+  }, [visible, mounted, fade, scale]);
+
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
       <Animated.View style={[styles.backdrop, { opacity: fade }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         <Animated.View style={[styles.card, { transform: [{ scale }] }]}>

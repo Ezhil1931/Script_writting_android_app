@@ -93,7 +93,6 @@ export function NavDrawer({ visible, onRequestClose, title, items = [] }) {
         >
           <View style={styles.header}>
             <View style={styles.brand}>
-              <Ionicons name="pencil" size={22} color={colors.accent} />
               <Text style={styles.title} numberOfLines={1}>
                 {title || 'Key Scripts'}
               </Text>
@@ -177,8 +176,9 @@ function useStyles() {
       flex: 1,
     },
     title: {
-      fontSize: 16,
-      fontWeight: '700',
+      fontSize: 20,
+      fontWeight: '800',
+      letterSpacing: 0.2,
       color: c.ink,
       flex: 1,
     },

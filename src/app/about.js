@@ -29,7 +29,7 @@ export default function AboutScreen() {
       <ScrollView contentContainerStyle={styles.body} bounces={false}>
         <View style={[styles.card, { width: contentWidth }]}>
           <View style={styles.logoWrap}>
-            <Image source={require('../../assets/app_logo.png')} style={styles.logo} resizeMode="contain" />
+            <Image source={require('../../assets/main_icon.png')} style={styles.logo} resizeMode="contain" />
           </View>
 
           <Text style={styles.appName}>{appName}</Text>
@@ -98,6 +98,35 @@ export default function AboutScreen() {
             <View style={styles.infoBody}>
               <Text style={styles.infoLabel}>Copyright</Text>
               <Text style={styles.infoValue}>© {new Date().getFullYear()} Ezhil · Key Scripts. All rights reserved.</Text>
+            </View>
+          </View>
+
+          <View style={styles.infoRow}>
+            <View style={styles.infoIcon}>
+              <Ionicons name="document-text-outline" size={20} color={colors.accentDeep} />
+            </View>
+            <View style={styles.infoBody}>
+              <Text style={styles.infoLabel}>Legal</Text>
+
+              <Pressable
+                style={styles.linkRow}
+                onPress={() => router.push('/privacy')}
+                accessibilityRole="button"
+              >
+                <Ionicons name="shield-checkmark-outline" size={16} color={colors.accentDeep} />
+                <Text style={styles.linkText}>Privacy Policy</Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.inkFaint} />
+              </Pressable>
+
+              <Pressable
+                style={styles.linkRow}
+                onPress={() => router.push('/terms')}
+                accessibilityRole="button"
+              >
+                <Ionicons name="reader-outline" size={16} color={colors.accentDeep} />
+                <Text style={styles.linkText}>Terms & Conditions</Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.inkFaint} />
+              </Pressable>
             </View>
           </View>
         </View>

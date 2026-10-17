@@ -3,15 +3,14 @@ import {
   Animated,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { EXPORT_FORMAT_LIST } from '../exporters/exportService';
+import { preloadRewardedAd, showRewardedAd, isRewardedAdReady } from '../services/adMobService';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
@@ -38,6 +37,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
     const raf = requestAnimationFrame(() => {
       setSelected(null);
       setMounted(true);
+      preloadRewardedAd();
       translateY.setValue(300);
       opacity.setValue(0);
       Animated.parallel([
@@ -61,8 +61,22 @@ export function ExportSheet({ visible, onClose, onExport }) {
 
   if (!mounted) return null;
 
+  const startExport = async (mode) => {
+    if (!selected) return;
+    if (isRewardedAdReady()) {
+      await showRewardedAd();
+    }
+    onExport(selected, mode);
+  };
+
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
       <View style={styles.wrap}>
         <Animated.View style={[styles.backdrop, { opacity }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
@@ -132,27 +146,38 @@ export function ExportSheet({ visible, onClose, onExport }) {
           </View>
 
           {/* Actions */}
+          <Text style={styles.adHeading}>Watch a short video ad to export your file.</Text>
           <View style={styles.actions}>
-            <Pressable style={styles.cancelBtn} onPress={onClose}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
             <Pressable
               style={[styles.saveBtn, !selected && styles.actionBtnOff]}
               disabled={!selected}
-              onPress={() => { if (selected) onExport(selected, 'save'); }}
+              onPress={() => startExport('save')}
             >
-              <Text style={[styles.saveText, !selected && styles.actionTextOff]} numberOfLines={1}>
-                Save to Device
+              <Ionicons
+                name="download-outline"
+                size={17}
+                color={selected ? colors.surface : colors.inkFaint}
+              />
+              <Text style={[styles.saveText, !selected && styles.actionTextOff]}>
+                Watch Ad & Save
               </Text>
             </Pressable>
             <Pressable
               style={[styles.shareBtn, !selected && styles.actionBtnOff]}
               disabled={!selected}
-              onPress={() => { if (selected) onExport(selected, 'share'); }}
+              onPress={() => startExport('share')}
             >
-              <Text style={[styles.shareText, !selected && styles.actionTextOff]} numberOfLines={1}>
-                Share
+              <Ionicons
+                name="share-social-outline"
+                size={17}
+                color={selected ? colors.surface : colors.inkFaint}
+              />
+              <Text style={[styles.shareText, !selected && styles.actionTextOff]}>
+                Watch Ad & Share
               </Text>
+            </Pressable>
+            <Pressable style={styles.cancelBtn} onPress={onClose}>
+              <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
           </View>
         </Animated.View>
@@ -260,39 +285,41 @@ function useStyles() {
       borderRadius: 4,
       backgroundColor: c.accent,
     },
-    actions: {
+    adHeading: {
+      fontSize: 12,
+      color: c.inkMuted,
+      textAlign: 'center',
+      marginTop: spacing.md,
+      marginBottom: spacing.xs,
+    },
+    actions: { gap: spacing.sm, marginTop: spacing.sm },
+    saveBtn: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      marginTop: spacing.md,
-      marginBottom: spacing.sm,
-    },
-    cancelBtn: {
-      flex: 1,
-      backgroundColor: c.surfaceMuted,
-      borderRadius: radius.pill,
+      justifyContent: 'center',
+      gap: spacing.xs,
       paddingVertical: 12,
-      alignItems: 'center',
-    },
-    cancelText: { fontSize: 14, fontWeight: '600', color: c.ink },
-    saveBtn: {
-      flex: 1.7,
+      borderRadius: radius.pill,
       backgroundColor: c.ink,
-      borderRadius: radius.pill,
-      paddingVertical: 12,
-      paddingHorizontal: spacing.sm,
-      alignItems: 'center',
     },
     saveText: { fontSize: 13, fontWeight: '700', color: c.surface },
     shareBtn: {
-      flex: 1,
-      backgroundColor: c.accent,
-      borderRadius: radius.pill,
-      paddingVertical: 12,
-      paddingHorizontal: spacing.sm,
+      flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      paddingVertical: 12,
+      borderRadius: radius.pill,
+      backgroundColor: c.accent,
     },
     shareText: { fontSize: 13, fontWeight: '700', color: c.surface },
+    cancelBtn: {
+      paddingVertical: 12,
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+      alignItems: 'center',
+    },
+    cancelText: { fontSize: 13, fontWeight: '600', color: c.ink },
     actionBtnOff: { backgroundColor: c.surfaceMuted },
     actionTextOff: { color: c.inkFaint },
   }));

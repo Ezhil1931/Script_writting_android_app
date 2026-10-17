@@ -22,6 +22,7 @@ export function FilenameDialog({
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
+  const [mounted, setMounted] = useState(false);
   // The dialog never resizes with the keyboard, so the KAV must derive its
   // keyboard position from the dialog's own height instead of the main-window
   // height (which is measured in a different coordinate space and can be stale
@@ -33,18 +34,32 @@ export function FilenameDialog({
 
   useEffect(() => {
     if (!visible) return;
-    fade.setValue(0);
-    scale.setValue(0.92);
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
+    const raf = requestAnimationFrame(() => {
+      setMounted(true);
+      fade.setValue(0);
+      scale.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible, fade, scale]);
+
+  useEffect(() => {
+    if (visible || !mounted) return;
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+  }, [visible, mounted, fade, scale]);
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
       {/* Full-screen scrim: direct child of the Modal so it always fills the
           entire screen (including the status-bar area), no matter the keyboard. */}
       <Animated.View

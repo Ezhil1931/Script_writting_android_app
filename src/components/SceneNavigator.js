@@ -11,7 +11,7 @@ import { useScript, useScripts } from '../hooks/useScripts';
 import { parseBlocks, ELEMENTS } from '../models/screenplay';
 import { ConfirmDialog } from './ConfirmDialog';
 import { radius, spacing, shadow } from '../theme/colors';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
@@ -351,6 +351,12 @@ function SceneList({ scriptId }) {
     [openScene, openRename, openDelete]
   );
 
+  // Stable identity so the placeholder is not remounted mid-drag.
+  const renderPlaceholder = useCallback(
+    () => <View style={styles.ghostPlaceholder} />,
+    [styles]
+  );
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.header}>
@@ -375,6 +381,9 @@ function SceneList({ scriptId }) {
       </View>
 
       <View style={styles.countWrap}>
+        {scenes.length > 0 ? (
+          <Text style={styles.countHint}>Long-press and drag a scene to move it.</Text>
+        ) : null}
         <Text style={styles.countLabel}>{scenes.length} scene{scenes.length === 1 ? '' : 's'}</Text>
       </View>
 
@@ -386,7 +395,7 @@ function SceneList({ scriptId }) {
           onDragBegin={handleDragBegin}
           onPlaceholderIndexChange={handlePlaceholderChange}
           onDragEnd={handleDragEnd}
-          renderPlaceholder={() => <View style={styles.ghostPlaceholder} />}
+          renderPlaceholder={renderPlaceholder}
           autoscrollThreshold={EDGE_AUTOSCROLL}
           autoscrollSpeed={150}
           contentContainerStyle={styles.list}
@@ -504,25 +513,59 @@ function RenameDialog({ visible, value, sceneNumber, onChangeText, onCancel, onS
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
+  const [mounted, setMounted] = useState(false);
+  // The dialog stays its own size, so the keyboard only lifts the card by the
+  // amount it is actually covered. The offset cancels the KAV's window height
+  // against the measured backdrop, and `position` (not `padding`) is used so the
+  // KAV frame never grows while typing — that keeps it from jittering.
+  const { height: screenHeight } = useWindowDimensions();
+  const [dialogH, setDialogH] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
-    fade.setValue(0);
-    scale.setValue(0.92);
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
+    const raf = requestAnimationFrame(() => {
+      setMounted(true);
+      fade.setValue(0);
+      scale.setValue(0.92);
+      Animated.parallel([
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible, fade, scale]);
+
+  useEffect(() => {
+    if (visible || !mounted) return;
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
+    });
+  }, [visible, mounted, fade, scale]);
 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      {/* Keeps the centred card inside the space the keyboard leaves free. */}
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.keyboardArea}>
-        <Animated.View style={[styles.dialogBackdrop, { opacity: fade }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+      {/* Full-screen scrim: a direct child of the Modal so it always fills the
+          screen. The keyboard only moves the card, never shrinks the scrim. */}
+      <Animated.View
+        style={[styles.dialogBackdrop, { opacity: fade }]}
+        onLayout={(e) => setDialogH(e.nativeEvent.layout.height)}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
+        {/* Sits inside the scrim so only the card is lifted, stopping just above
+            the keyboard, instead of the whole scrim being pushed toward the top. */}
+        <KeyboardAvoidingView
+          behavior="position"
+          automaticOffset
+          keyboardVerticalOffset={dialogH > 0 ? screenHeight - dialogH + spacing.sm : 0}
+          pointerEvents="box-none"
+          style={styles.keyboardArea}
+          contentContainerStyle={styles.keyboardArea}
+        >
           <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
             <View style={styles.dialogIcon}>
               <Ionicons name="pencil" size={24} color={colors.accent} />
@@ -561,8 +604,8 @@ function RenameDialog({ visible, value, sceneNumber, onChangeText, onCancel, onS
               </Pressable>
             </View>
           </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
@@ -604,7 +647,15 @@ function useStyles() {
     countWrap: {
       paddingHorizontal: spacing.md,
       paddingBottom: spacing.sm,
-      alignItems: 'flex-end',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    countHint: {
+      flex: 1,
+      fontSize: 12,
+      color: c.inkMuted,
     },
     countLabel: {
       fontSize: 13,
@@ -640,8 +691,8 @@ function useStyles() {
     listArea: { flex: 1 },
     listWrap: { flex: 1 },
     ghostPlaceholder: {
+      flex: 1,
       marginHorizontal: spacing.md,
-      height: 56,
       borderWidth: 1.5,
       borderStyle: 'dashed',
       borderColor: c.accent,
@@ -649,7 +700,10 @@ function useStyles() {
       backgroundColor: c.accentSoft,
     },
     sceneRow: {
-      marginBottom: spacing.sm,
+      // Space lives inside the cell (padding, not margin) so the drag library's
+      // measured cell size includes it — otherwise shifted rows move short and
+      // overlap the row beside them.
+      paddingBottom: spacing.sm,
     },
     scene: {
       flexDirection: 'row',
@@ -739,7 +793,8 @@ function useStyles() {
       lineHeight: 18,
     },
     keyboardArea: {
-      flex: 1,
+      alignSelf: 'stretch',
+      alignItems: 'center',
     },
     dialogBackdrop: {
       flex: 1,

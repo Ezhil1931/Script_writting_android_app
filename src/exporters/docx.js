@@ -16,7 +16,6 @@ import { ELEMENTS, wrapParenthetical } from '../models/screenplay';
 //   Dialogue:  indent 1.5" from left edge → 2160 twips, right indent 1.5"
 //   Parenthetical: indent 1.8"
 
-const CM_TO_TWIP = 567; // 1 cm = 567 twips
 const INCH_TO_TWIP = 1440;
 
 const INDENT = {
@@ -197,7 +196,6 @@ function buildZip(entries) {
     const nameBytes = str2bytes(entry.name);
     const data = entry.data;
     const crc = crc32(data);
-    const method = 0; // STORED
 
     // Local file header
     const local = [
