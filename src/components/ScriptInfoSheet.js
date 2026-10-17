@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Animated,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -28,9 +29,11 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardState((state) => state.height);
-  const [closedHeight, setClosedHeight] = useState(height);
-  if (keyboardHeight === 0 && closedHeight !== height) setClosedHeight(height);
-  const kbFill = Math.max(0, keyboardHeight - Math.max(0, closedHeight - height));
+  // Android resizes the modal window with the keyboard, so the sheet already
+  // rides above it. Adding our own padding there fights that resize and makes
+  // the sheet jump up then snap back. iOS does not resize the modal, so the
+  // sheet has to be pushed up by hand.
+  const kbFill = Platform.OS === 'ios' ? keyboardHeight : 0;
 
   useEffect(() => {
     if (!visible) return;
@@ -63,14 +66,12 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
 
   return (
     <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View style={[styles.backdrop, { opacity }]}>
+      <Animated.View style={[styles.sheetAnchor, { opacity, paddingBottom: kbFill }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-      </Animated.View>
-      <View style={[styles.sheetAnchor, { paddingBottom: kbFill }]}>
         <Animated.View
           style={[
             styles.sheet,
-            { opacity, transform: [{ translateY }], maxHeight: Math.min(height * 0.85, height - kbFill - insets.top - 8) },
+            { transform: [{ translateY }], maxHeight: Math.min(height * 0.85, height - kbFill - insets.top - 8) },
           ]}
         >
           <View style={styles.header}>
@@ -116,7 +117,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
             </Pressable>
           </View>
         </Animated.View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
@@ -124,8 +125,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
 function useStyles() {
   const insets = useSafeAreaInsets();
   return useThemedStyles((c) => ({
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
-    sheetAnchor: { flex: 1, justifyContent: 'flex-end' },
+    sheetAnchor: { flex: 1, justifyContent: 'flex-end', backgroundColor: c.scrim },
     formScroll: { flexShrink: 1 },
     formContent: { flexGrow: 1, paddingBottom: spacing.sm },
     sheet: {

@@ -7,21 +7,22 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { createScript, updateScriptBlocks } from '../db/scripts';
 import { parseFdx } from '../importers/fdx';
+import { importProject, isProjectFileName, parseProject } from '../importers/project';
 import { colors, spacing } from '../theme/colors';
 
-function pickFdxPayload(payloads) {
+function pickPayload(payloads) {
   if (!Array.isArray(payloads)) return null;
   return (
     payloads.find((p) => {
       const name = p?.originalName || p?.contentUri || '';
-      return /\.fdx$/i.test(name);
+      return /\.fdx$/i.test(name) || /\.keyscript$/i.test(name);
     }) || null
   );
 }
 
 function titleFromName(name) {
   if (!name) return '';
-  return String(name).replace(/\.fdx$/i, '').trim();
+  return String(name).replace(/\.(fdx|keyscript)$/i, '').trim();
 }
 
 export default function ImportFdxScreen() {
@@ -42,9 +43,9 @@ export default function ImportFdxScreen() {
   const runImport = useCallback(async () => {
     try {
       const payloads = await getResolvedSharedPayloadsAsync();
-      const payload = pickFdxPayload(payloads);
+      const payload = pickPayload(payloads);
       if (!payload) {
-        goHome('Nothing to import. Share or open an .fdx file and try again.');
+        goHome('Nothing to import. Share or open an .fdx or .keyscript file and try again.');
         return;
       }
       const uri = payload.contentUri;
@@ -54,6 +55,19 @@ export default function ImportFdxScreen() {
       }
 
       const text = await new File(uri).text();
+
+      if (isProjectFileName(payload.originalName)) {
+        const data = parseProject(text);
+        if (!data.blocks.length && !data.characters.length && !data.locations.length && !data.props.length) {
+          goHome('This project file does not contain any screenplay content.');
+          return;
+        }
+        const projectScript = await importProject(db, data);
+        clearSharedPayloads();
+        router.replace(`/editor/${projectScript.id}`);
+        return;
+      }
+
       const { title, author, description, blocks } = parseFdx(text);
 
       if (!blocks.length) {
@@ -70,7 +84,7 @@ export default function ImportFdxScreen() {
       clearSharedPayloads();
       router.replace(`/editor/${script.id}`);
     } catch (_e) {
-      goHome('The .fdx file could not be imported.');
+      goHome('The file could not be imported.');
     }
   }, [db, goHome]);
 

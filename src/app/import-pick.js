@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { createScript, updateScriptBlocks } from '../db/scripts';
 import { parseFdx } from '../importers/fdx';
+import { importProject, isProjectFileName, parseProject } from '../importers/project';
 import { colors, spacing } from '../theme/colors';
 
 const PICKER_OPEN_DELAY_MS = 350;
@@ -16,7 +17,7 @@ function isFdxName(name) {
 }
 
 function titleFromName(name) {
-  return String(name || '').replace(/\.fdx$/i, '').trim();
+  return String(name || '').replace(/\.(fdx|keyscript)$/i, '').trim();
 }
 
 export default function ImportPickScreen() {
@@ -40,13 +41,26 @@ export default function ImportPickScreen() {
       }
 
       const asset = result.assets[0];
-      const name = isFdxName(asset.name) ? asset.name.trim() : asset.uri;
-      if (!isFdxName(name)) {
-        finishWithError('Only Final Draft (.fdx) files can be imported.');
+      const rawName = String(asset.name || asset.uri || '');
+      const isProject = isProjectFileName(rawName);
+      if (!isProject && !isFdxName(rawName)) {
+        finishWithError('Only Final Draft (.fdx) or Key Scripts (.keyscript) files can be imported.');
         return;
       }
 
       const text = await new File(asset.uri).text();
+
+      if (isProject) {
+        const data = parseProject(text);
+        if (!data.blocks.length && !data.characters.length && !data.locations.length && !data.props.length) {
+          finishWithError('This project file does not contain any screenplay content.');
+          return;
+        }
+        const projectScript = await importProject(db, data);
+        router.replace(`/editor/${projectScript.id}`);
+        return;
+      }
+
       const { title, author, description, blocks } = parseFdx(text);
 
       if (!blocks.length) {
@@ -62,7 +76,7 @@ export default function ImportPickScreen() {
       await updateScriptBlocks(db, script.id, blocks);
       router.replace(`/editor/${script.id}`);
     } catch (_e) {
-      finishWithError('The .fdx file could not be imported.');
+      finishWithError('The file could not be imported.');
     }
   }, [db, finishWithError]);
 
@@ -77,7 +91,7 @@ export default function ImportPickScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.text}>Choose an .fdx file…</Text>
+        <Text style={styles.text}>Choose an .fdx or .keyscript file…</Text>
       </View>
     </SafeAreaView>
   );

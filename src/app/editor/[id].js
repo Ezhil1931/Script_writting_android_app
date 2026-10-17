@@ -29,7 +29,7 @@ import { ExportSheet } from '../../components/ExportSheet';
 import { FilenameDialog } from '../../components/FilenameDialog';
 import { NavDrawer } from '../../components/NavDrawer';
 import { SceneDetailsSection } from '../../components/SceneDetailsSection';
-import { exportScript } from '../../exporters/exportService';
+import { exportScript, exportProject, EXPORT_FORMATS } from '../../exporters/exportService';
 import { SCREENPLAY_FORMATS, buildBlockStyle } from '../../format/screenplayFormats';
 import { useHistory } from '../../hooks/useHistory';
 import { useScript } from '../../hooks/useScripts';
@@ -335,8 +335,10 @@ export default function EditorScreen() {
   const keepBlockVisible = useCallback((index) => {
     // The filename dialog's and the Scene Breakdown popups' keyboards must
     // never re-frame the script: while either is open the script stays exactly
-    // where it is (only script typing moves it).
-    if (dialogOpen) return;
+    // where it is (only script typing moves it). `hideToolbar` keeps this true
+    // for the whole dismissal as well, so closing a popup cannot scroll the
+    // script up and then back down as the popup's keyboard slides away.
+    if (dialogOpen || hideToolbar) return;
     const y = blockYs.current[index];
     const vh = viewportHRef.current;
     const sy = scrollYRef.current;
@@ -365,7 +367,7 @@ export default function EditorScreen() {
     const maxScroll = Math.max(0, contentHRef.current + keyboardCover - vh);
     const animated = Math.abs(target - sy) < vh;
     scrollRef.current?.scrollTo({ y: Math.min(target, maxScroll), animated });
-  }, [keyboardVisible, keyboardHeight, dialogOpen]);
+  }, [keyboardVisible, keyboardHeight, dialogOpen, hideToolbar]);
 
   const onFocusBlock = (index) => {
     setFocusedIndex(index);
@@ -607,6 +609,7 @@ export default function EditorScreen() {
       case 'docx': return 'Word (DOCX)';
       case 'txt': return 'Plain Text (TXT)';
       case 'html': return 'HTML';
+      case EXPORT_FORMATS.PROJECT: return 'Project';
       default: return String(format);
     }
   };
@@ -616,7 +619,9 @@ export default function EditorScreen() {
     handledFormatRef.current = format;
     setExportVisible(false);
     const snapshot = blocksRef.current.map((b) => ({ ...b }));
-    if (!snapshot.some((b) => b.text.trim())) {
+    // A project file can carry characters/locations/props even with no script
+    // text, so only the plain screenplay formats require written content.
+    if (format !== EXPORT_FORMATS.PROJECT && !snapshot.some((b) => b.text.trim())) {
       handledFormatRef.current = null;
       Alert.alert('Nothing to export', 'Add some screenplay content before exporting.');
       return;
@@ -633,7 +638,10 @@ export default function EditorScreen() {
     try {
       // Returns null when the user cancels the Android folder picker, which is
       // a clean cancel rather than a failure.
-      const savedName = await exportScript(script, snapshot, format, customName, mode);
+      const savedName =
+        format === EXPORT_FORMATS.PROJECT
+          ? await exportProject(db, scriptId, snapshot, customName, mode)
+          : await exportScript(script, snapshot, format, customName, mode);
       if (savedName === null) return;
     } catch (e) {
       console.warn('export error', e);
@@ -653,6 +661,7 @@ export default function EditorScreen() {
     : filenameFormat === 'docx' ? 'Save DOCX As'
     : filenameFormat === 'txt' ? 'Save TXT As'
     : filenameFormat === 'html' ? 'Save HTML As'
+    : filenameFormat === EXPORT_FORMATS.PROJECT ? 'Save Project As'
     : 'Save PDF As'
   ).replace('Save', filenameSaveLabel);
 
@@ -783,11 +792,12 @@ export default function EditorScreen() {
           {/* Keeps the line being typed above the keyboard: the focused block is
               scrolled into view by Keyboard Controller, with the toolbar height
               added so it can clear the Script Elements toolbar too. Disabled
-              while the filename dialog is open so its keyboard never scrolls or
-              pads the script. */}
+              while a filename dialog / popup owns the keyboard AND while that
+              keyboard is still dismissing (`hideToolbar`), so it never re-applies
+              its keyboard padding or scrolls the script as the popup closes. */}
           <KeyboardAwareScrollView
           ref={scrollRef}
-          enabled={!dialogOpen}
+          enabled={!dialogOpen && !hideToolbar}
           style={styles.editorScroll}
           contentContainerStyle={styles.editorContent}
           extraKeyboardSpace={TOOLBAR_HEIGHT}

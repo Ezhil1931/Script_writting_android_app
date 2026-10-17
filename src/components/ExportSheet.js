@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { EXPORT_FORMAT_LIST } from '../exporters/exportService';
+import { EXPORT_FORMAT_LIST, EXPORT_FORMATS } from '../exporters/exportService';
 import { preloadRewardedAd, showRewardedAd, isRewardedAdReady } from '../services/adMobService';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
@@ -18,6 +18,7 @@ const ICONS = {
   pdf: 'document-text',
   fdx: 'code-slash',
   fountain: 'file-tray-full',
+  keyscript: 'archive-outline',
   docx: 'document',
   txt: 'text',
   html: 'globe-outline',
@@ -77,10 +78,8 @@ export function ExportSheet({ visible, onClose, onExport }) {
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={styles.wrap}>
-        <Animated.View style={[styles.backdrop, { opacity }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        </Animated.View>
+      <Animated.View style={[styles.wrap, { opacity }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <Animated.View
           style={[
@@ -99,48 +98,73 @@ export function ExportSheet({ visible, onClose, onExport }) {
             </Pressable>
           </View>
 
-          {/* Format rows — all uniform */}
+          {/* Main formats — full rows */}
           <View style={styles.list}>
-            {EXPORT_FORMAT_LIST.map((f, i) => {
+            {EXPORT_FORMAT_LIST.filter((f) => !f.compact).map((f) => {
               const sel = selected === f.id;
-              // Divider before the first compact format
-              const showDivider = i > 0 && f.compact && !EXPORT_FORMAT_LIST[i - 1].compact;
               return (
-                <View key={f.id}>
-                  {showDivider && (
-                    <View style={styles.dividerWrap}>
-                      <View style={styles.dividerLine} />
-                      <Text style={styles.dividerLabel}>More formats</Text>
-                      <View style={styles.dividerLine} />
-                    </View>
-                  )}
-                  <Pressable
-                    onPress={() => setSelected(f.id)}
-                    style={({ pressed }) => [
-                      styles.row,
-                      sel && styles.rowSelected,
-                      pressed && styles.rowPressed,
-                    ]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: sel }}
-                  >
-                    <View style={[styles.icon, sel && styles.iconSel]}>
-                      <Ionicons
-                        name={ICONS[f.id]}
-                        size={17}
-                        color={sel ? colors.surface : colors.accentDeep}
-                      />
-                    </View>
-                    <View style={styles.rowBody}>
-                      <Text style={[styles.rowTitle, sel && styles.rowTitleSel]}>{f.title}</Text>
-                      <Text style={styles.rowSub} numberOfLines={1}>{f.subtitle}</Text>
-                    </View>
-                    <Text style={styles.ext}>{f.extension}</Text>
-                    <View style={[styles.radio, sel && styles.radioSel]}>
-                      {sel && <View style={styles.radioDot} />}
-                    </View>
-                  </Pressable>
-                </View>
+                <Pressable
+                  key={f.id}
+                  onPress={() => setSelected(f.id)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    f.id === EXPORT_FORMATS.PROJECT && styles.rowProject,
+                    sel && styles.rowSelected,
+                    pressed && styles.rowPressed,
+                  ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: sel }}
+                >
+                  <View style={[styles.icon, sel && styles.iconSel]}>
+                    <Ionicons
+                      name={ICONS[f.id]}
+                      size={17}
+                      color={sel ? colors.surface : colors.accentDeep}
+                    />
+                  </View>
+                  <View style={styles.rowBody}>
+                    <Text style={[styles.rowTitle, sel && styles.rowTitleSel]}>{f.title}</Text>
+                    <Text style={styles.rowSub} numberOfLines={f.id === EXPORT_FORMATS.PROJECT ? 2 : 1}>{f.subtitle}</Text>
+                  </View>
+                  <Text style={styles.ext}>{f.extension}</Text>
+                  <View style={[styles.radio, sel && styles.radioSel]}>
+                    {sel && <View style={styles.radioDot} />}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* More formats — name-only row */}
+          <View style={styles.dividerWrap}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerLabel}>More formats</Text>
+            <View style={styles.dividerLine} />
+          </View>
+          <View style={styles.compactRow}>
+            {EXPORT_FORMAT_LIST.filter((f) => f.compact).map((f) => {
+              const sel = selected === f.id;
+              return (
+                <Pressable
+                  key={f.id}
+                  onPress={() => setSelected(f.id)}
+                  style={({ pressed }) => [
+                    styles.compactItem,
+                    sel && styles.compactItemSel,
+                    pressed && styles.compactItemPressed,
+                  ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: sel }}
+                >
+                  <Ionicons
+                    name={ICONS[f.id]}
+                    size={16}
+                    color={sel ? colors.accent : colors.accentDeep}
+                  />
+                  <Text style={[styles.compactText, sel && styles.compactTextSel]} numberOfLines={1}>
+                    {f.title}
+                  </Text>
+                </Pressable>
               );
             })}
           </View>
@@ -176,20 +200,16 @@ export function ExportSheet({ visible, onClose, onExport }) {
                 Watch Ad & Share
               </Text>
             </Pressable>
-            <Pressable style={styles.cancelBtn} onPress={onClose}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
           </View>
         </Animated.View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
 
 function useStyles() {
   return useThemedStyles((c) => ({
-    wrap: { flex: 1, justifyContent: 'flex-end' },
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
+    wrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: c.scrim },
     sheet: {
       backgroundColor: c.surface,
       borderTopLeftRadius: radius.lg,
@@ -221,6 +241,22 @@ function useStyles() {
       justifyContent: 'center',
     },
     list: { gap: spacing.xs },
+    compactRow: { flexDirection: 'row', gap: spacing.sm },
+    compactItem: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      paddingVertical: 12,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
+    },
+    compactItemSel: { backgroundColor: c.accentSoft, borderColor: c.accent },
+    compactItemPressed: { opacity: 0.7 },
+    compactText: { fontSize: 13, fontWeight: '600', color: c.ink },
+    compactTextSel: { color: c.accentDeep, fontWeight: '700' },
     dividerWrap: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -243,6 +279,7 @@ function useStyles() {
       borderColor: c.accent,
       backgroundColor: c.accentSoft,
     },
+    rowProject: { paddingVertical: 14 },
     rowPressed: { opacity: 0.8 },
     icon: {
       width: 32,
@@ -313,13 +350,6 @@ function useStyles() {
       backgroundColor: c.accent,
     },
     shareText: { fontSize: 13, fontWeight: '700', color: c.surface },
-    cancelBtn: {
-      paddingVertical: 12,
-      borderRadius: radius.pill,
-      backgroundColor: c.surfaceMuted,
-      alignItems: 'center',
-    },
-    cancelText: { fontSize: 13, fontWeight: '600', color: c.ink },
     actionBtnOff: { backgroundColor: c.surfaceMuted },
     actionTextOff: { color: c.inkFaint },
   }));

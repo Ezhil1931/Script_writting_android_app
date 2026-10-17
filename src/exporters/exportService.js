@@ -9,6 +9,12 @@ import { generateFountain } from './fountain';
 import { generateTxt } from './txt';
 import { generateHtml } from './html';
 import { generateDocx } from './docx';
+import { generateProject, PROJECT_EXTENSION } from './project';
+import { getScript } from '../db/scripts';
+import { getLocations } from '../db/locations';
+import { getProps } from '../db/props';
+import { getCharacters } from '../db/characters';
+import { getAllSceneMetadataForScript } from '../db/sceneMetadata';
 
 export const EXPORT_FORMATS = {
   PDF: 'pdf',
@@ -17,6 +23,7 @@ export const EXPORT_FORMATS = {
   DOCX: 'docx',
   TXT: 'txt',
   HTML: 'html',
+  PROJECT: PROJECT_EXTENSION,
 };
 
 export const EXPORT_FORMAT_LIST = [
@@ -42,6 +49,14 @@ export const EXPORT_FORMAT_LIST = [
     extension: '.fountain',
     subtitle: 'Plain-text screenplay format',
     description: 'Plain-text screenplay markup format.',
+    compact: false,
+  },
+  {
+    id: EXPORT_FORMATS.PROJECT,
+    title: 'Project',
+    extension: '.keyscript',
+    subtitle: 'Include script, characters, locations & props',
+    description: 'Full project file with the script, characters, locations, props and scene notes. Re-importable in Key Scripts.',
     compact: false,
   },
   {
@@ -77,6 +92,7 @@ const MIME = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   txt: 'text/plain',
   html: 'text/html',
+  keyscript: 'application/xml',
 };
 
 // Decode a base64 payload into a Uint8Array without relying on device atob.
@@ -226,6 +242,27 @@ async function shareFile(file, format) {
   });
 }
 
+// Deliver a generated cache file to the user's chosen destination. On Android
+// mode 'save' opens a folder picker via SAF; mode 'share' and every other
+// platform open the native share sheet. Returns the filename, or `null` when
+// the user dismisses the Android folder picker (a clean cancel).
+async function deliverFile(file, filename, format, mimeType, mode) {
+  if (mode === 'share') {
+    await shareFile(file, format);
+    return filename;
+  }
+
+  if (Platform.OS === 'android') {
+    const directoryUri = await pickSafDirectory();
+    if (!directoryUri) return null;
+    await saveToSafDirectory(directoryUri, file, filename, mimeType);
+    return filename;
+  }
+
+  await shareFile(file, format);
+  return filename;
+}
+
 // Generate the requested format as a file in app storage, verify it, then save
 // it to the destination the user chooses: on Android that is a folder picked
 // through SAF, everywhere else the existing native share/save sheet. An
@@ -267,23 +304,37 @@ export async function exportScript(script, blocks, format, customName, mode = 's
   }
 
   const mimeType = MIME[format] || 'application/octet-stream';
+  return deliverFile(file, filename, format, mimeType, mode);
+}
 
-  // Share mode: open the native share sheet with the cache file so the user
-  // can send it to any installed app. Runs on every platform.
-  if (mode === 'share') {
-    await shareFile(file, format);
-    return filename;
-  }
+// Export the whole project (screenplay + characters, locations, props and
+// per-scene metadata) as a single .keyscript file. `db` is the SQLite context;
+// `blocks` is the current editor snapshot (falls back to the stored script).
+export async function exportProject(db, scriptId, blocks, customName, mode = 'save') {
+  const script = await getScript(db, scriptId);
+  if (!script) throw new Error('Script not found.');
 
-  // Android: let the user pick the destination folder and write the file there.
-  if (Platform.OS === 'android') {
-    const directoryUri = await pickSafDirectory();
-    if (!directoryUri) return null;
-    await saveToSafDirectory(directoryUri, file, filename, mimeType);
-    return filename;
-  }
+  const content = blocks && blocks.length ? blocks : script.content;
 
-  // iOS and other platforms keep the existing share sheet behaviour.
-  await shareFile(file, format);
-  return filename;
+  const [locations, props, characters] = await Promise.all([
+    getLocations(db, scriptId),
+    getProps(db, scriptId),
+    getCharacters(db, scriptId),
+  ]);
+
+  const metadata = await getAllSceneMetadataForScript(db, scriptId);
+  const scenes = Object.keys(metadata).map((sceneId) => ({
+    sceneId,
+    locationId: metadata[sceneId].locationId,
+    propIds: metadata[sceneId].propIds,
+    notes: metadata[sceneId].notes,
+  }));
+
+  const xml = generateProject({ script, blocks: content, characters, locations, props, scenes });
+
+  const raw = sanitizeFilename(customName ?? script.title);
+  const base = raw.replace(/\.keyscript$/i, '') || 'Untitled';
+  const filename = `${base}.${PROJECT_EXTENSION}`;
+  const file = writeTextFile(filename, xml);
+  return deliverFile(file, filename, PROJECT_EXTENSION, MIME[PROJECT_EXTENSION], mode);
 }
