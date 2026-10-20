@@ -1,21 +1,7 @@
-ypeError: Cannot read properties of undefined (reading 'exists')
-    at DependencyGraph.doesFileExist (D:\C_program\1_Concepts\script_app\node_modules\metro\src\node-haste\DependencyGraph.js:291:29)
-    at D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:449:32
-    at getAsset (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Assets.js:237:10)
-    at async Server._processSingleAssetRequest (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:443:20)
-    at async Server._processRequest (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:550:7)
-TypeError: Cannot read properties of undefined (reading 'exists')
-    at DependencyGraph.doesFileExist (D:\C_program\1_Concepts\script_app\node_modules\metro\src\node-haste\DependencyGraph.js:291:29)
-    at D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:449:32
-    at getAsset (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Assets.js:237:10)
-    at async Server._processSingleAssetRequest (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:443:20)
-    at async Server._processRequest (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:550:7)
-TypeError: Cannot read properties of undefined (reading 'exists')
-    at DependencyGraph.doesFileExist (D:\C_program\1_Concepts\script_app\node_modules\metro\src\node-haste\DependencyGraph.js:291:29)
-    at D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:449:32
-    at getAsset (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Assets.js:237:10)
-    at async Server._processSingleAssetRequest (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:443:20)
-    at async Server._processRequest (D:\C_program\1_Concepts\script_app\node_modules\metro\src\Server.js:550:7)
+Please update our Expo React Native script-writing app to optimize performance for large scripts, ensuring all existing features continue to work seamlessly. 
 
-
-
+Please implement the following changes:
+1. Instant Navigation & Deferred Loading: When the user taps the "Open Script" button, transition to the main script editing screen instantly. Show a clean loading state/animation inside the typing/editor area while the script data loads asynchronously afterwards, eliminating screen overlap or freezing glitches.
+2. Text Virtualization: Implement text virtualization for the editor to ensure smooth scrolling and high performance even with massive script files.
+3. Chunked Loading & Infinite Scrolling (Lazy Loading): Load the script in chunks. Pre-load the next batch of text *just before* the user scrolls near the bottom so they never hit a blank wall or experience lag.
+4. Accurate Scrollbar: Ensure the scrollbar size accurately reflects the total length and line count of the entire script from the start, rather than just the currently loaded chunk, so users always know how much content remains.

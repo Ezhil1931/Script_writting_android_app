@@ -2,6 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   AppState,
@@ -51,6 +52,19 @@ const SAVE_DELAY = 500;
 const PAGE_MAX_WIDTH = 460;
 const TOOLBAR_HEIGHT = 56;
 
+// Performance tuning for very large scripts. Only a window ("prefix") of the
+// blocks array is actually mounted at once: the editor starts with the first
+// RENDER_CHUNK blocks and mounts more on demand as the user scrolls toward the
+// bottom. PRELOAD_ROWS is how many rows before the end of the mounted window we
+// start loading the next batch, so the next lines are ready before they come
+// into view (no blank wall, no lag).
+const RENDER_CHUNK = 30;
+const PRELOAD_ROWS = 12;
+// Height estimate (px) for one not-yet-measured block, used only to give the
+// custom scrollbar a sensible total length for the parts of the script that
+// have not been laid out yet.
+const EST_ROW_HEIGHT = 30;
+
 // In scene-only mode the editor shows a single scene: its Scene Heading plus
 // everything up to the next Scene Heading. These helpers slice that scene out
 // and re-merge it back into the full screenplay so edits persist in place
@@ -98,6 +112,16 @@ export default function EditorScreen() {
   const [sceneDetailsExpanded, setSceneDetailsExpanded] = useState(false);
   const toggleSceneDetails = useCallback(() => setSceneDetailsExpanded((v) => !v), []);
   const [focusedIndex, setFocusedIndex] = useState(0);
+  // How many blocks are actually mounted in the editor. Starts with the first
+  // chunk and grows as the user scrolls near the bottom, so a huge script is
+  // rendered lazily while every feature that works on the full array (save,
+  // undo, characters, scene navigation, search) still sees all blocks.
+  const [renderCount, setRenderCount] = useState(RENDER_CHUNK);
+  // True once the script's blocks have been loaded from the database and put
+  // into the store. Until then the editing area shows a loading state instead
+  // of the ("Tap here and start typing…") empty state, which only makes sense
+  // for a genuinely empty script.
+  const [loaded, setLoaded] = useState(false);
   // Scene viewed via the Up/Down arrows. Kept separate from focus so jumping
   // between scenes never moves the cursor; cleared once a block is focused.
   const [navSceneId, setNavSceneId] = useState(null);
@@ -132,6 +156,21 @@ export default function EditorScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
+  // Geometry for the custom scrollbar (requirement: the scrollbar must reflect
+  // the WHOLE script from the start, not just the mounted window). `track` is
+  // the visible height of the bar, `thumb` the thumb height, and `maxScroll`
+  // the estimated total scrollable range for the full script.
+  const [scrollBar, setScrollBar] = useState({ track: 0, thumb: 0, maxScroll: 1 });
+  // Animated scroll offset that drives the thumb position without re-rendering
+  // the editor on every scroll frame. A stable Animated.Value lives in state so
+  // it is created exactly once and is safe to read during render.
+  const [scrollThumbOffset] = useState(() => new Animated.Value(0));
+  // Ref mirror of the scrollbar geometry so the scroll handler can read it
+  // without being re-created on every geometry change.
+  const scrollBarRef = useRef(scrollBar);
+  useEffect(() => {
+    scrollBarRef.current = scrollBar;
+  }, [scrollBar]);
   // True while the soft keyboard is on screen, taken straight from Keyboard
   // Controller. Used to re-frame the focused block once the editing area has
   // resized; no keyboard height is read or calculated here.
@@ -183,6 +222,16 @@ export default function EditorScreen() {
           : working.map((b, i) => (i === 0 ? { ...b, type: ELEMENTS.SCENE_HEADING } : b))
         : working;
       resetHistory(initial);
+      // Mark loading as done and size the initial mounted window. Normally it is
+      // the first chunk, but if a deep-linked block (?focus=) lies further down
+      // we mount up to and including it so its row exists to be scrolled to.
+      const focusIdx = focusBlockRef.current
+        ? working.findIndex((b) => b.id === focusBlockRef.current)
+        : -1;
+      setRenderCount(
+        focusIdx >= 0 ? Math.min(working.length, focusIdx + RENDER_CHUNK) : RENDER_CHUNK
+      );
+      setLoaded(true);
       // Focus the first line once its row lays out, reusing the same deferred
       // focus path used after pressing Enter, so no hardcoded delay is needed.
       if (blankNew) pendingFocusIdRef.current = initial[0]?.id ?? null;
@@ -310,6 +359,9 @@ export default function EditorScreen() {
       `enter:${index}:${nextSeq()}`
     );
     setFocusedIndex(newIndex);
+    // Make sure the just-inserted line is inside the mounted window, otherwise
+    // it would not render and the caret could not move to it.
+    ensureRendered(newIndex);
     // Defer focusing the new line until it has actually been laid out. If we
     // focus right away the native ScrollView can scroll to a stale (wrong)
     // position of the just-mounted input, causing the jump to the top. The
@@ -414,6 +466,21 @@ export default function EditorScreen() {
   const goToSceneAt = (index) => {
     if (index == null || index < 0 || index >= blocks.length) return;
     setNavSceneId(blocks[index]?.id ?? null);
+    // A scene beyond the mounted window must be mounted before we can scroll to
+    // it; defer the scroll until its row has been laid out.
+    if (index >= renderCount) {
+      ensureRendered(index);
+      const attempt = (tries) => {
+        const y = blockYs.current[index];
+        if (y != null) {
+          scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
+        } else if (tries > 0) {
+          setTimeout(() => attempt(tries - 1), 50);
+        }
+      };
+      setTimeout(() => attempt(6), 60);
+      return;
+    }
     const y = blockYs.current[index];
     if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
   };
@@ -435,6 +502,89 @@ export default function EditorScreen() {
 
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
   const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.SCENE_HEADING;
+
+  // Only the first `renderCount` blocks are mounted. Because the window is
+  // always a prefix of the array, no gap is ever left in the list and every
+  // existing feature (focus, caret, keepBlockVisible, scene nav, search) uses
+  // the same real indices as before.
+  const mountedBlocks = useMemo(
+    () => (renderCount >= blocks.length ? blocks : blocks.slice(0, renderCount)),
+    [blocks, renderCount]
+  );
+
+  // Grow the mounted window by one chunk, capped at the total block count.
+  const loadMore = useCallback(() => {
+    setRenderCount((n) => (n >= blocks.length ? n : Math.min(blocks.length, n + RENDER_CHUNK)));
+  }, [blocks.length]);
+
+  // Make sure a given block index is mounted (used before jumping/scrolling to
+  // a scene, a search match or a deep-linked block that lies past the current
+  // window), so the target row exists and can be laid out + scrolled to.
+  const ensureRendered = useCallback(
+    (index) => {
+      if (index == null || index < 0) return;
+      setRenderCount((n) => (n > index ? n : Math.min(blocks.length, index + RENDER_CHUNK)));
+    },
+    [blocks.length]
+  );
+
+  // Geometry of the custom scrollbar. The track is the viewport height; the
+  // thumb height is proportional to how much of the WHOLE script is currently
+  // visible. Because only a prefix of a very large script is mounted, the
+  // measured content height is extended by an estimate for every block that is
+  // not mounted yet, so the bar is sized for the entire script from the start.
+  const recomputeScrollBar = useCallback(() => {
+    const vh = viewportHRef.current;
+    const measured = contentHRef.current;
+    const remaining = Math.max(0, blocks.length - renderCount);
+    const estimatedTotal = measured + remaining * EST_ROW_HEIGHT;
+    const track = vh;
+    if (track <= 0 || estimatedTotal <= 0) {
+      setScrollBar({ track: 0, thumb: 0, maxScroll: 1 });
+      return;
+    }
+    const maxScroll = Math.max(1, estimatedTotal - vh);
+    // Thumb never smaller than a grabbable size and never bigger than the track.
+    const thumb = Math.max(28, Math.min(track, (vh / estimatedTotal) * track));
+    setScrollBar((prev) =>
+      prev.track === track && Math.abs(prev.thumb - thumb) < 0.5 && prev.maxScroll === maxScroll
+        ? prev
+        : { track, thumb, maxScroll }
+    );
+  }, [blocks.length, renderCount]);
+
+  // Keep the scrollbar geometry in sync whenever the mounted window grows, a
+  // script loads, or the viewport/content size changes.
+  useEffect(() => {
+    recomputeScrollBar();
+  }, [recomputeScrollBar, loaded, keyboardHeight]);
+
+  // Load the next batch just *before* the user reaches the bottom of the
+  // mounted window, so new lines are ready before they scroll into view.
+  const handleEditorScroll = useCallback(
+    (e) => {
+      const y = e.nativeEvent.contentOffset.y;
+      scrollYRef.current = y;
+      // Move the custom scrollbar thumb. It is positioned against the estimated
+      // full-script length so it always shows how much of the whole script
+      // remains, even while only part of it is mounted.
+      const { track, thumb, maxScroll } = scrollBarRef.current;
+      if (track > 0 && thumb > 0) {
+        const travel = Math.max(0, track - thumb);
+        const offset = Math.min(travel, Math.max(0, (y / maxScroll) * travel));
+        scrollThumbOffset.setValue(offset);
+      }
+      const vh = viewportHRef.current;
+      const ch = contentHRef.current;
+      // Distance from the bottom of the content, in pixels. When the user is
+      // within roughly PRELOAD_ROWS rows of the end (or the content is shorter
+      // than the viewport), mount the next chunk.
+      const remaining = ch - (y + vh);
+      const trigger = Math.max(200, PRELOAD_ROWS * EST_ROW_HEIGHT);
+      if (remaining <= trigger) loadMore();
+    },
+    [loadMore, scrollThumbOffset]
+  );
 
   // The Script Elements toolbar element. Rendered in one of two holders below:
   // inside a KeyboardStickyView while typing in the editor (so it rides above
@@ -597,9 +747,24 @@ export default function EditorScreen() {
     if (!searchVisible || searchMatches.length === 0) return;
     const m = searchMatches[safeActiveMatch];
     if (!m) return;
+    // A match past the mounted window must be mounted before it can be scrolled
+    // to; mount it and retry until its row has been laid out.
+    if (m.blockIndex >= renderCount) {
+      ensureRendered(m.blockIndex);
+      const attempt = (tries) => {
+        const y = blockYs.current[m.blockIndex];
+        if (y != null) {
+          scrollRef.current?.scrollTo({ y: Math.max(0, y - 100), animated: true });
+        } else if (tries > 0) {
+          setTimeout(() => attempt(tries - 1), 50);
+        }
+      };
+      setTimeout(() => attempt(6), 60);
+      return;
+    }
     const y = blockYs.current[m.blockIndex];
     if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 100), animated: true });
-  }, [searchVisible, searchMatches, safeActiveMatch]);
+  }, [searchVisible, searchMatches, safeActiveMatch, renderCount, ensureRendered]);
 
   const formatLabelSafe = (format) => {
     switch (format) {
@@ -805,24 +970,29 @@ export default function EditorScreen() {
           keyboardDismissMode="interactive"
           contentInset={{ bottom: TOOLBAR_HEIGHT }}
           scrollIndicatorInsets={{ bottom: TOOLBAR_HEIGHT }}
+          showsVerticalScrollIndicator={false}
           onLayout={(e) => {
             viewportHRef.current = e.nativeEvent.layout.height;
+            recomputeScrollBar();
           }}
           onContentSizeChange={(_w, h) => {
             contentHRef.current = h;
+            recomputeScrollBar();
           }}
-          onScroll={(e) => {
-            scrollYRef.current = e.nativeEvent.contentOffset.y;
-          }}
+          onScroll={handleEditorScroll}
           scrollEventThrottle={16}
         >
           <View style={[styles.page, { width: pageWidth }]}>
-            {blocks.length === 0 ? (
+            {!loaded ? (
+              <View style={styles.editorLoading}>
+                <ActivityIndicator color={colors.accent} />
+              </View>
+            ) : blocks.length === 0 ? (
               <Pressable onPress={() => changeElement(ELEMENTS.SCENE_HEADING)} style={styles.startEmpty}>
                 <Text style={styles.startEmptyText}>Tap here and start typing…</Text>
               </Pressable>
             ) : (
-              blocks.map((block, index) => (
+              mountedBlocks.map((block, index) => (
                 <BlockRow
                   key={block.id}
                   block={block}
@@ -857,6 +1027,26 @@ onLayout={(y, h) => {
             )}
           </View>
         </KeyboardAwareScrollView>
+
+        {/* Custom scrollbar. The native indicator only knows about the blocks
+            that are mounted, so with a lazily loaded huge script it would
+            understate the length. This bar is sized from the WHOLE script (its
+            thumb shrinks as the estimated total grows) and its thumb is driven
+            by the animated scroll offset on the UI thread, so it stays accurate
+            and cheap. Hidden while a dialog/popup owns the keyboard. */}
+        {loaded && blocks.length > 0 && scrollBar.track > 0 && !dialogOpen && !hideToolbar ? (
+          <View
+            pointerEvents="none"
+            style={[styles.scrollBarTrack, { height: scrollBar.track, bottom: TOOLBAR_HEIGHT }]}
+          >
+            <Animated.View
+              style={[
+                styles.scrollBarThumb,
+                { height: scrollBar.thumb, transform: [{ translateY: scrollThumbOffset }] },
+              ]}
+            />
+          </View>
+        ) : null}
 
         {/* Keeps the Script Elements toolbar above the keyboard on every platform
             and screen size. Keyboard Controller drives the vertical position from
@@ -1266,6 +1456,24 @@ const styles = StyleSheet.create({
     fontFamily: SCREENPLAY_FORMATS[ELEMENTS.ACTION].fontFamily,
     fontSize: 12,
     color: colors.editorMuted,
+  },
+  editorLoading: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Custom scrollbar overlay, pinned to the right edge of the editing area.
+  scrollBarTrack: {
+    position: 'absolute',
+    right: 2,
+    width: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+  },
+  scrollBarThumb: {
+    width: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.inkMuted,
   },
   blockRow: {
     width: '100%',

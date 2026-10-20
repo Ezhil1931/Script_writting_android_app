@@ -10,9 +10,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { EXPORT_FORMAT_LIST, EXPORT_FORMATS } from '../exporters/exportService';
-import { preloadRewardedAd, showRewardedAd, isRewardedAdReady } from '../services/adMobService';
+import { preloadRewardedAd, showRewardedAd, waitForRewardedAd } from '../services/adMobService';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
+
+// Rewarded-ad gate for exports. Set to true to re-enable the ad gate and the
+// "Watch Ad & Save/Share" flow (one-line revert, nothing else to change).
+const REWARDED_AD_ENABLED = false;
 
 const ICONS = {
   pdf: 'document-text',
@@ -29,6 +33,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
   const styles = useStyles();
   const [selected, setSelected] = useState(null);
   const [mounted, setMounted] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [translateY] = useState(() => new Animated.Value(300));
   const [opacity] = useState(() => new Animated.Value(0));
   const insets = useSafeAreaInsets();
@@ -37,6 +42,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
     if (!visible) return;
     const raf = requestAnimationFrame(() => {
       setSelected(null);
+      setExporting(false);
       setMounted(true);
       preloadRewardedAd();
       translateY.setValue(300);
@@ -63,11 +69,21 @@ export function ExportSheet({ visible, onClose, onExport }) {
   if (!mounted) return null;
 
   const startExport = async (mode) => {
-    if (!selected) return;
-    if (isRewardedAdReady()) {
-      await showRewardedAd();
+    if (!selected || exporting) return;
+    if (!REWARDED_AD_ENABLED) {
+      onExport(selected, mode);
+      return;
     }
-    onExport(selected, mode);
+    setExporting(true);
+    try {
+      // The ad may still be loading when the user taps - give it a short
+      // window instead of silently exporting without it.
+      const ready = await waitForRewardedAd(5000);
+      if (ready) await showRewardedAd();
+      onExport(selected, mode);
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -173,31 +189,31 @@ export function ExportSheet({ visible, onClose, onExport }) {
           <Text style={styles.adHeading}>Watch a short video ad to export your file.</Text>
           <View style={styles.actions}>
             <Pressable
-              style={[styles.saveBtn, !selected && styles.actionBtnOff]}
-              disabled={!selected}
+              style={[styles.saveBtn, (!selected || exporting) && styles.actionBtnOff]}
+              disabled={!selected || exporting}
               onPress={() => startExport('save')}
             >
               <Ionicons
                 name="download-outline"
                 size={17}
-                color={selected ? colors.surface : colors.inkFaint}
+                color={selected && !exporting ? colors.surface : colors.inkFaint}
               />
-              <Text style={[styles.saveText, !selected && styles.actionTextOff]}>
-                Watch Ad & Save
+              <Text style={[styles.saveText, (!selected || exporting) && styles.actionTextOff]}>
+                {exporting ? 'Loading ad…' : 'Watch Ad & Save'}
               </Text>
             </Pressable>
             <Pressable
-              style={[styles.shareBtn, !selected && styles.actionBtnOff]}
-              disabled={!selected}
+              style={[styles.shareBtn, (!selected || exporting) && styles.actionBtnOff]}
+              disabled={!selected || exporting}
               onPress={() => startExport('share')}
             >
               <Ionicons
                 name="share-social-outline"
                 size={17}
-                color={selected ? colors.surface : colors.inkFaint}
+                color={selected && !exporting ? colors.surface : colors.inkFaint}
               />
-              <Text style={[styles.shareText, !selected && styles.actionTextOff]}>
-                Watch Ad & Share
+              <Text style={[styles.shareText, (!selected || exporting) && styles.actionTextOff]}>
+                {exporting ? 'Loading ad…' : 'Watch Ad & Share'}
               </Text>
             </Pressable>
           </View>

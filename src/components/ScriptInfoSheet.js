@@ -1,206 +1,228 @@
 import { useEffect, useState } from 'react';
-import {
-  Animated,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKeyboardState } from 'react-native-keyboard-controller';
+import { Animated, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { KeyboardScrollView } from './KeyboardScrollView';
-import { radius, spacing } from '../theme/colors';
+import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
+import { radius, spacing, shadow } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
-// Bottom sheet for editing a script's information (title, description,
-// author). Slides up from the bottom like the export sheet so it never sits
-// awkwardly inside the page layout.
+// Script information popup (title, description, author). Mirrors the filename
+// dialog exactly (center modal, fade + scale animation, icon, captioned inputs,
+// Cancel/Save buttons) so its keyboard behavior matches that proven dialog: the
+// card rests just above the keyboard instead of being pushed to the top.
 export function ScriptInfoSheet({ visible, title, description, author, onChangeTitle, onChangeDescription, onChangeAuthor, onCancel, onSave }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const [fade] = useState(() => new Animated.Value(0));
+  const [scale] = useState(() => new Animated.Value(0.92));
   const [mounted, setMounted] = useState(false);
-  const [opacity] = useState(() => new Animated.Value(0));
-  const [translateY] = useState(() => new Animated.Value(320));
-  const { height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardState((state) => state.height);
-  // Android resizes the modal window with the keyboard, so the sheet already
-  // rides above it. Adding our own padding there fights that resize and makes
-  // the sheet jump up then snap back. iOS does not resize the modal, so the
-  // sheet has to be pushed up by hand.
-  const kbFill = Platform.OS === 'ios' ? keyboardHeight : 0;
+  // Same measuring trick as FilenameDialog: the dialog never resizes with the
+  // keyboard, so the KAV derives its offset from the dialog's own height, which
+  // is always in the same coordinate space as the card. This keeps the card
+  // stopped just above the keyboard no matter what the main window reports.
+  const { height: screenHeight } = useWindowDimensions();
+  const [dialogH, setDialogH] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
     const raf = requestAnimationFrame(() => {
       setMounted(true);
-      opacity.stopAnimation();
-      translateY.stopAnimation();
+      fade.setValue(0);
+      scale.setValue(0.92);
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 0, duration: 240, useNativeDriver: true }),
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
       ]).start();
     });
     return () => cancelAnimationFrame(raf);
-  }, [visible, opacity, translateY]);
+  }, [visible, fade, scale]);
 
   useEffect(() => {
     if (visible || !mounted) return;
-    const raf = requestAnimationFrame(() => {
-      opacity.stopAnimation();
-      translateY.stopAnimation();
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 320, duration: 180, useNativeDriver: true }),
-      ]).start(() => setMounted(false));
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) setMounted(false);
     });
-    return () => cancelAnimationFrame(raf);
-  }, [visible, mounted, opacity, translateY]);
+  }, [visible, mounted, fade, scale]);
 
-  if (!visible && !mounted) return null;
+  const canSave = typeof title === 'string' && title.trim().length > 0;
 
   return (
     <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
-      <Animated.View style={[styles.sheetAnchor, { opacity, paddingBottom: kbFill }]}>
+      {/* Full-screen scrim: direct child of the Modal so it always fills the
+          entire screen (including the status-bar area), no matter the keyboard. */}
+      <Animated.View
+        style={[styles.dialogBackdrop, { opacity: fade }]}
+        onLayout={(e) => setDialogH(e.nativeEvent.layout.height)}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-        <Animated.View
-          style={[
-            styles.sheet,
-            { transform: [{ translateY }], maxHeight: Math.min(height * 0.85, height - kbFill - insets.top - 8) },
-          ]}
+        <KeyboardAvoidingView
+          behavior="padding"
+          automaticOffset
+          keyboardVerticalOffset={dialogH > 0 ? screenHeight - dialogH + spacing.sm : 0}
+          pointerEvents="box-none"
+          style={styles.keyboardArea}
         >
-          <View style={styles.header}>
-            <Text style={styles.title}>Script information</Text>
-            <Pressable onPress={onCancel} hitSlop={10} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color={colors.ink} />
-            </Pressable>
-          </View>
-          <KeyboardScrollView
-            enabled={false}
-            style={styles.formScroll}
-            contentContainerStyle={styles.formContent}
-            keyboardShouldPersistTaps="handled"
-            bounces={false}
-          >
+          <Animated.View style={[styles.dialogCard, { transform: [{ scale }] }]}>
+            <View style={styles.dialogIcon}>
+              <Ionicons name="create-outline" size={24} color={colors.accent} />
+            </View>
+            <Text style={styles.dialogTitle}>Script information</Text>
+            <Text style={styles.dialogMessage}>Edit the title, description and author for this script.</Text>
+            <Text style={styles.dialogLabel}>Title *</Text>
             <TextInput
-              style={[styles.input, styles.spacer]}
+              style={styles.dialogInput}
               value={title}
               onChangeText={onChangeTitle}
-              placeholder="Title *"
-              placeholderTextColor={colors.inkFaint}
+              autoCorrect={false}
+              placeholder="Title"
+              placeholderTextColor={colors.editorMuted}
+              selectionColor={colors.selection}
             />
-            <Text style={styles.label}>Description</Text>
+            <Text style={styles.dialogLabel}>Description</Text>
             <TextInput
-              style={[styles.input, styles.multiline, styles.spacer]}
+              style={[styles.dialogInput, styles.dialogInputMultiline]}
               value={description}
               onChangeText={onChangeDescription}
-              placeholder="Script description…"
-              placeholderTextColor={colors.inkFaint}
               multiline
-              numberOfLines={3}
+              placeholder="Script description…"
+              placeholderTextColor={colors.editorMuted}
+              selectionColor={colors.selection}
             />
-            <Text style={styles.label}>Author (optional)</Text>
-            <TextInput style={styles.input} value={author} onChangeText={onChangeAuthor} placeholder="Written by…" placeholderTextColor={colors.inkFaint} />
-          </KeyboardScrollView>
-
-          <View style={styles.actions}>
-            <Pressable style={styles.cancelBtn} onPress={onCancel}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable style={styles.saveBtn} onPress={onSave}>
-              <Text style={styles.saveText}>Save</Text>
-            </Pressable>
-          </View>
-        </Animated.View>
+            <Text style={styles.dialogLabel}>Author (optional)</Text>
+            <TextInput
+              style={styles.dialogInput}
+              value={author}
+              onChangeText={onChangeAuthor}
+              autoCorrect={false}
+              placeholder="Written by…"
+              placeholderTextColor={colors.editorMuted}
+              selectionColor={colors.selection}
+              returnKeyType="done"
+              onSubmitEditing={() => canSave && onSave()}
+            />
+            <View style={styles.dialogActions}>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onCancel}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.dialogBtn, styles.dialogSaveBtn, pressed && styles.dialogBtnPressed]}
+                onPress={onSave}
+                disabled={!canSave}
+                accessibilityRole="button"
+              >
+                <Text style={styles.dialogSaveText}>Save</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        </KeyboardAvoidingView>
       </Animated.View>
     </Modal>
   );
 }
 
 function useStyles() {
-  const insets = useSafeAreaInsets();
   return useThemedStyles((c) => ({
-    sheetAnchor: { flex: 1, justifyContent: 'flex-end', backgroundColor: c.scrim },
-    formScroll: { flexShrink: 1 },
-    formContent: { flexGrow: 1, paddingBottom: spacing.sm },
-    sheet: {
-      backgroundColor: c.surface,
-      borderTopLeftRadius: radius.lg,
-      borderTopRightRadius: radius.lg,
-      paddingTop: spacing.lg,
-      paddingHorizontal: spacing.lg,
-      paddingBottom: Math.max(insets.bottom, spacing.md),
-      width: '100%',
-      alignSelf: 'flex-end',
-    },
-    header: {
-      flexDirection: 'row',
+    keyboardArea: {
+      alignSelf: 'stretch',
       alignItems: 'center',
-      justifyContent: 'space-between',
+    },
+    dialogBackdrop: {
+      flex: 1,
+      backgroundColor: c.scrim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    dialogCard: {
+      width: '100%',
+      maxWidth: 360,
+      backgroundColor: c.surface,
+      borderRadius: radius.lg,
+      padding: spacing.xl,
+      alignItems: 'center',
+      ...shadow.card,
+      shadowOpacity: 0.18,
+      shadowRadius: 20,
+      elevation: 12,
+    },
+    dialogIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: radius.pill,
+      backgroundColor: c.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
       marginBottom: spacing.md,
     },
-    title: {
+    dialogTitle: {
       fontSize: 18,
       fontWeight: '700',
       color: c.ink,
+      textAlign: 'center',
+      marginBottom: spacing.sm,
     },
-    closeBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: radius.pill,
-      backgroundColor: c.surfaceMuted,
-      alignItems: 'center',
-      justifyContent: 'center',
+    dialogMessage: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: c.inkMuted,
+      textAlign: 'center',
+      marginBottom: spacing.lg,
     },
-    label: {
+    dialogLabel: {
+      alignSelf: 'flex-start',
       fontSize: 12,
       fontWeight: '600',
       color: c.inkMuted,
-      marginTop: spacing.md,
       marginBottom: 6,
     },
-    spacer: {
-      marginTop: spacing.md,
-    },
-    input: {
-      backgroundColor: c.background,
+    dialogInput: {
+      width: '100%',
+      backgroundColor: c.surfaceMuted,
       borderRadius: radius.md,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.line,
       paddingHorizontal: spacing.md,
-      paddingVertical: 10,
+      paddingVertical: 12,
       fontSize: 15,
       color: c.ink,
+      marginBottom: spacing.md,
     },
-    multiline: {
-      minHeight: 80,
+    dialogInputMultiline: {
+      minHeight: 72,
       textAlignVertical: 'top',
     },
-    actions: {
+    dialogActions: {
       flexDirection: 'row',
-      gap: spacing.md,
-      marginTop: spacing.lg,
+      width: '100%',
+      gap: spacing.sm,
+      marginTop: spacing.sm,
     },
-    cancelBtn: {
+    dialogBtn: {
       flex: 1,
+      alignItems: 'center',
+      borderRadius: radius.md,
+      paddingVertical: 12,
+    },
+    dialogBtnPressed: { opacity: 0.85 },
+    dialogCancelBtn: {
       backgroundColor: c.surfaceMuted,
-      borderRadius: radius.pill,
-      paddingVertical: 12,
-      alignItems: 'center',
     },
-    cancelText: { fontSize: 15, fontWeight: '600', color: c.ink },
-    saveBtn: {
-      flex: 1,
-      backgroundColor: c.ink,
-      borderRadius: radius.pill,
-      paddingVertical: 12,
-      alignItems: 'center',
+    dialogCancelText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.ink,
     },
-    saveText: { fontSize: 15, fontWeight: '700', color: c.surface },
+    dialogSaveBtn: {
+      backgroundColor: c.accent,
+    },
+    dialogSaveText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.surface,
+    },
   }));
 }

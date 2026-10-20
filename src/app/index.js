@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
@@ -30,6 +30,10 @@ export default function HomeScreen() {
   const [infoAuthor, setInfoAuthor] = useState('');
   const [expandedId, setExpandedId] = useState(null);
   const { width } = useWindowDimensions();
+  // The "+ New Script" button is pinned to the screen bottom (outside the
+  // keyboard-avoiding area), so while the keyboard is up it would sit on top of
+  // the keyboard and appear to jump up. Hide it until the keyboard closes.
+  const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const contentWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.md * 2);
 
   const toggleExpanded = useCallback((id) => {
@@ -142,11 +146,13 @@ export default function HomeScreen() {
         />
       </KeyboardAvoidingView>
 
-      <View style={styles.fabStack}>
-        <Pressable style={styles.fab} onPress={() => router.push('/new-script')}>
-          <Text style={styles.fabText}>+ New Script</Text>
-        </Pressable>
-      </View>
+      {keyboardVisible ? null : (
+        <View style={styles.fabStack}>
+          <Pressable style={styles.fab} onPress={() => router.push('/new-script')}>
+            <Text style={styles.fabText}>+ New Script</Text>
+          </Pressable>
+        </View>
+      )}
 
       <ConfirmDialog
         visible={!!trashTarget}

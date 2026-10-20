@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
@@ -11,7 +12,15 @@ import { DATABASE_NAME, migrateDbIfNeeded } from '../db/database';
 import { purgeExpiredTrash } from '../db/scripts';
 import { purgeExpiredSceneTrash } from '../db/scenes';
 import { courierFonts, FONT_REGULAR } from '../theme/fonts';
+import { preloadRewardedAd } from '../services/adMobService';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
+
+// Keep the native splash up until the JS "splash" (same black background +
+// logo, plus the app name) is painted and the fonts are ready. Without this the
+// OS hides the native splash on its own and the JS splash appears right after,
+// which reads as two separate splash screens. Hiding it in one coordinated
+// place turns the two into a single continuous splash.
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // React Native 0.86 marks InteractionManager deprecated: reading it from the
 // 'react-native' export logs a dev-only warning through that entry point's
@@ -70,11 +79,16 @@ function Startup() {
   useEffect(() => {
     purgeExpiredTrash(db).catch(() => {});
     purgeExpiredSceneTrash(db).catch(() => {});
+    // Warm the rewarded ad up at launch so it is already loaded by the time
+    // the user reaches the export sheet. No-op in Expo Go (no native module).
+    preloadRewardedAd();
   }, [db]);
   return null;
 }
 
-function SplashView({ showTitle }) {
+// Full-screen splash showing the logo + app name on a black background. Shown
+// until the bundled font is ready, then the app takes over.
+function SplashView() {
   return (
     <View
       style={{
@@ -89,23 +103,18 @@ function SplashView({ showTitle }) {
         style={{ width: 180, height: 180 }}
         resizeMode="contain"
       />
-      {/* The title is rendered only once the bundled Courier Prime font has
-          finished loading, so the splash text always uses the real
-          CourierPrime-Regular face from assets instead of a system fallback. */}
-      {showTitle ? (
-        <Text
-          style={{
-            position: 'absolute',
-            bottom: 56,
-            color: '#FFFFFF',
-            fontSize: 22,
-            fontFamily: FONT_REGULAR,
-            letterSpacing: 1,
-          }}
-        >
-          Key Scripts
-        </Text>
-      ) : null}
+      <Text
+        style={{
+          position: 'absolute',
+          bottom: 56,
+          color: '#FFFFFF',
+          fontSize: 22,
+          fontFamily: FONT_REGULAR,
+          letterSpacing: 1,
+        }}
+      >
+        Key Scripts
+      </Text>
     </View>
   );
 }
@@ -136,30 +145,6 @@ function App() {
   );
 }
 
-const SPLASH_MIN_MS = 1200;
-
-function Shell() {
-  const [fontsLoaded] = useFonts(courierFonts);
-  const [splashElapsed, setSplashElapsed] = useState(false);
-
-  useEffect(() => {
-    // Start the minimum splash time only after the font has loaded, so the
-    // Courier Prime title is actually shown (and never flashes a fallback).
-    if (!fontsLoaded) return;
-    const t = setTimeout(() => setSplashElapsed(true), SPLASH_MIN_MS);
-    return () => clearTimeout(t);
-  }, [fontsLoaded]);
-
-  if (!fontsLoaded || !splashElapsed) return <SplashView showTitle={fontsLoaded} />;
-
-  return (
-    <>
-      <Startup />
-      <App />
-    </>
-  );
-}
-
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -178,5 +163,46 @@ export default function RootLayout() {
         </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
+  );
+}
+
+function Shell() {
+  const [fontsLoaded] = useFonts(courierFonts);
+  // Bundled fonts normally resolve on the very first frame, so without a
+  // minimum duration the native splash is hidden immediately and never becomes
+  // visible in a fast release build (it reads as "no splash at all"). Keep the
+  // splash up for at least this long, then hide as soon as fonts are ready.
+  const [minElapsed, setMinElapsed] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setMinElapsed(true), 1200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const ready = fontsLoaded && minElapsed;
+
+  useEffect(() => {
+    // Dismiss the native splash once the JS splash (logo + app name) and fonts
+    // are ready so the launch reads as a single splash. A fail-safe timer also
+    // hides it after a short delay, so the app can never get stuck behind the
+    // native splash even if fonts take too long.
+    if (!ready) return;
+    SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  useEffect(() => {
+    const failSafe = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    }, 5000);
+    return () => clearTimeout(failSafe);
+  }, []);
+
+  if (!ready) return <SplashView />;
+
+  return (
+    <>
+      <Startup />
+      <App />
+    </>
   );
 }

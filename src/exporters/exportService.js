@@ -206,6 +206,32 @@ async function removeConflictingSafFile(directoryUri, filename) {
   }
 }
 
+// Extensions Android's document providers can derive from the MIME types this
+// app exports. Used by safCreateMimeType below.
+const MIME_EXTENSIONS = {
+  'application/pdf': 'pdf',
+  'application/xml': 'xml',
+  'text/plain': 'txt',
+  'text/html': 'html',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+};
+
+// Pick the MIME type used when creating the SAF file. Android providers rebuild
+// the saved display name from the MIME type: when the name's extension is not
+// the MIME-derived one, the MIME extension is appended, so "My Movie.fdx" (or
+// "My Movie.keyscript") saved with application/xml lands as "My Movie.fdx.xml"
+// ("My Movie.keyscript.xml"). application/octet-stream is the one MIME type the
+// providers treat as "no preferred extension", keeping the display name's own
+// extension exactly as given. Formats whose extension already matches their
+// MIME type keep the accurate MIME type.
+function safCreateMimeType(filename, mimeType) {
+  const expected = MIME_EXTENSIONS[mimeType];
+  if (!expected) return mimeType;
+  const dot = filename.lastIndexOf('.');
+  const ext = dot >= 0 ? filename.slice(dot + 1).toLowerCase() : '';
+  return ext === expected ? mimeType : 'application/octet-stream';
+}
+
 // Copy the generated cache file into the folder the user picked, so the export
 // really exists at the chosen location instead of only inside app cache.
 // Bytes are moved as base64, which is exact for both text and binary output
@@ -215,7 +241,7 @@ async function saveToSafDirectory(directoryUri, file, filename, mimeType) {
   const targetUri = await StorageAccessFramework.createFileAsync(
     directoryUri,
     filename,
-    mimeType
+    safCreateMimeType(filename, mimeType)
   );
   const base64 = await StorageAccessFramework.readAsStringAsync(file.uri, {
     encoding: 'base64',
@@ -225,6 +251,13 @@ async function saveToSafDirectory(directoryUri, file, filename, mimeType) {
   });
   return targetUri;
 }
+
+// Formats with a custom extension that no OS MIME/UTI registry knows about
+// (.fdx, .keyscript). Sharing them with a MIME/UTI that implies a different
+// extension (application/xml -> .xml) lets the receiving OS or app rename or
+// reclassify the file. They are shared as generic binary data instead, so the
+// original extension is preserved. Everything else keeps its accurate type.
+const GENERIC_SHARE_FORMATS = new Set([EXPORT_FORMATS.FDX, EXPORT_FORMATS.PROJECT]);
 
 // Share a file via the native sheet using its local file:// URI only.
 // expo-sharing needs a local file URL here; passing a content:// URI directly
@@ -236,10 +269,15 @@ async function shareFile(file, format) {
     throw new Error('Sharing is not available on this device.');
   }
   const uri = file.uri.startsWith('file://') ? file.uri : `file://${file.uri}`;
-  await Sharing.shareAsync(uri, {
-    mimeType: MIME[format] || 'application/octet-stream',
-    dialogTitle: 'Save or share screenplay',
-  });
+
+  // Custom-extension formats use a generic binary mimeType/UTI so the OS keeps
+  // the .fdx / .keyscript extension intact. mimeType applies on Android, UTI on
+  // iOS (public.data = generic data, which does not force another extension).
+  const options = GENERIC_SHARE_FORMATS.has(format)
+    ? { mimeType: 'application/octet-stream', UTI: 'public.data', dialogTitle: 'Save or share screenplay' }
+    : { mimeType: MIME[format] || 'application/octet-stream', dialogTitle: 'Save or share screenplay' };
+
+  await Sharing.shareAsync(uri, options);
 }
 
 // Deliver a generated cache file to the user's chosen destination. On Android
