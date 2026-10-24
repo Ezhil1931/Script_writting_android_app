@@ -50,7 +50,10 @@ function collectText(el) {
 }
 
 function parseDocument(xmlText) {
-  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  // Strip a UTF-8 BOM (added when a file is re-saved elsewhere); the XML parser
+  // rejects it ahead of the declaration.
+  const text = String(xmlText ?? '').replace(/^﻿/, '');
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
   const errors = doc.getElementsByTagName('parsererror');
   if (errors.length) {
     throw new Error('Not a valid FDX document.');

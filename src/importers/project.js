@@ -72,7 +72,10 @@ export function isProjectFileName(name) {
 // Parse a .keyscript document into plain data. Throws when the text is not a
 // valid Key Scripts project file.
 export function parseProject(xmlText) {
-  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  // A file re-saved on another device may gain a UTF-8 BOM, which the XML
+  // parser rejects ahead of the declaration.
+  const text = String(xmlText ?? '').replace(/^﻿/, '');
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) {
     throw new Error('This is not a valid Key Scripts project file.');
   }
