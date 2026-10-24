@@ -1322,6 +1322,7 @@ function BlockRow({
               fontFamily: blockStyles.fontFamily,
               fontSize: blockStyles.fontSize,
               lineHeight: blockStyles.lineHeight,
+              marginTop: 1,
             },
             !isParenthetical && styles.parenHidden,
           ]}
@@ -1336,6 +1337,7 @@ function BlockRow({
               fontFamily: blockStyles.fontFamily,
               fontSize: blockStyles.fontSize,
               lineHeight: blockStyles.lineHeight,
+              marginTop: 1,
             },
             !isParenthetical && styles.parenHidden,
           ]}
@@ -1478,11 +1480,13 @@ const styles = StyleSheet.create({
   },
   parentheticalRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     width: '100%',
   },
   parenChar: {
     color: colors.editorMuted,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   parenHidden: {
     position: 'absolute',
@@ -1490,6 +1494,7 @@ const styles = StyleSheet.create({
     height: 0,
     opacity: 0,
     overflow: 'hidden',
+    includeFontPadding: false,
   },
   blockInput: {
     flex: 1,
