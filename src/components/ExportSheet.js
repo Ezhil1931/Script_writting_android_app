@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Alert,
   Animated,
   Modal,
   Pressable,
@@ -10,13 +11,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { EXPORT_FORMAT_LIST, EXPORT_FORMATS } from '../exporters/exportService';
-import { preloadRewardedAd, showRewardedAd, waitForRewardedAd } from '../services/adMobService';
+import { isRewardedAdReady, preloadRewardedAd, showRewardedAd } from '../services/adMobService';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
-// Rewarded-ad gate for exports. Set to true to re-enable the ad gate and the
-// "Watch Ad & Save/Share" flow (one-line revert, nothing else to change).
-const REWARDED_AD_ENABLED = false;
+// Rewarded-ad gate for exports. Set to false to re-enable the plain export
+// flow and hide every ad affordance (one-line revert, nothing else to change).
+const REWARDED_AD_ENABLED = true;
 
 const ICONS = {
   pdf: 'document-text',
@@ -34,6 +35,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
   const [selected, setSelected] = useState(null);
   const [mounted, setMounted] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [adReady, setAdReady] = useState(false);
   const [translateY] = useState(() => new Animated.Value(300));
   const [opacity] = useState(() => new Animated.Value(0));
   const insets = useSafeAreaInsets();
@@ -45,6 +47,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
       setExporting(false);
       setMounted(true);
       preloadRewardedAd();
+      setAdReady(isRewardedAdReady());
       translateY.setValue(300);
       opacity.setValue(0);
       Animated.parallel([
@@ -54,6 +57,16 @@ export function ExportSheet({ visible, onClose, onExport }) {
     });
     return () => cancelAnimationFrame(raf);
   }, [visible, opacity, translateY]);
+
+  // Keep the button labels in sync with the real ad state, so the label always
+  // describes exactly what pressing the button will do.
+  useEffect(() => {
+    if (!visible || !REWARDED_AD_ENABLED) return undefined;
+    const timer = setInterval(() => {
+      setAdReady(isRewardedAdReady());
+    }, 500);
+    return () => clearInterval(timer);
+  }, [visible]);
 
   useEffect(() => {
     if (visible || !mounted) return;
@@ -76,13 +89,35 @@ export function ExportSheet({ visible, onClose, onExport }) {
     }
     setExporting(true);
     try {
-      // The ad may still be loading when the user taps - give it a short
-      // window instead of silently exporting without it.
-      const ready = await waitForRewardedAd(5000);
-      if (ready) await showRewardedAd();
+      // The ad is only presented when one is actually loaded, and the button
+      // says "Watch Ad" only in that case. If no ad is available the export
+      // simply continues for free - the user is never blocked.
+      if (isRewardedAdReady()) {
+        const result = await showRewardedAd();
+        if (result.shown && !result.earned) {
+          // Closed before the reward was earned - offer the free export
+          // instead of silently doing something the button did not promise.
+          const exportAnyway = await new Promise((resolve) => {
+            Alert.alert(
+              'Ad not completed',
+              'Watch the video to the end to unlock the export, or export without watching an ad.',
+              [
+                { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+                { text: 'Export without ad', onPress: () => resolve(true) },
+              ],
+              { cancelable: true, onDismiss: () => resolve(false) },
+            );
+          });
+          if (!exportAnyway) return;
+        }
+      } else {
+        // No ad available right now - warm one up for the next export.
+        preloadRewardedAd();
+      }
       onExport(selected, mode);
     } finally {
       setExporting(false);
+      setAdReady(isRewardedAdReady());
     }
   };
 
@@ -186,7 +221,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
           </View>
 
           {/* Actions */}
-          <Text style={styles.adHeading}>Watch a short video ad to export your file.</Text>
+          <Text style={styles.adHeading}>Watch a short ad to export your file.</Text>
           <View style={styles.actions}>
             <Pressable
               style={[styles.saveBtn, (!selected || exporting) && styles.actionBtnOff]}
@@ -199,7 +234,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
                 color={selected && !exporting ? colors.surface : colors.inkFaint}
               />
               <Text style={[styles.saveText, (!selected || exporting) && styles.actionTextOff]}>
-                {exporting ? 'Loading ad…' : 'Watch Ad & Save'}
+                {exporting ? 'Preparing…' : adReady ? 'Watch & Save' : 'Save'}
               </Text>
             </Pressable>
             <Pressable
@@ -213,7 +248,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
                 color={selected && !exporting ? colors.surface : colors.inkFaint}
               />
               <Text style={[styles.shareText, (!selected || exporting) && styles.actionTextOff]}>
-                {exporting ? 'Loading ad…' : 'Watch Ad & Share'}
+                {exporting ? 'Preparing…' : adReady ? 'Watch & Share' : 'Share'}
               </Text>
             </Pressable>
           </View>

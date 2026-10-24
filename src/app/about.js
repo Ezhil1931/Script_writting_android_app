@@ -129,7 +129,30 @@ export default function AboutScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+
+          <View style={styles.infoRow}>
+            <View style={styles.infoIcon}>
+              <Ionicons name="megaphone-outline" size={20} color={colors.accentDeep} />
+            </View>
+            <View style={styles.infoBody}>
+              <Text style={styles.infoLabel}>Advertising</Text>
+              <Text style={styles.infoValue}>
+                Key Scripts contains ads. A short video ad from Google AdMob can play before you
+                export a file - it is optional, and you can always export for free. Your scripts are
+                never shared with advertisers.
+              </Text>
+
+              <Pressable
+                style={styles.linkRow}
+                onPress={() => Linking.openURL('https://myadsettings.google.com/')}
+                accessibilityRole="link"
+              >
+                <Ionicons name="options-outline" size={16} color={colors.accentDeep} />
+                <Text style={styles.linkText}>Ad personalisation settings</Text>
+                <Ionicons name="open-outline" size={14} color={colors.inkFaint} />
+              </Pressable>
+            </View>
+          </View>        </View>
       </ScrollView>
     </SafeAreaView>
   );

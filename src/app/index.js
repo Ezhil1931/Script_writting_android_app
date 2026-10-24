@@ -13,8 +13,10 @@ import { NavDrawer } from '../components/NavDrawer';
 import { ScriptCard } from '../components/ScriptCard';
 import { ScriptInfoSheet } from '../components/ScriptInfoSheet';
 import { moveScriptToTrash, updateScriptMeta } from '../db/scripts';
+import { useOnboarding } from '../hooks/useOnboarding';
 import { useScripts } from '../hooks/useScripts';
 import { colors, radius, spacing } from '../theme/colors';
+import { OnboardingFlow } from '../components/OnboardingFlow';
 
 const CONTENT_MAX_WIDTH = 560;
 
@@ -29,6 +31,7 @@ export default function HomeScreen() {
   const [infoDesc, setInfoDesc] = useState('');
   const [infoAuthor, setInfoAuthor] = useState('');
   const [expandedId, setExpandedId] = useState(null);
+  const { visible: onboardingVisible, complete: completeOnboarding } = useOnboarding();
   const { width } = useWindowDimensions();
   // The "+ New Script" button is pinned to the screen bottom (outside the
   // keyboard-avoiding area), so while the keyboard is up it would sit on top of
@@ -180,6 +183,7 @@ export default function HomeScreen() {
         onCancel={() => setEditingScript(null)}
         onSave={saveInfo}
       />
+      <OnboardingFlow visible={onboardingVisible} onComplete={completeOnboarding} />
     </SafeAreaView>
   );
 }

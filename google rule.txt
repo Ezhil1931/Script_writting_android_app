@@ -1,0 +1,433 @@
+# Google Play Approval Rules & Policy Audit Sheet
+
+> **Purpose of this file:** This is a complete, structured checklist of Google Play's Developer Program Policies and pre-submission requirements. It is written so that an **AI reviewer** can audit your app against every rule and return a clear **PASS / FAIL / UNCERTAIN** verdict per rule, plus an overall approval prediction.
+>
+> **Source:** Official aggregated policy text — `https://support.google.com/googleplay/android-developer/answer/17190352` (print view of the Developer Policy Center, `https://play.google/developer-content-policy/`), including the Developer Program Policy (effective **September 30, 2026**), plus the Enforcement and Play Console Requirement sections. Compiled 2026-10-21.
+>
+> **Note:** This file is a faithful summary of the published policies for auditing convenience. It is **not legal advice**, and Google may update policies at any time. Always re-check the live policy pages before submitting.
+
+---
+
+## 0. Instructions for the reviewing AI
+
+You are auditing an app against Google Play policy. For each numbered rule below:
+
+1. Look for **direct evidence** in the provided app materials (source code, manifest/permissions list, screenshots, store listing text, privacy policy, Data safety answers, SDK list, build config, feature description).
+2. Assign one of:
+   - `PASS` — evidence shows compliance (briefly cite where).
+   - `FAIL` — evidence shows a violation (quote what).
+   - `UNCERTAIN` — no evidence available; state **exactly what artifact is needed**.
+   - `N/A` — the category does not apply to this app (state why).
+3. Never guess. If a rule depends on data you were not given (e.g. the privacy policy URL, Play Console answers), mark `UNCERTAIN`, not `PASS`.
+4. At the end produce the **Verdict Block** (§14).
+
+**Audit inputs expected from the developer (ask for any that are missing):**
+- Store listing: title, short description, full description, developer name, icon, feature graphic, screenshots, promo video.
+- Manifest: all `<uses-permission>`, `<queries>`, foreground service types, exported components, target SDK / min SDK.
+- Full dependency list (SDKs, ad networks, analytics, AI providers) + versions.
+- Privacy policy URL + in-app privacy policy text.
+- Play Console answers: Data safety, Content rating questionnaire, Target audience & content, Financial features / Health / Ads declarations.
+- Account deletion path (in-app + external web URL), demo/test account credentials, package name registration status.
+- Whether the app targets children / includes children in target audience.
+- Monetization model (free, paid, IAP, subscriptions, ads, none) and billing implementation.
+
+---
+
+## 1. Restricted Content
+
+### 1.1 Child Endangerment
+- **Rule:** App must prohibit and prevent use for child exploitation. **FAIL** if the app allows creating/uploading/distributing: child sexual abuse material (CSAM); grooming/predatory contact toward children; sexualization of minors; sextortion; child trafficking; or content that appeals to children but contains adult themes (excessive violence/blood/gore, harmful or dangerous activities, promotion of negative body/self image such as entertainment-focused plastic surgery/weight-loss/cosmetic alteration).
+- **Child Safety Standards policy** (applies to Anonymous Chat, Random Chat, Social, and Dating apps) — all four must be true:
+  1. Published standards explicitly prohibiting CSAE (ToS, community guidelines, or public user policy).
+  2. In-app mechanism for users to submit feedback/concerns/reports (self-certify).
+  3. Takes appropriate action on CSAM after actual knowledge (self-certify).
+  4. Complies with child safety laws, incl. reporting confirmed CSAM to NCMEC or the regional authority (self-certify).
+  5. Designated child-safety point of contact for Play notifications.
+- **Evidence to demand:** community guidelines/ToS text, reporting flow screenshots, self-certifications in Play Console.
+
+### 1.2 Inappropriate Content
+- **Sexual content & profanity:** No pornography, no content/services intended to be sexually gratifying, no sexual content or profanity in the app or store listing, no promotion/solicitation of sexual acts for compensation, no sexually predatory content, no non-consensual sexual content. Nudity allowed only if primary purpose is Educational, Documentary, Scientific or Artistic (EDSA) and not gratuitous. Banned: sexual aids/sex guides/illegal sexual themes/fetishes, bestiality, escort/"sugar dating", degradation/objectification (e.g. "undress people", "see through clothing" even as a prank), creepshots/hidden camera/non-consensual deepfake sexual content.
+  - *Catalog apps exception* (books/audiobooks/videos): sexual titles are a minor fraction of catalog; not actively promoted; no child-endangerment/porn/illegal titles; minors restricted from access. If unmet → `FAIL`.
+- **Hate Speech:** No promotion of violence or incitement of hatred against protected groups (race, ethnicity, religion, disability, age, nationality, veteran status, sexual orientation, gender, gender identity, caste, immigration status, etc.). No hateful slurs/stereotypes/theories, no hate symbols. EDSA Nazi content may be country-blocked.
+- **Violence:** No gratuitous violence or dangerous activities; no graphic realistic violence/threats to people or animals; no promotion of self-harm, suicide, eating disorders, choking games. (Fictional violence in games — cartoons, hunting/fishing — generally allowed.)
+- **Violent Extremism:** No content from terrorist/dangerous organizations; no planning/glorifying violence against civilians. EDSA context required if covered.
+- **Sensitive Events:** No capitalizing on or insensitivity toward sensitive events (civil emergencies, disasters, public health emergencies, conflicts, deaths). No denying well-documented tragedies; no profiting from a tragedy with no benefit to victims. EDSA/awareness content allowed.
+- **Bullying & Harassment:** No threats, harassment, bullying, exploitation, extortion, blackmail, public humiliation.
+- **Dangerous Products:** No facilitation of sale of explosives, firearms, ammunition, or restricted accessories (bump stocks, gatling triggers, auto sears, conversion kits, magazines/belts >30 rounds). No instructions to manufacture weapons or convert firearms to automatic fire.
+- **Marijuana:** No facilitation of sale of marijuana or THC products, regardless of legality (no cart ordering, no delivery/pickup arrangement).
+- **Tobacco & Alcohol:** No facilitation of sale of tobacco/nicotine products; no encouraging illegal/inappropriate alcohol/tobacco/nicotine use; no use/sale to minors; no claims that tobacco improves standing; no favorable portrayal of excessive/binge drinking; no tobacco ads/promotions. Limited exceptions for grocery/food-delivery sale with age-gating (ID check) and nicotine-cessation aids with age-gating.
+- **Evidence to demand:** app content, UGC moderation, store listing text, screenshots.
+
+### 1.3 Age-Restricted Content and Functionality
+These apps **must** block minors using Play Console tools:
+1. Real-money gambling, games, contests.
+2. Core functionality = matchmaking or dating (incidental matchmaking/dating needs age-gating of that feature only).
+3. Core functionality = random connection to chat with strangers.
+4. Core functionality = anonymous communication where a user's identity is deliberately hidden.
+- **FAIL** if the app matches one of these and has no minor-blocking/age-gating.
+
+### 1.4 Financial Services
+- No deceptive/harmful financial products. Financial products/services include money and cryptocurrency management/investment, incl. personalized advice. Must comply with local laws and include required local disclosures.
+- **Any app with financial features must complete the Financial features declaration in Play Console.**
+- **Binary options:** prohibited.
+- **Personal loans:** must set category = Finance and disclose in metadata: min & max repayment period; maximum APR; representative total-cost example (principal + all fees); privacy policy covering personal/sensitive data. **Prohibited:** loans requiring full repayment in ≤60 days ("short-term personal loans").
+- **Earned Wage Access (EWA):** category = Finance; disclose repayment terms, all fees, representative total cost, privacy policy.
+- **Sensitive data prohibition for loans/credit/EWA/loan calculators/guides:** must not request `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_CONTACTS`, `ACCESS_FINE_LOCATION`, `READ_PHONE_NUMBERS`, `READ_MEDIA_VIDEO`, `QUERY_ALL_PACKAGES`, `WRITE_EXTERNAL_STORAGE`.
+- **Country rules:** US — no personal loans with APR ≥ 36%, must display max APR per TILA. India — RBI DLA list + license; disclose NBFC/bank names. Indonesia — OJK license copy. Philippines — SEC registration + CA number, disclose corporate/business name and numbers; crowdfunding via PSEC-registered intermediaries. Nigeria — FCCPC interim framework + approval letter. Kenya — CBK DCP license. Pakistan — one DLA per NBFC; SECP approval; no short-term loans. Thailand — BoT/MoF license if rate ≥15%; display licensed provider name, legal entity, max rates/fees; if <15% add statement "This is a non-regulated loan provider under the BoT/FPO".
+- **FAIL** if financial features exist without declaration, or if prohibited permissions are requested by a lending app.
+
+### 1.5 Real-Money Gambling, Games, and Contests
+- **Gambling apps** require: completed Google gambling application process, governmental operator or licensed operator status, valid license per country; only online casino, sports betting, horse racing (separately licensed), lotteries, daily fantasy sports. Must: comply with laws; not exceed license scope; block under-age users; block unlicensed geographies; not be a paid app; not use Google Play In-app Billing; be free to download; be rated AO (or IARC equivalent); display responsible-gambling info.
+- **Other real-money games/contests:** wagering/staking real money for prizes of real-world value is prohibited (unless permitted loyalty programs/DFS/pilots).
+- **Gamified loyalty programs:** rewards must be supplementary/subordinate to a genuine separate monetary transaction; game apps — fixed-ratio only, no wagering/exponentiation by chance/performance; non-game apps — allowed with published official rules, disclosed odds/selection method, fixed winners/entry deadline/prize date, documented fixed ratio.
+- **Gambling ads inside Play apps** — all must hold: comply with laws + local ad licensing; never shown to known under-18s; not in Designed for Families; app not targeting under-18s; responsible-gambling info displayed; app must not provide simulated gambling content; no gambling/real-money support or companion functionality; app content must not promote/direct to gambling services.
+- **DFS apps:** distributed only in the US or meet gambling-app requirements; complete DFS application; comply with laws; block under-age wagering; no paid app/IAP billing; AO rating; responsible-gambling info; per-US-state licenses; block unlicensed/illegal states.
+- **FAIL** if any real-money wagering mechanic exists without the above.
+
+### 1.6 Illegal Activities
+- No facilitating or promoting illegal activities (e.g. illegal drug sale/purchase; encouraging drug/alcohol/tobacco use by minors; instructions to grow/manufacture illegal drugs).
+
+### 1.7 User Generated Content (UGC)
+Any UGC visible to or accessible by a subset of users requires **robust, effective, ongoing moderation**, namely:
+- Users must accept ToS/user policy before creating/uploading UGC.
+- ToS/user policy must define and prohibit objectionable content/behavior (policy-compliant definitions).
+- In-app reporting & blocking systems appropriate to the UGC type:
+  - Verified/offline-registered user sets (e.g. school/company): must provide reporting of content **and** users.
+  - 1:1 interaction (DM, tagging, mentioning): must provide **user blocking**.
+  - Publicly accessible UGC (social/blogger apps): must provide reporting of users and content **and** blocking.
+  - AR apps: moderation must cover objectionable AR UGC and sensitive AR anchoring locations (e.g. military bases, private property).
+- Safeguards so monetization does not encourage objectionable behavior.
+- **Incidental sexual content** in UGC apps allowed only if: it is hidden by default behind filters requiring ≥2 user actions to fully disable; children are explicitly prohibited via age screening (neutral age screen or legal equivalent); content-rating questionnaire answers are accurate.
+- Apps whose primary purpose is objectionable UGC are removed; apps that become de-facto hosts are removed.
+- **FAIL** if UGC exists with no reporting/blocking or no ToS acceptance gate.
+
+### 1.8 Health Content and Services
+- Health/medical apps (or apps with health features or that access health data) require:
+  - **Console declaration:** complete the Health apps declaration form (Monitor & Improve > Policy > App content).
+  - **Privacy policy:** link in Play Console **and** in-app; active, publicly accessible, non-geofenced URL; no PDFs; non-editable; comprehensively disclosing access/collection/use/sharing of personal & sensitive data; consistent with Data safety; prominent disclosure & consent for dangerous/runtime permissions. Unused health-scope permissions must be removed.
+  - **Functionality:** no misleading or potentially harmful health functionality; disclose external hardware requirements (e.g. glucose monitors) in the description and don't imply independent function; disclose device compatibility for sensor-based functions (e.g. oximetry); medical-device apps must be declared and provide approval/clearance on request; non-device health apps must include the disclaimer "not a medical device and does not diagnose, treat, cure, or prevent any medical condition" and remind users to consult a healthcare professional.
+  - **Designations:** government-affiliated apps — proof via Advance Notice Form; contact tracing/health status — select "Disease Prevention and Public Health" + advance notice; human subjects research — informed consent + IRB/ethics approval on request.
+- **Prescription drugs:** no facilitating sale/purchase without a prescription.
+- **Unapproved substances:** no promoting/selling unapproved substances (prohibited pharmaceuticals/supplements list, ephedra, hCG for weight loss, supplements with dangerous ingredients, false/misleading health claims, non-government-approved disease-treatment products, regulator-flagged products, confusingly similar names).
+- **Health misinformation:** no misleading health claims contradicting medical consensus (e.g. vaccines altering DNA; advocating harmful/unapproved treatments like conversion therapy).
+- **Health Connect:** treated as personal & sensitive data; approved use cases only; no headless apps (must show identifiable icon); no syncing between incompatible devices/platforms; no use in apps solely targeting children; limited use (no ad/data-broker transfer, no ads, no credit-worthiness/lending, no medical-device transfer unless compliant + explicit consent, no HIPAA PHI misuse); minimum scope; transparent notice incl. how to manage/delete data.
+- **Payments for clinical services:** regulated clinical services must NOT use Google Play billing.
+
+### 1.9 Blockchain-based Content
+- Crypto exchanges/wallets: purchase/holding/exchange via certified services in regulated jurisdictions; comply with local regulations; don't publish where prohibited; provide documentation on request.
+- **Cryptomining on device: prohibited.** Remote management of mining is allowed.
+- Tokenized digital assets (NFTs etc.): must be declared via the Financial features declaration; in-app products must be labeled as representing a Tokenized Digital Asset; may not promote/glamorize potential earnings from play/trading.
+- NFT gamification: gambling apps integrating NFTs must complete the gambling application process; otherwise no monetary value in exchange for a chance to obtain an NFT of unknown value; NFTs must not be used to wager/stake for real-world-value prizes; no undisclosed NFT bundles.
+
+### 1.10 AI-Generated Content
+- AI apps must comply with all policies, including prohibiting/preventing generation of Restricted Content (e.g. child exploitation content) and Deceptive Behavior content.
+- **Required:** in-app user reporting/flagging of offensive AI content, without needing to exit the app; user reports should inform filtering/moderation.
+- **FAIL** if the app has generative AI output and no in-app reporting/flagging mechanism.
+
+---
+
+## 2. Impersonation
+- No impersonating another developer, company, entity, or app; no implying authorization/relationship that doesn't exist; no misleading icons/descriptions/titles/in-app elements.
+- No titles like "X Official" without rights; no national emblems suggesting government affiliation; no logos/copyrighted character copies; no app titles/icons so similar to existing products that users may be misled; must follow Android Brand Guidelines.
+- **FAIL** if listing or in-app branding suggests a false relationship.
+
+---
+
+## 3. Intellectual Property
+- No infringement of trademark, copyright, patent, trade secret, or other proprietary rights; no encouraging/inducing infringement.
+- Check for: album/movie/TV/comic/game cover art, marketing images, sports team logos, photos from public figures' social media, professional photos of public figures, indistinguishable fan art, soundboards with copyrighted audio clips, full reproductions/translations of non-public-domain books. Screenshots/description must not encourage unauthorized downloading/streaming of copyrighted works.
+- No counterfeit goods sale/promotion.
+- **Evidence:** asset provenance/licenses; if using third-party IP, written documentation should exist and be reported to Google in advance.
+
+---
+
+## 4. Privacy, Deception and Device Abuse
+
+### 4.1 User Data (general)
+- Be transparent about handling user data (incl. device information): disclose access, collection, use, handling, sharing; limit use to disclosed policy-compliant purposes.
+- Comply with applicable privacy/data-protection laws in all target jurisdictions.
+- **Third-party code (SDKs) and third-party AI integrations:** you are responsible; must ensure providers do not sell personal & sensitive user data; must be policy-compliant for use and disclosure.
+
+### 4.2 Personal and Sensitive User Data
+Personal & sensitive data includes PII, financial/payment info, authentication info, phonebook/contacts, device location, SMS/call data, health data, Health Connect data, installed-app inventory, microphone, camera, other sensitive device/usage data. If handled, you must:
+- Limit access/collection/use/sharing to app & service functionality reasonably expected by the user (ads usage must comply with the Ads policy).
+- Only transfer to service providers or for legal reasons (valid governmental request, law, merger/acquisition with adequate notice).
+- Handle securely, incl. modern cryptography in transit (e.g. HTTPS).
+- Use runtime permission requests before accessing permission-gated data.
+- **Never sell** personal and sensitive user data (sale = exchange/transfer to a third party for monetary consideration; user-initiated transfers are not "sale").
+- **Never publicly disclose** financial/payment data or government ID numbers.
+- Non-public contacts: no unauthorized publishing/disclosure.
+- Anti-virus/security apps: privacy policy must explain collection/transmission, use, and sharing parties.
+- Apps targeting children: no SDK not approved for child-directed services.
+- Persistent identifiers (IMEI, IMSI, SIM serial): may not be linked to other personal/sensitive data or resettable identifiers, except telephony linked to SIM identity or enterprise device management (device owner mode), with prominent disclosure.
+- **Never publicly disclose** financial/payment data or government ID numbers.
+- **Account deletion:** apps allowing account creation must allow deletion requests — both in-app and via an external web resource (URL filed in Play Console). Deleting an account requires deleting associated user data; freezing/deactivation is **not** deletion. Legit retention (security, fraud, compliance) must be disclosed.
+
+### 4.3 Prominent Disclosure & Consent
+When data access/collection/use/sharing may not be within the user's reasonable expectation (e.g. background collection), all must hold:
+- In-app disclosure **within the app**, shown in normal usage (not buried in a menu/settings), describing the data, how it is used/shared; not only in the privacy policy/ToS; not mixed with unrelated disclosures.
+- Consent requests and runtime permission prompts must be **immediately preceded** by that disclosure; consent must be clear, unambiguous, affirmative (tap/checkbox); navigation away/back/home must not count as consent; no auto-dismissing/expiring messages; consent before collection begins.
+- Recommended disclosure format: "[This app] collects/transmits/syncs/stores [type of data] to enable [feature], [in what scenario]."
+- For SDKs that collect data by default: must provide evidence of compliance within 2 weeks of a Google request.
+- **FAIL** if any unexpected data collection lacks prominent in-app disclosure and affirmative consent.
+
+### 4.4 Restrictions for Personal and Sensitive Data Access
+- Financial/payment info or government IDs: never publicly disclosed.
+- Non-public contacts: no unauthorized publication.
+- Security/antivirus apps: privacy policy explaining collection/transmission/use/sharing.
+- Apps targeting children: no non-approved SDKs.
+- Persistent device identifiers: only the two permitted uses (SIM-linked telephony, enterprise device management), with prominent disclosure.
+- App Set ID: only for non-ads essentials (analytics, fraud prevention); never for ads personalization/measurement; never linked to AAID or personal/sensitive data for advertising; disclose in privacy notification + privacy policy; obtain legally valid consent where required.
+- Android Advertising ID (AAID): only for advertising and user analytics; verify opt-out setting on each access; no linking to persistent identifiers for advertising; may only link to PII with explicit consent; no linking to PII/persistent identifiers for analytics; reset AAID must not be reconnected to previous AAID without explicit consent; honor "Opt out of Interest-based Advertising"/"Opt out of Ads Personalization" (allowed: contextual ads, frequency capping, conversion tracking, reporting, security/fraud detection); deleted AAID must not be reconnected to prior data; disclose collection/use in a legally adequate privacy notification.
+- EU/UK/Swiss personal information: comply with all privacy/data-protection laws; use only for consented purposes; implement organizational/technical protections; provide Data Privacy Framework–equivalent protection; monitor compliance and notify `data-protection-office@google.com` immediately if unable to comply.
+- **Age Signals API data:** only for legal/regulatory compliance (e.g. age-appropriate experiences); prohibited for advertising/marketing/personalization, analytics/profiling/business intelligence, or selling/sharing/transferring to third parties except as required by law.
+- **Data safety section:** mandatory for every app/developer; must be clear and accurate, cover collection/use/sharing including SDKs, be kept up to date, and be consistent with the privacy policy.
+- **Privacy policy:** required for **all** apps (even those not accessing personal & sensitive data). Must be linked in Play Console **and** available in-app (link or text). Must include: developer info; privacy point of contact or inquiry mechanism; types of personal & sensitive data accessed/collected/used/shared and parties shared with; secure data handling procedures; data retention & deletion policy; clear labeling as a privacy policy. Must be on an active, publicly accessible, non-geofenced URL, not a PDF, non-editable. The entity named on the store listing must appear in the policy (or the app must be named).
+- **FAIL** if the app has no in-app privacy policy, no Play Console privacy URL, or a policy missing the required elements.
+
+### 4.5 Permissions and APIs that Access Sensitive Information
+- Only request permissions/APIs **necessary for current, promoted features**; no undisclosed, unimplemented, or disallowed purposes. Never sell data from these permissions or share to facilitate sale. Request incrementally/in context; use data only for consented purposes; re-ask for new uses.
+- **Restricted permissions** (Dangerous/Special/Signature): data counts as personal & sensitive. Respect denial — never manipulate/force consent; make a reasonable effort to accommodate users who decline (e.g. manual entry fallback). Elevated-privilege abuse is prohibited.
+- **Minimum-scope alternatives first** (system pickers, Sharesheet) — only request the restricted permission if alternatives are insufficient for core functionality.
+- **Photos/videos:** on API 33+, `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` only if the Android Photo Picker is insufficient — and a Play Console declaration is required.
+- **SMS/Call Log:** app must be actively registered as default Phone/SMS/Assistant handler; may not declare these permissions otherwise (including placeholder manifest text); must stop using the permission once no longer the default handler; only for approved core functionality (documented/promoted in the description); no derivation via alternative methods.
+- **Location:** no access after it's no longer needed; never request location solely for ads/analytics; minimum scope (coarse over fine, foreground over background); background location only for user-beneficial core features; foreground-service location only as continuation of a user-initiated action, terminated when done; children's apps must follow the Families policy.
+- **All files access (`MANAGE_EXTERNAL_STORAGE`):** only if critical to core functionality; not on behalf of third parties; must pass Google's access review; must clearly prompt users to enable it in Special app access.
+- **Package visibility (`QUERY_ALL_PACKAGES`):** only for core purpose of launching/searching/interoperating with other apps; not if a targeted scoped declaration suffices; inventory data must never be sold/shared for analytics or ads; must relate to core functionality.
+- **Accessibility API:** cannot change settings without permission, prevent disabling/uninstalling (except authorized parental-control/enterprise cases), bypass platform security/privacy controls, or change UI deceptively. Not for remote call audio recording or for autonomous agents that initiate/plan/execute actions. Use must be documented in the Play listing. `IsAccessibilityTool` only for apps whose core function directly supports people with disabilities; others must meet prominent disclosure/consent; prefer narrowly scoped APIs.
+- **`REQUEST_INSTALL_PACKAGES`:** only with core functionality of sending/receiving app packages and user-initiated installs (e.g. web browsing, communication with attachments, file sharing/transfer/management, enterprise management, backup/restore, device migration, companion app sync). No self-updates, no bundling other APKs (except device management); all installs user-initiated and compliant with Device & Network Abuse.
+- **Body sensors:** personal & sensitive; approved use cases are fitness/wellness tracking, medical/condition monitoring, approved health research, wearable companion features; Android 16+ must use granular `android.permission.health.*` permissions.
+- **VPN Service:** VPN must be the core functionality (exceptions: parental control/enterprise management, app usage tracking, device security, network tools, web browsing, carrier telephony/connectivity). Cannot collect personal & sensitive data without prominent disclosure/consent or redirect/manipulate traffic for monetization. Must document VpnService use in the listing, encrypt device→tunnel-endpoint data, and follow Ad Fraud/Permissions/Malware policies.
+- **Exact alarm (`USE_EXACT_ALARM`, API 33+):** only if core functionality needs precisely-timed actions (alarm/timer or calendar-notification apps); otherwise use `SCHEDULE_EXACT_ALARM`.
+- **Full-screen intent (API 34+):** auto-granted only for alarms or phone/video calls; otherwise must request user permission; must not interfere with/disrupt/access the device or other apps.
+- **Foreground services (FGS):** Android 14+ requires a declared valid FGS type and matching permission. Allowed only if the use: benefits the user and relates to core functionality; is user-initiated or user-perceptible; can be stopped by the user; can't be deferred without harm; runs only as long as necessary. Exempt: `systemExempted`, `shortService`, `dataSync` only with Play Asset Delivery.
+- **User-initiated data transfer jobs:** user-initiated, network transfer only, only as long as needed.
+- **FLAG_SECURE:** apps must respect other apps' FLAG_SECURE; no workarounds to bypass it. Accessibility Tools exempt only if they don't transmit/save/cache protected content off-device.
+- **On-device Android containers:** must check manifests for `REQUIRE_SECURE_ENV`, must not load such apps, must not proxy/intercept APIs, must not bypass the flag.
+
+### 4.6 Device and Network Abuse
+- No interfering with, disrupting, damaging, or unauthorized access to the device, other devices, servers, networks, APIs, or services (incl. other apps, Google services, carrier networks). Comply with Android core app quality/system-optimization requirements.
+- **No self-update outside Google Play**; no downloading executable code (dex, JAR, .so) from outside Google Play (JS/webview/interpreted languages exempt but must not enable violations).
+- No introducing/exploiting security vulnerabilities. Prohibited examples: blocking ads in other apps; game-cheating affecting other apps; hacking instructions; using services/APIs against their terms; bypassing system power management; proxy services unless the primary user-facing purpose; installing apps without consent; distributing/installing malware; webviews with JS interfaces loading untrusted content (`http://` or unverified URLs); full-screen-intent ads forcing interaction; circumventing the Android sandbox to derive user activity/identity.
+
+### 4.7 Deceptive Behavior
+- No deceiving users or enabling dishonest behavior; no functionally impossible apps; metadata (title/description/images/video) must accurately describe functionality; no mimicking OS or other-app warnings; device-setting changes require user knowledge + consent and must be reversible.
+- **No false/misleading claims** in description/title/icon/screenshots (e.g. claiming antivirus when it is a text guide; claiming impossible features like insect repellent or phone breathalyzer even as a prank; improper rating/category; false government affiliation; "Official" claims without rights).
+- **Device settings changes:** no changes outside the app without knowledge/consent; no non-reversible changes; no changes as a service to third parties or for ads; no misleading users into removing/disabling other apps or changing settings; no incentivizing such removal unless part of a verifiable security service.
+- **Enabling dishonest behavior:** no generating fake IDs, SSNs, passports, diplomas, credit cards, bank accounts, driver's licenses; no mimicking other apps/sites to harvest credentials; no displaying unverified PII of non-consenting people; no geography-dependent core functionality without prominent disclosure; no significant changes between versions without notice + listing update; no obfuscating behavior during review; CDN downloads must prompt and disclose size first.
+- **Manipulated media:** no promoting/helping create false or misleading imagery/audio/video/text (esp. sensitive events, politics, social issues); exceptions for public interest, clearly artificial images, disclaimers/watermarks, obvious satire/parody; must comply with Restricted Content.
+- **Behavior transparency:** no hidden, dormant, or undocumented features; no review-evasion techniques.
+
+### 4.8 Misrepresentation
+- No impersonating any person/organization; no misrepresenting/concealing ownership or primary purpose; no coordinated activity to mislead users (incl. concealing country of origin while targeting another country); no coordinating to conceal/misrepresent identity where content relates to politics/social issues/matters of public concern.
+
+### 4.9 Target API Level
+- **New apps & updates must** target an Android API level within one year of the latest major Android release (else blocked from submission).
+- Existing apps not updated and not targeting within two years of the latest major release become unavailable to new users on newer Android versions.
+
+---
+
+## 5. SDK Requirements (Use of SDKs in Apps)
+- You are responsible for all third-party code: SDK collection/handling of user data must align with your policy-compliant use. Must ensure SDK providers do not sell personal & sensitive data.
+- Must read and comply with the full User Data, Permissions, Malware, Device & Network Abuse, MUwS, Families Self-Certified Ads SDK, Ads, and Deceptive Behavior policies as applied to SDKs.
+- **Common SDK-caused violations:** SDK requesting background location for undisclosed purposes; SDK transmitting IMEI without consent; SDK distributing malicious software; SDK violating the permissions model / elevating privileges undisclosed; SDK tricking users into carrier-billing subscriptions; SDK transmitting audio/call recording data unrelated to functionality; SDK with spyware behavior; SDK downloading executable code from outside Play; SDK with JS-interface webviews loading untrusted content; SDK self-updating the APK; SDK downloading over insecure connections; SDK downloading/installing apps from unknown sources; SDK using foreground services without a valid use case or without manifest declaration; SDK using review-evasion techniques.
+- **Evidence to demand:** complete SDK inventory with versions and each SDK's data practices (Play SDK Index / provider docs).
+
+---
+
+## 6. Malware / Potentially Harmful Applications
+- No malware of any category: **Backdoors** (remote-controlled harmful operations / dynamic code loading used maliciously), **Billing Fraud** (SMS fraud, call fraud to premium numbers, toll/WAP fraud, deceptive charges), **Stalkerware** (monitoring data transmitted to a third party), **Denial of Service**, **Hostile Downloaders**, **Non-Android Threat**, **Phishing**, **Elevated Privilege Abuse** (sandbox breaking, stealing OAuth tokens, blocking uninstall, disabling SELinux), **Ransomware**, **Rooting** (malicious rooting without disclosure), **Spam** (messaging contacts / email spam relay), **Spyware** (collecting/exfiltrating data unrelated to policy-compliant functionality; recording audio/calls; stealing app data), **Trojan**, **Riskware** (obfuscation/dynamic loading/cloaking to serve fake functionality), plus "uncommon apps" needing more review.
+- **Stalkerware/monitoring apps:** only parent-monitoring or enterprise-employee-monitoring apps are acceptable; must use `IsMonitoringTool` flag; must not present as spying/secret surveillance; must not hide tracking; must show a persistent notification and unique icon; must disclose monitoring in the store description; must not link to non-compliant APKs; must comply with local law. Cannot be used to track a spouse even with permission.
+- **FAIL** if any dynamic code loading, obfuscation, or hidden behavior is unexplained.
+
+---
+
+## 7. Mobile Unwanted Software (MUwS)
+- **Transparent behavior and clear disclosures:** deliver promised functionality; clearly explain system changes and let users review/approve significant installation options; never misrepresent device state (e.g. claiming infection/critical security state); no invalid ad traffic; no impersonation.
+- **Protect user data and privacy:** comply with User Data / Permissions / Spyware / SDK policies; never deceive users into disabling device security such as Google Play Protect (no rewards for turning it off).
+- **Do not harm the mobile experience:** no unexpected/un-dismissable ads outside the triggering app; no interference with other apps or device usability; uninstall must be clear; no mimicking OS/other-app prompts; no suppressing OS or other-app alerts.
+- **Hostile Downloaders:** code that downloads other MUwS (5% threshold, 500 downloads/25 MUwS). Major browsers/file-sharing apps exempt if downloads are user-initiated with consent.
+- **Ad Fraud:** strictly prohibited — hidden ads, auto-clicks, fake install attribution, ads outside the app UI, false ad-inventory representation.
+- **Unauthorized Use or Imitation of System Functionality:** no mimicking/interfering with system notifications or warnings; system-level notifications only for integral app features.
+- **Social Engineering:** no pretending to be another app to trick users into actions intended for the original trusted app.
+
+---
+
+## 8. Monetization and Ads
+
+### 8.1 Payments
+- Digital downloads and in-app purchases (items, virtual currency, extra lives/add-ons/characters, subscriptions, app functionality/content, cloud services) **must** use Google Play's billing system, except as allowed by sections 3, 8, 9.
+- Play billing must **not** be used for: physical goods, physical services, credit-card/utility bill remittances, peer-to-peer payments, online auctions, tax-exempt donations, online gambling content, or Payments Center-disallowed categories.
+- Apart from those exceptions, apps may not lead users to other payment methods (listing, in-app promotions, webviews/buttons/links/messages/ads/CTAs, sign-up flows).
+- In-app virtual currencies must be used only in the app/game where purchased.
+- Terms/pricing must be clear and accurate; in-app pricing must match the Play billing UI; if the listing mentions paid features, it must state payment is required.
+- Randomized virtual items ("loot boxes") must disclose odds in advance and in close proximity to purchase.
+
+### 8.2 Ads
+- Ads/offers are part of the app and must follow Restricted Content policies and the app's content rating. No ads inappropriate for the app's content rating; ads for downloads must be appropriate for the app's rating.
+- **Deceptive ads:** no simulating/impersonating app UI, notifications, or OS warnings; it must be clear which app serves each ad; no fake dismiss buttons; no ads appearing where users normally tap app functions; no feature sections that only lead to ads.
+- **Disruptive ads:** may not force clicks or personal info before use; ads only inside the serving app; must not interfere with other apps/ads/device operation (buttons, ports); overlays/companion/widgetized units included; must be easily dismissible without penalty.
+- **Better Ads Experiences:** no unexpected full-screen interstitials (video/GIF/static), incl. at the start of a level/content segment or before a splash screen; full-screen interstitials must be closeable after 15 seconds (opt-in/non-interrupting ones may persist longer). Rewarded/opt-in ads and non-full-screen banners are exempt.
+- **Made for Ads:** no repeated interstitials after consecutive user actions that distract from app tasks.
+- **Lockscreen monetization:** only apps whose exclusive purpose is a lockscreen may monetize the locked display.
+- **Location for ads:** documented in the mandatory privacy policy incl. ad-network privacy policies; location permission never requested solely for ads.
+- **Families ads requirements:** if the app targets children, follow the Families Ads and Monetization policy requirements (see §10).
+
+### 8.3 Subscriptions
+- No misleading subscription offers; be clear about terms, cost, billing frequency, auto-renewal, whether a subscription is required, and other material info — without extra user action.
+- Subscriptions must provide sustained/recurring value (no one-time benefits disguised as subscriptions: lump-sum currency, single-use boosters); promotional bonuses must be complementary; no degrading recurring value after purchase.
+- Violations include: not informing about monthly auto-renewal; annual pricing shown most prominently as monthly cost; incompletely localized terms/pricing; promotions not showing non-subscription access; SKU names like "Free Trial" for auto-recurring charges; purchase flows causing accidental subscribe clicks; no sustained value; requiring auto-renew for a one-time benefit then canceling.
+- **Free trials/intro offers:** clearly state duration, pricing, content; explain conversion to paid, the paid price, and how to cancel.
+- **Management/cancellation/refunds:** the app must clearly disclose how to manage/cancel and provide an easy online cancellation method — e.g. a link to Google Play's Subscription Center and/or direct access to your cancellation process, in account settings. Refund policy must comply with applicable law; changes must be notified.
+
+### 8.4 Families Self-Certified Ads SDK Program
+- If the app shows ads and its target audience includes children (only or mixed), it must use only **Families Self-Certified ads SDK versions** for ads to children; mixed-audience apps must ensure child-directed ad serving (e.g. via neutral age screening).
+- Exempt without self-certification: in-house cross-promotion of your own apps/media and direct advertiser deals for inventory management — still subject to User Data and Families policies.
+- Mediation: only Self-Certified SDKs or equivalent safeguards; pass ad content rating + child-directed treatment info.
+
+---
+
+## 9. Store Listing and Promotion
+
+### 9.1 App Promotion
+- No deceptive or harmful promotion (ads on websites/apps/properties, system-notification-like alerts, sexually explicit ads, redirect installs without informed user action, unsolicited SMS promotion).
+- No text/images in title/icon/developer name indicating store performance or ranking, price/promotional info, or suggesting relations to Play programs.
+- You are responsible for your ad networks, affiliates, and ads.
+
+### 9.2 Metadata
+- No misleading, improperly formatted, non-descriptive, irrelevant, excessive, or inappropriate metadata (description, developer name, title, icon, screenshots, promo images). Description must be clear and well written. No unattributed/anonymous testimonials.
+- Title/icon/developer name: no emojis/emoticons/repeated special characters; avoid ALL CAPS unless part of the brand name; no misleading symbols (unread-dot indicators, download/install symbols for unrelated apps); **title ≤ 30 characters**; no ranking/price/program references.
+- No store-performance claims ("#1", "App of the year", "Best of Play", award icons), price/promo text ("10% off", "free for a limited time"), or Play-program references ("Editor's choice", "New").
+- Listing must suit a general audience: no sexually suggestive imagery/video, no profanity/vulgar language, no graphic violence in icons/promo images/videos, no depictions of illicit drug use.
+- Best practices: highlight real value; accurate title/description; avoid repetitive/unrelated keywords; keep descriptions succinct; proper length/formatting.
+
+### 9.3 User Ratings, Reviews, and Installs
+- No manipulating placement: no inflating ratings/reviews/installs by illegitimate means; no fraudulent/incentivized reviews or ratings; no incentivizing installs of other apps as the main functionality.
+- Violations: offering discounts for high ratings; submitting ratings posing as users; reviews with inappropriate content (affiliates, coupons, game codes, emails, links). Replies should address issues, not request higher ratings.
+
+### 9.4 Content Ratings
+- Every app must have a content rating (IARC); apps without one are removed. Complete the rating questionnaire accurately for every new app and all active apps; misrepresentation may cause removal/suspension. Re-submit the questionnaire if content/features change. Ads must not be significantly more mature than the app content.
+
+### 9.5 News & Magazines
+- News/Magazine apps must self-declare in Play Console and must: cite sources (original publisher/author per article); update content regularly (no static content); provide easy access to up-to-date contact info; disclose publishing sources of third-party content; provide in-app previews before purchase if subscription required; not have affiliate marketing/ad revenue as the primary purpose.
+
+---
+
+## 10. Spam, Functionality, and User Experience
+
+### 10.1 Spam
+- No spamming users or Google Play (unsolicited messages, repetitive/low-quality apps).
+- **Message spam:** no sending SMS/email/other messages on the user's behalf without letting them confirm content and recipients.
+- **Webviews & affiliate spam:** no apps whose primary purpose is driving affiliate traffic to a website, or providing a webview of a website without the owner's permission.
+- **Repetitive content:** no apps that merely duplicate other apps' experience; no copying content without adding original value; no multiple near-identical apps (aggregate instead).
+
+### 10.2 Functionality, Content, and User Experience
+- **Limited functionality:** no static apps with no app-specific functionality (text-only or PDF-only apps), very little content (e.g. single-wallpaper apps), or apps designed to do nothing.
+- **Broken functionality:** no crashing, force-closing, freezing, or abnormal behavior. Must install, load, and be responsive.
+- Apps must provide a stable, responsive, engaging experience with a basic degree of utility as a mobile app.
+
+---
+
+## 11. Families
+Applies if children are one of the target audiences (or if imagery/terminology could be considered targeting children).
+
+**Play Console:**
+- Complete Target Audience and Content: select accurate age groups; only select multiple groups (incl. adults+children) if genuinely designed for all; accurate answers to Target Audience, Data safety, and IARC questionnaire; misrepresentation may cause removal/suspension. Consider notifying existing users if you change target age group or start ads/IAPs.
+
+**Families Policy Requirements (if children are a target audience):**
+1. **App content:** content accessible to children must be appropriate for children.
+2. **App functionality:** must not merely be a webview or primarily drive affiliate traffic without permission.
+3. **Console answers:** accurate and updated.
+4. **Data practices:** disclose collection of personal & sensitive information from children (incl. via APIs/SDKs). Specifically:
+   - Apps solely targeting children must not transmit AAID, SIM Serial, Build Serial, BSSID, MAC, SSID, IMEI, IMSI; and should not request AD_ID when targeting API 33+.
+   - Mixed-audience apps must not transmit those identifiers from children or users of unknown age.
+   - Device phone number must not be requested from TelephonyManager.
+   - Apps solely targeting children must not request location permission or collect precise location.
+   - Must use Companion Device Manager for Bluetooth unless targeting OS versions incompatible with CDM.
+5. **APIs and SDKs:** properly implement; child-only apps must not contain APIs/SDKs not approved for child-directed services (e.g. OAuth services whose terms disallow it); mixed-audience apps may not use them unless behind a neutral age screen or without collecting data from children, and must not require content access through such an SDK.
+6. **AR:** safety warning immediately on launch of the AR section (parental supervision message; awareness of real-world hazards); must not require devices advised not to be used by children.
+7. **Social apps & features:** disclose in the content rating questionnaire. Social apps (main focus = sharing freeform content/talking to large groups) with children in audience must show an in-app online-safety reminder before child users exchange freeform media/information, and require adult action before children exchange personal information. Social features (additional functionality) need the reminder + adult management (enable/disable, different functionality levels) + adult action before enabling personal-information exchange. Adult action = verification the user isn't a child (PIN, password, birthdate, email verification, photo ID, credit card, SSN) that doesn't encourage age falsification. Social apps whose main focus is chatting with strangers or anonymous chat must **not** target children.
+8. **Legal compliance:** COPPA, GDPR, and any other applicable laws.
+
+**Families Ads & Monetization:** if ads are shown to children or users of unknown age — only Families Self-Certified ads SDKs; no interest-based advertising or remarketing; child-appropriate content; compliant ad formats; compliance with laws. Prohibited (child-only, or when serving children/unknown age in mixed apps): full-screen or disruptive monetization without a clear dismiss; rewarded/opt-in ads not closeable after 5 seconds; interstitials immediately on launch; multiple ad placements on a page; monetization indistinguishable from app content (offerwalls, immersive ads); shocking/emotionally manipulative tactics; deceptive ads; not distinguishing virtual coins from real money.
+Inappropriate ad content for children: non-child-appropriate media (TV/film/music), games/software, alcohol/tobacco/controlled substances, gambling/sweepstakes, adult/sexually suggestive content, dating, violent content.
+
+---
+
+## 12. Other Programs
+- **Android Instant Apps:** login via Smart Lock for Passwords; properly support links (send users to instant app rather than capturing in a WebView); comply with technical specs; installation offers must use the Material "get app" icon + "install" label, no more than 2–3 implicit prompts, no banner/ad-like prompts; must not make device changes persisting beyond the session; must remain visible to the user; must not access non-resettable persistent identifiers (Build Serial, MAC, IMEI, IMSI); network traffic must be TLS/HTTPS.
+- **Android Emoji:** must support the latest Unicode Emoji on Android 12+; custom emoji implementations (incl. third-party libraries) must support the latest Unicode version within 4 months of a new release.
+- **Android Auto/Automotive, Android TV, Wear OS:** separate program policies on Google's product-terms pages — review if the app targets those form factors.
+
+---
+
+## 13. Play Console & Account Requirements (pre-submission)
+Not app-content rules, but submission blockers:
+1. **Account type:** must register as an **Organization** for: financial products/services (banking, loans, stock trading, investment funds, crypto wallets/exchanges); health apps (medical, human-subjects research); apps approved to use VpnService; government apps.
+2. **Accurate developer account information:** legal name and address; D-U-N-S number (organizations); contact email and phone; developer email/phone shown on Play; payment methods; Google payments profile. Organization info must match the Dun & Bradstreet profile.
+3. **Before submitting:** accurately provide all app information and metadata; upload the privacy policy and complete the Data safety section; provide an active **demo account / sign-in details** and any other review resources (QR code etc.); register app package names via Play Console (Android developer verification).
+4. **Account transfers:** only via the official account owner transfer process; buying/leasing/selling accounts through third-party marketplaces is prohibited.
+5. Ensure stable, engaging, responsive UX and that **everything** (ad networks, analytics, SDKs) complies.
+
+**Policy Coverage:** policies apply to all content the app displays or links to (ads, UGC), and to publicly displayed developer-account content. Apps may not let users install other apps; apps giving access to other apps/games/software must ensure all content adheres to Play policies. Defined terms follow the Developer Distribution Agreement; content must be rated per the Content Rating Guidelines.
+
+---
+
+## 14. Enforcement context (why precision matters)
+Actions: **Rejection** (not published; no account impact), **Removal** (app + prior versions removed; multiple removals may lead to suspension), **Suspension** (strike against account; APK/bundle unusable; multiple strikes → termination), **Limited Visibility** (restricted discoverability), **Limited Regions**, **Restricted Developer Account** (all apps removed, no publishing), **Account Termination** (all apps removed, related accounts suspended, new accounts terminated without refund), **Dormant account closure**. Repeated/serious violations (malware, fraud, user/device harm) → termination. You are responsible for third-party code. Non-listed violations may still exist after a removal notice — do due diligence across the whole account.
+
+---
+
+## 15. Verdict Block (the reviewing AI must output this)
+```
+APP NAME / PACKAGE:
+TARGET SDK:            MIN SDK:            TARGET AUDIENCE:
+MONETIZATION:          UGC: yes/no         AI-GENERATED CONTENT: yes/no
+CHILDREN IN AUDIENCE:  ADS SDKs:         FINANCIAL FEATURES: yes/no
+
+SUMMARY:            PASS / FAIL / UNCERTAIN  (one line)
+ESTIMATED APPROVAL: LIKELY / AT RISK / UNLIKELY
+
+FAILED RULES (blocking):
+  - <rule id> — <violation found> — <exact fix required>
+
+UNCERTAIN RULES (need evidence):
+  - <rule id> — <artifact needed>
+
+PASSED RULES:
+  - <rule id> — <brief evidence>
+
+PRE-SUBMISSION CHECKLIST STATUS:
+  [ ] Privacy policy (Play Console + in-app, active non-geofenced URL, no PDF)
+  [ ] Data safety section accurate + consistent with privacy policy
+  [ ] Content rating questionnaire completed
+  [ ] Target audience & content accurate
+  [ ] Account deletion (in-app + external web URL)
+  [ ] Permissions justified / minimum scope / declarations where required
+  [ ] Financial / Health / Ads declarations completed if applicable
+  [ ] SDK inventory + data practices reviewed
+  [ ] Demo account credentials provided
+  [ ] Package name registered
+  [ ] Metadata (title ≤30 chars, no emojis/ALL CAPS/ranking/price claims)
+  [ ] No self-update / dynamic executable code loading outside Play
+  [ ] Stable, non-crashing build
+```
+
+---
+
+## 16. Fast pre-flight checklist (developer-facing)
+1. No restricted content anywhere (app, UGC, ads, listing).
+2. No impersonation, no IP infringement, asset licenses documented.
+3. Privacy policy in Play Console **and** in-app; Data safety accurate; account deletion in-app + web.
+4. Every sensitive permission justified, minimum-scope, with prominent disclosure + affirmative consent, runtime requests.
+5. No sale of personal/sensitive data; SDKs audited.
+6. Billing via Google Play for all digital goods; no external payment funnels.
+7. Ads: content-rated, dismissible, no deception, no disruptive placements, 15s closeable interstitials, no ad fraud.
+8. Subscriptions truthful, sustained value, cancellation path documented.
+9. Listing metadata compliant; content rating completed; no ranking/price/program claims.
+10. App is functional, stable, non-repetitive, non-static; no self-update; no hidden features.
+11. If children are targeted: full Families compliance + Families Self-Certified ads SDKs only.
+12. Play Console requirements and declarations completed; demo account provided; package name registered.
+13. Target API level within one year of the latest major Android release.
+
+*End of file.*

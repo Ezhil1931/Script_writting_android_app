@@ -148,6 +148,9 @@ export default function EditorScreen() {
   const [hideToolbar, setHideToolbar] = useState(false);
   const [filenameValue, setFilenameValue] = useState('');
   const [filenameFormat, setFilenameFormat] = useState('pdf');
+  // PDF-only option: print a page number on every content page. Off by
+  // default so the export looks exactly as it did before the option existed.
+  const [pdfPageNumbers, setPdfPageNumbers] = useState(false);
   // 'save' writes to the device via the folder picker, 'share' opens the
   // native share sheet. Chosen by the two action buttons in the Export sheet.
   const [filenameMode, setFilenameMode] = useState('save');
@@ -203,9 +206,12 @@ export default function EditorScreen() {
   }, [blocks]);
 
   const resetHistory = history.reset;
+  const initKeyRef = useRef(null);
 
   useEffect(() => {
-    if (!loading && script) {
+    const initKey = `${scriptId}:${sceneId ?? ''}`;
+    if (!loading && script && initKeyRef.current !== initKey) {
+      initKeyRef.current = initKey;
       const parsed = parseBlocks(script.content);
       fullRef.current = parsed;
       const working = sceneId ? sliceScene(parsed, sceneId) : parsed;
@@ -254,7 +260,7 @@ export default function EditorScreen() {
       const raf = requestAnimationFrame(initialise);
       return () => cancelAnimationFrame(raf);
     }
-  }, [loading, script, resetHistory, sceneId]);
+  }, [loading, script, resetHistory, sceneId, scriptId]);
 
   const persist = useCallback(async () => {
     savePending.current = true;
@@ -774,7 +780,7 @@ export default function EditorScreen() {
       case 'docx': return 'Word (DOCX)';
       case 'txt': return 'Plain Text (TXT)';
       case 'html': return 'HTML';
-      case EXPORT_FORMATS.PROJECT: return 'Project';
+      case EXPORT_FORMATS.PROJECT: return 'KEYSCRIPT';
       default: return String(format);
     }
   };
@@ -798,7 +804,7 @@ export default function EditorScreen() {
     setFilenameVisible(true);
   };
 
-  const runExport = async (format, snapshot, customName, mode = 'save') => {
+  const runExport = async (format, snapshot, customName, mode = 'save', options = null) => {
     setExporting(formatLabelSafe(format));
     try {
       // Returns null when the user cancels the Android folder picker, which is
@@ -806,7 +812,7 @@ export default function EditorScreen() {
       const savedName =
         format === EXPORT_FORMATS.PROJECT
           ? await exportProject(db, scriptId, snapshot, customName, mode)
-          : await exportScript(script, snapshot, format, customName, mode);
+          : await exportScript(script, snapshot, format, customName, mode, options);
       if (savedName === null) return;
     } catch (e) {
       console.warn('export error', e);
@@ -826,7 +832,7 @@ export default function EditorScreen() {
     : filenameFormat === 'docx' ? 'Save DOCX As'
     : filenameFormat === 'txt' ? 'Save TXT As'
     : filenameFormat === 'html' ? 'Save HTML As'
-    : filenameFormat === EXPORT_FORMATS.PROJECT ? 'Save Project As'
+    : filenameFormat === EXPORT_FORMATS.PROJECT ? 'Save KEYSCRIPT As'
     : 'Save PDF As'
   ).replace('Save', filenameSaveLabel);
 
@@ -1028,25 +1034,7 @@ onLayout={(y, h) => {
           </View>
         </KeyboardAwareScrollView>
 
-        {/* Custom scrollbar. The native indicator only knows about the blocks
-            that are mounted, so with a lazily loaded huge script it would
-            understate the length. This bar is sized from the WHOLE script (its
-            thumb shrinks as the estimated total grows) and its thumb is driven
-            by the animated scroll offset on the UI thread, so it stays accurate
-            and cheap. Hidden while a dialog/popup owns the keyboard. */}
-        {loaded && blocks.length > 0 && scrollBar.track > 0 && !dialogOpen && !hideToolbar ? (
-          <View
-            pointerEvents="none"
-            style={[styles.scrollBarTrack, { height: scrollBar.track, bottom: TOOLBAR_HEIGHT }]}
-          >
-            <Animated.View
-              style={[
-                styles.scrollBarThumb,
-                { height: scrollBar.thumb, transform: [{ translateY: scrollThumbOffset }] },
-              ]}
-            />
-          </View>
-        ) : null}
+
 
         {/* Keeps the Script Elements toolbar above the keyboard on every platform
             and screen size. Keyboard Controller drives the vertical position from
@@ -1102,6 +1090,9 @@ onLayout={(y, h) => {
         saveLabel={filenameMode === 'share' ? 'Share' : 'Export'}
         title={filenameDialogTitle}
         message={filenameDialogMessage}
+        showPageNumbers={filenameFormat === EXPORT_FORMATS.PDF}
+        pageNumbers={pdfPageNumbers}
+        onTogglePageNumbers={() => setPdfPageNumbers((v) => !v)}
         onCancel={closeFilenameDialog}
         onSave={() => {
           if (!filenameValue.trim()) return;
@@ -1110,7 +1101,8 @@ onLayout={(y, h) => {
             filenameFormat,
             blocksRef.current.map((b) => ({ ...b })),
             filenameValue,
-            filenameMode
+            filenameMode,
+            filenameFormat === EXPORT_FORMATS.PDF ? { pageNumbers: pdfPageNumbers } : null
           );
         }}
       />
@@ -1275,13 +1267,14 @@ function BlockRow({
   };
 
   const isParenthetical = block.type === ELEMENTS.PARENTHETICAL;
+  const isDialogue = block.type === ELEMENTS.DIALOGUE;
   const { marginTop, marginBottom, paddingLeft, paddingRight, ...inputStyles } = blockStyles;
   const inputPlaceholder = isParenthetical ? 'quietly' : '';
 
   const overlayNode = overlay ? <SearchOverlay segments={overlay} inputStyles={inputStyles} /> : null;
 
   const input = (
-    <View style={styles.inputWrap}>
+    <View style={[styles.inputWrap, isDialogue && { paddingHorizontal: 8 }]}>
       <TextInput
         ref={(node) => registerRef(node)}
         style={[styles.blockInput, inputStyles]}

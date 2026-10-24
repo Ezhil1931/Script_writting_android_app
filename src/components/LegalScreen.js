@@ -3,6 +3,7 @@
 // button header plus one scrollable card of long-form text, so the documents
 // read consistently anywhere in the app.
 import { router } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -49,6 +50,21 @@ export function LegalScreen({ title, updated, intro, sections = [] }) {
                       <Text style={styles.bulletDot}>•</Text>
                       <Text style={styles.bulletText}>{bullet}</Text>
                     </View>
+                  ))}
+                </View>
+              ) : null}
+              {(section.links ?? []).length > 0 ? (
+                <View style={styles.links}>
+                  {section.links.map((link) => (
+                    <Pressable
+                      key={link.url}
+                      style={({ pressed }) => [styles.linkRow, pressed && styles.linkPressed]}
+                      onPress={() => Linking.openURL(link.url)}
+                      accessibilityRole="link"
+                    >
+                      <Text style={styles.linkText}>{link.label}</Text>
+                      <Ionicons name="open-outline" size={14} color={colors.accent} />
+                    </Pressable>
                   ))}
                 </View>
               ) : null}
@@ -124,6 +140,19 @@ function useStyles() {
     bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
     bulletDot: { fontSize: 14, lineHeight: 20, color: c.accent },
     bulletText: { flex: 1, fontSize: 14, color: c.ink, lineHeight: 20 },
+    links: { gap: spacing.sm, marginTop: spacing.sm },
+    linkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      backgroundColor: c.surfaceMuted,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+    },
+    linkPressed: { opacity: 0.7 },
+    linkText: { flex: 1, fontSize: 13, fontWeight: '600', color: c.accentDeep },
     callout: {
       flexDirection: 'row',
       alignItems: 'flex-start',

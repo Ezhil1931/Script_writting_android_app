@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { radius, spacing, shadow } from '../theme/colors';
@@ -17,6 +17,10 @@ export function FilenameDialog({
   saveLabel = 'Save',
   title = 'Save PDF As',
   message = 'Enter a filename for this PDF export. You can edit it before saving.',
+  // Optional PDF-only option row, shown under the filename input.
+  showPageNumbers = false,
+  pageNumbers = false,
+  onTogglePageNumbers = () => {},
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -86,7 +90,7 @@ export function FilenameDialog({
             <Text style={styles.dialogTitle}>{title}</Text>
             <Text style={styles.dialogMessage}>{message}</Text>
             <TextInput
-              style={styles.dialogInput}
+              style={[styles.dialogInput, showPageNumbers && styles.dialogInputWithToggle]}
               value={value}
               onChangeText={onChangeText}
               autoFocus
@@ -98,6 +102,19 @@ export function FilenameDialog({
               returnKeyType="done"
               onSubmitEditing={() => canSave && onSave()}
             />
+            {showPageNumbers ? (
+              <View style={styles.toggleRow}>
+                <Text style={styles.toggleLabel}>Page numbers</Text>
+                <Switch
+                  value={Boolean(pageNumbers)}
+                  onValueChange={onTogglePageNumbers}
+                  trackColor={{ false: colors.lineStrong, true: colors.accent }}
+                  thumbColor={colors.surface}
+                  ios_backgroundColor={colors.lineStrong}
+                  accessibilityLabel="Page numbers"
+                />
+              </View>
+            ) : null}
             <View style={styles.dialogActions}>
               <Pressable
                 style={({ pressed }) => [styles.dialogBtn, styles.dialogCancelBtn, pressed && styles.dialogBtnPressed]}
@@ -179,6 +196,21 @@ function useStyles() {
       fontSize: 15,
       color: c.ink,
       marginBottom: spacing.lg,
+    },
+    dialogInputWithToggle: {
+      marginBottom: spacing.sm,
+    },
+    toggleRow: {
+      width: '100%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.lg,
+    },
+    toggleLabel: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.ink,
     },
     dialogActions: {
       flexDirection: 'row',

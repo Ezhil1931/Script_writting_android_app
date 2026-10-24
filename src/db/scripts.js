@@ -93,12 +93,41 @@ export async function restoreScript(db, id) {
   await db.runAsync(`UPDATE scripts SET deletedAt = NULL WHERE id = ?`, id);
 }
 
+async function deleteScriptRelated(db, scriptId) {
+  await db.runAsync(`DELETE FROM scene_metadata WHERE scriptId = ?`, scriptId);
+  await db.runAsync(`DELETE FROM scene_trash WHERE scriptId = ?`, scriptId);
+  await db.runAsync(`DELETE FROM locations WHERE scriptId = ?`, scriptId);
+  await db.runAsync(`DELETE FROM props WHERE scriptId = ?`, scriptId);
+  await db.runAsync(`DELETE FROM characters WHERE scriptId = ?`, scriptId);
+}
+
 export async function deleteScriptForever(db, id) {
+  await deleteScriptRelated(db, id);
   await db.runAsync(`DELETE FROM scripts WHERE id = ?`, id);
 }
 
 export async function purgeExpiredTrash(db) {
   const cutoff = Date.now() - TRASH_RETENTION_MS;
+  await db.runAsync(
+    `DELETE FROM scene_metadata WHERE scriptId IN (SELECT id FROM scripts WHERE deletedAt IS NOT NULL AND deletedAt < ?)`,
+    cutoff
+  );
+  await db.runAsync(
+    `DELETE FROM scene_trash WHERE scriptId IN (SELECT id FROM scripts WHERE deletedAt IS NOT NULL AND deletedAt < ?)`,
+    cutoff
+  );
+  await db.runAsync(
+    `DELETE FROM locations WHERE scriptId IN (SELECT id FROM scripts WHERE deletedAt IS NOT NULL AND deletedAt < ?)`,
+    cutoff
+  );
+  await db.runAsync(
+    `DELETE FROM props WHERE scriptId IN (SELECT id FROM scripts WHERE deletedAt IS NOT NULL AND deletedAt < ?)`,
+    cutoff
+  );
+  await db.runAsync(
+    `DELETE FROM characters WHERE scriptId IN (SELECT id FROM scripts WHERE deletedAt IS NOT NULL AND deletedAt < ?)`,
+    cutoff
+  );
   await db.runAsync(`DELETE FROM scripts WHERE deletedAt IS NOT NULL AND deletedAt < ?`, cutoff);
 }
 

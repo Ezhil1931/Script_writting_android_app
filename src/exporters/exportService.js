@@ -45,7 +45,7 @@ export const EXPORT_FORMAT_LIST = [
   },
   {
     id: EXPORT_FORMATS.FOUNTAIN,
-    title: 'Fountain',
+    title: 'FOUNTAIN',
     extension: '.fountain',
     subtitle: 'Plain-text screenplay format',
     description: 'Plain-text screenplay markup format.',
@@ -53,7 +53,7 @@ export const EXPORT_FORMAT_LIST = [
   },
   {
     id: EXPORT_FORMATS.PROJECT,
-    title: 'Project',
+    title: 'KEYSCRIPT',
     extension: '.keyscript',
     subtitle: 'Include script, characters, locations & props',
     description: 'Full project file with the script, characters, locations, props and scene notes. Re-importable in Key Scripts.',
@@ -312,7 +312,7 @@ async function deliverFile(file, filename, format, mimeType, mode) {
 //
 // Returns the saved filename, or `null` when the user cancels the Android
 // folder picker (a clean cancel, so callers must not report it as an error).
-export async function exportScript(script, blocks, format, customName, mode = 'save') {
+export async function exportScript(script, blocks, format, customName, mode = 'save', options = null) {
   if (!script) throw new Error('Script not found.');
   if (!blocks || blocks.length === 0) {
     throw new Error('This script has no content to export.');
@@ -323,7 +323,7 @@ export async function exportScript(script, blocks, format, customName, mode = 's
 
   let file;
   if (format === EXPORT_FORMATS.PDF) {
-    const { base64 } = await exportToPdf(script, blocks);
+    const { base64 } = await exportToPdf(script, blocks, options);
     file = writeBinaryFile(filename, base64);
   } else if (format === EXPORT_FORMATS.FDX) {
     file = writeTextFile(filename, generateFdx(script, blocks));

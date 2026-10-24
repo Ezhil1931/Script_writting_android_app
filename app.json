@@ -80,6 +80,10 @@
       "expo-status-bar": {
         "style": "dark"
       },
+      "admob": {
+        "rewardedAdUnitId": "ca-app-pub-8103827665029950/REPLACE_WITH_REWARDED_AD_UNIT_ID",
+        "personalizedAds": false
+      },
       "eas": {
         "projectId": "5a772cb3-7d5f-4520-89cf-9a2e162fcc38"
       }

@@ -419,7 +419,19 @@ function renderBlock(b) {
   ">${escapeHtml(blockText(b))}</div>`;
 }
 
-function renderPage(page) {
+// Optional page number, printed at the bottom centre of every content page
+// (the title page stays unnumbered). It is drawn inside the bottom margin so
+// it never overlaps the screenplay text block.
+function renderPageNumber(pageNumber) {
+  const font = buildCssFont(ELEMENTS.ACTION);
+  return `<div style="
+    position:absolute; left:0; right:0; bottom:36pt;
+    text-align:center;
+    font-family:${font}; font-size:10pt; line-height:12pt; color:#000;
+  ">${pageNumber}</div>`;
+}
+
+function renderPage(page, pageNumber) {
   const body = page.map(renderBlock).join('\n');
   return `<div class="page" style="
       width:${PAGE_W}pt; height:${PAGE_H}pt;
@@ -428,6 +440,7 @@ function renderPage(page) {
       box-sizing:border-box;
       overflow:hidden;
     ">
+    ${pageNumber ? renderPageNumber(pageNumber) : ''}
     ${body}
   </div>`;
 }
@@ -474,10 +487,11 @@ async function fontBase64(module) {
   return file.base64();
 }
 
-async function buildHtml(script, blocks) {
+async function buildHtml(script, blocks, options = null) {
+  const showPageNumbers = Boolean(options?.pageNumbers);
   const fontCss = await loadFontCss();
   const pages = paginate(blocks);
-  const pagesHtml = pages.map(renderPage).join('\n');
+  const pagesHtml = pages.map((p, i) => renderPage(p, showPageNumbers ? i + 1 : 0)).join('\n');
   return `<!DOCTYPE html>
 <html>
   <head>
@@ -496,11 +510,11 @@ async function buildHtml(script, blocks) {
 </html>`;
 }
 
-export async function exportToPdf(script, blocks) {
+export async function exportToPdf(script, blocks, options = null) {
   if (!blocks || blocks.length === 0) {
     throw new Error('This script has no content to export.');
   }
-  const html = await buildHtml(script, blocks);
+  const html = await buildHtml(script, blocks, options);
   // Vector/selectable HTML text → PDF. base64 lets us write the file ourselves
   // into app storage so the generated file is always verifiable + shareable.
   const { base64, uri, numberOfPages } = await Print.printToFileAsync({

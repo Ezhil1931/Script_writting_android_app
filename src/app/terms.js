@@ -20,6 +20,14 @@ const SECTIONS = [
     ],
   },
   {
+    heading: 'Advertising',
+    paragraphs: [
+      'Key Scripts is supported by advertising. Google AdMob provides a short video ad that you can watch before exporting a file. The ad is optional — if no ad is available, or if you choose not to watch one, you can still export your work.',
+      'Advertising is delivered by Google and is governed by Google’s own privacy and advertising policies, which are described in the Privacy Policy.',
+      'The developer does not sell your personal information. Your scripts and notes are never shared with advertisers and are never used for advertising or targeting.',
+    ],
+  },
+  {
     heading: 'Data Storage, Backups and Permanent Loss',
     callout:
       'Important: if you uninstall the app, clear its data or cache, or lose, damage or replace your device, all of your scripts and data will be PERMANENTLY DELETED and CANNOT be recovered by the developer.',

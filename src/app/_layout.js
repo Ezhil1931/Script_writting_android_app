@@ -100,16 +100,16 @@ function SplashView() {
     >
       <Image
         source={require('../../assets/splash_icon.png')}
-        style={{ width: 180, height: 180 }}
+        style={{ width: 200, height: 200 }}
         resizeMode="contain"
       />
       <Text
         style={{
           position: 'absolute',
-          bottom: 56,
+          bottom: 60,
           color: '#FFFFFF',
-          fontSize: 22,
-          fontFamily: FONT_REGULAR,
+          fontSize: 24,
+          fontWeight: '600',
           letterSpacing: 1,
         }}
       >

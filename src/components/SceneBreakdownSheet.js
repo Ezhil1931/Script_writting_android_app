@@ -170,6 +170,7 @@ export function SceneBreakdownSheet({
   const handleCreated = async (type, newId) => {
     await loadData();
     if (type === 'location') {
+      setTempLocationId(newId);
       await handleSetLocation(newId);
     } else {
       const next = [...propIds, newId];
@@ -421,8 +422,8 @@ function PickerSheet({
     setAdding(false);
     /* eslint-enable react-hooks/set-state-in-effect */
     // Initialize tempLocationId with current selection when opening location picker
-    if (mode === 'location' && selectedLocationId) {
-      onTempLocationSelect?.(selectedLocationId);
+    if (mode === 'location') {
+      onTempLocationSelect?.(selectedLocationId ?? null);
     }
     const raf = requestAnimationFrame(() => {
       setMounted(true);
@@ -494,10 +495,10 @@ function PickerSheet({
           {isLoc && (
             <Pressable
               onPress={() => onTempLocationSelect(null)}
-              style={[p.item, (tempLocationId !== null ? tempLocationId == null : selectedLocationId == null) && p.itemChecked]}
+              style={[p.item, tempLocationId === null && p.itemChecked]}
             >
               <Text style={p.itemText}>None</Text>
-              {(tempLocationId !== null ? tempLocationId == null : selectedLocationId == null) && <Ionicons name="checkmark" size={16} color={colors.accent} />}
+              {tempLocationId === null && <Ionicons name="checkmark" size={16} color={colors.accent} />}
             </Pressable>
           )}
           {list.length === 0 && (
@@ -506,7 +507,7 @@ function PickerSheet({
             </Text>
           )}
           {list.map((item) => {
-            const checked = isLoc ? (tempLocationId !== null ? tempLocationId === item.id : selectedLocationId === item.id) : selectedPropIds.includes(item.id);
+            const checked = isLoc ? tempLocationId === item.id : selectedPropIds.includes(item.id);
             const label = isLoc
               ? [item.intExt, item.name, item.dayNight].filter(Boolean).join(' · ')
               : item.name;
