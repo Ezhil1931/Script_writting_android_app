@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<KeyScriptProject version="2" scriptFormat="stage" generator="Key Scripts">
+  <Script>
+  <Title>The Lighthouse Keeper</Title>
+  <Author>Eleanor Voss</Author>
+  <Description>A one-act stage play about a retiring lighthouse keeper.</Description>
+  <Blocks>
+      <Block id="blk_mvpevbvb_122873722_205" type="act_heading">ACT ONE</Block>
+      <Block id="blk_mvpevbvb_921895997_206" type="scene_heading">SCENE ONE: THE LAMP ROOM - DUSK</Block>
+      <Block id="blk_mvpevbvb_884472020_207" type="stage_direction">The lamp room is a cage of glass and iron. Below, the sea chews at the rocks. MIRA (30s) climbs the last steps with a kerosene can in each hand. ELIAS (70s) sits in a wooden chair, a wool blanket over his knees, watching the horizon.</Block>
+      <Block id="blk_mvpevbvb_205283788_208" type="character">MIRA</Block>
+      <Block id="blk_mvpevbvb_628377254_209" type="dialogue">You&apos;re in my chair.</Block>
+      <Block id="blk_mvpevbvb_802481692_210" type="character">ELIAS</Block>
+      <Block id="blk_mvpevbvb_253090045_211" type="dialogue">I&apos;m in the chair. You&apos;re in the wrong century.</Block>
+      <Block id="blk_mvpevbvb_576132431_212" type="stage_direction">She sets the cans down and checks the wick. He watches her hands, not her face.</Block>
+      <Block id="blk_mvpevbvb_793380987_213" type="character">MIRA</Block>
+      <Block id="blk_mvpevbvb_388465551_214" type="parenthetical">gently</Block>
+      <Block id="blk_mvpevbvb_705524577_215" type="dialogue">The doctor said rest. He didn&apos;t say mutiny.</Block>
+      <Block id="blk_mvpevbvb_515290180_216" type="character">ELIAS</Block>
+      <Block id="blk_mvpevbvb_722803182_217" type="dialogue">The sea doesn&apos;t rest. Why should I?</Block>
+      <Block id="blk_mvpevbvb_650727702_218" type="stage_direction">A long pause. The light sweeps once across the room, painting them both gold, then leaves.</Block>
+      <Block id="blk_mvpevbvb_133702783_219" type="character">MIRA</Block>
+      <Block id="blk_mvpevbvb_116443943_220" type="dialogue">Because I need you to teach me the tide charts. Not the martyrdom.</Block>
+      <Block id="blk_mvpevbvb_447153962_221" type="character">ELIAS</Block>
+      <Block id="blk_mvpevbvb_393302326_222" type="parenthetical">a small smile</Block>
+      <Block id="blk_mvpevbvb_370010648_223" type="dialogue">Same thing, most nights.</Block>
+      <Block id="blk_mvpevbvb_481862337_224" type="transition">BLACKOUT.</Block>
+      <Block id="blk_mvpevbvb_620864597_225" type="scene_heading">SCENE TWO: THE KEEPER&apos;S QUARTERS - NIGHT</Block>
+      <Block id="blk_mvpevbvb_272296980_226" type="stage_direction">A cot, a stove, a wall of brass instruments. The storm has arrived. Rain hammers the roof. ELIAS stands at the window; MIRA enters, soaked.</Block>
+      <Block id="blk_mvpevbvb_347423257_227" type="character">MIRA</Block>
+      <Block id="blk_mvpevbvb_769030553_228" type="dialogue">The north bearing&apos;s stuck. I need the brass key.</Block>
+      <Block id="blk_mvpevbvb_624205352_229" type="character">ELIAS</Block>
+      <Block id="blk_mvpevbvb_320880417_230" type="dialogue">You need to ask me for it.</Block>
+      <Block id="blk_mvpevbvb_717297134_231" type="character">MIRA</Block>
+      <Block id="blk_mvpevbvb_312819803_232" type="dialogue">Now?</Block>
+      <Block id="blk_mvpevbvb_102543472_233" type="character">ELIAS</Block>
+      <Block id="blk_mvpevbvb_927319485_234" type="dialogue">Now.</Block>
+      <Block id="blk_mvpevbvb_704955251_235" type="stage_direction">She holds his gaze. Then, quietly:</Block>
+      <Block id="blk_mvpevbvb_972906902_236" type="character">MIRA</Block>
+      <Block id="blk_mvpevbvb_503400183_237" type="dialogue">May I have the key?</Block>
+      <Block id="blk_mvpevbvb_813564856_238" type="character">ELIAS</Block>
+      <Block id="blk_mvpevbvb_434051543_239" type="parenthetical">handing it over</Block>
+      <Block id="blk_mvpevbvb_466274831_240" type="dialogue">There. That wasn&apos;t so hard.</Block>
+      <Block id="blk_mvpevbvb_925047153_241" type="stage_direction">She takes the key. Their hands touch. He does not let go right away.</Block>
+      <Block id="blk_mvpevbvb_601737976_242" type="character">MIRA</Block>
+      <Block id="blk_mvpevbvb_156574412_243" type="dialogue">Elias.</Block>
+      <Block id="blk_mvpevbvb_947370559_244" type="character">ELIAS</Block>
+      <Block id="blk_mvpevbvb_844087601_245" type="dialogue">The light won&apos;t wait. Neither will I.</Block>
+      <Block id="blk_mvpevbvb_650310224_246" type="stage_direction">She goes. He watches the door long after it closes. The lamp sweeps across the window, once, twice. He smiles.</Block>
+      <Block id="blk_mvpevbvb_482947471_247" type="transition">END OF PLAY.</Block>
+  </Blocks>
+  </Script>
+  <Characters>
+    <Character id="c-Mira" name="Mira" gender="Female" age="30s" role="Lighthouse keeper" details="New keeper; practical, stubborn and kind." relationship="Elias&apos;s apprentice" />
+    <Character id="c-Elias" name="Elias" gender="Male" age="70s" role="Retired keeper" details="Knows the tides better than he knows people." relationship="Mira&apos;s mentor" />
+  </Characters>
+  <Locations>
+    <Location id="loc0" name="The Lamp Room" note="" intExt="INT" dayNight="NIGHT" />
+    <Location id="loc1" name="The Keeper&apos;s Quarters" note="" intExt="INT" dayNight="NIGHT" />
+  </Locations>
+  <Props>
+
+  </Props>
+  <SceneMetadata>
+    <Scene id="blk_mvpevbvb_921895997_206" locationId="loc0">
+    </Scene>
+    <Scene id="blk_mvpevbvb_620864597_225" locationId="loc1">
+    </Scene>
+  </SceneMetadata>
+</KeyScriptProject>

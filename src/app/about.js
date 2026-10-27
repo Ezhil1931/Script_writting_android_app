@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppHeader } from '../components/AppHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '../theme/colors';
 
@@ -16,15 +17,7 @@ export default function AboutScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.ink} />
-        </Pressable>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>About</Text>
-        </View>
-        <View style={styles.headerSpacer} />
-      </View>
+      <AppHeader title="About" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.body} bounces={false}>
         <View style={[styles.card, { width: contentWidth }]}>
@@ -44,9 +37,9 @@ export default function AboutScreen() {
             <View style={styles.infoBody}>
               <Text style={styles.infoLabel}>Description</Text>
               <Text style={styles.infoValue}>
-                A mobile-first screenplay app with industry-standard formatting. Write scene headings,
-                action, character, dialogue, parentheticals, transitions and shots, and export to PDF,
-                FDX and Fountain.
+                A mobile-first writing app with five formats: Film, TV Multi-cam, AV (two-column),
+                Stage Play and Audio Drama. Export to PDF, FDX, Fountain, DOCX, TXT, HTML and
+                .keyscript, and import .fdx or .keyscript files.
               </Text>
             </View>
           </View>
@@ -152,7 +145,8 @@ export default function AboutScreen() {
                 <Ionicons name="open-outline" size={14} color={colors.inkFaint} />
               </Pressable>
             </View>
-          </View>        </View>
+          </View>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );

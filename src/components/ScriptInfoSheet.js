@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
-import { radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Script information popup (title, description, author). Mirrors the filename
@@ -49,7 +49,7 @@ export function ScriptInfoSheet({ visible, title, description, author, onChangeT
   const canSave = typeof title === 'string' && title.trim().length > 0;
 
   return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent navigationBarTranslucent>
       {/* Full-screen scrim: direct child of the Modal so it always fills the
           entire screen (including the status-bar area), no matter the keyboard. */}
       <Animated.View
@@ -146,10 +146,10 @@ function useStyles() {
       borderRadius: radius.lg,
       padding: spacing.xl,
       alignItems: 'center',
-      ...shadow.card,
-      shadowOpacity: 0.18,
-      shadowRadius: 20,
-      elevation: 12,
+      // No shadow/elevation: it stays visible as a grey block while the popup
+      // fades out. The scrim behind the card already gives it contrast.
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
     },
     dialogIcon: {
       width: 56,

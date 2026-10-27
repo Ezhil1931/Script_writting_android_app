@@ -1,6 +1,7 @@
 import { TRASH_RETENTION_MS } from './database';
 import { parseBlocks, serialiseBlocks, ELEMENTS } from '../models/screenplay';
 import { getScript, updateScriptBlocks } from './scripts';
+import { getScriptFormat } from '../format/scriptFormats';
 
 // Scene-level helpers for the Scene Navigator. A "scene" is a Scene Heading
 // block plus everything that follows it up to the next Scene Heading. Deleted
@@ -8,19 +9,19 @@ import { getScript, updateScriptBlocks } from './scripts';
 // permanently, and restored scenes are re-inserted at their original position.
 
 // Indices of a scene's block range, or null when the heading is not present.
-export function sceneRange(blocks, headingId) {
+export function sceneRange(blocks, headingId, headingKey = ELEMENTS.SCENE_HEADING) {
   const start = blocks.findIndex((b) => b.id === headingId);
   if (start < 0) return null;
   const next = blocks.findIndex(
-    (b, j) => j > start && b.type === ELEMENTS.SCENE_HEADING && b.text.trim()
+    (b, j) => j > start && b.type === headingKey && b.text.trim()
   );
   const end = next < 0 ? blocks.length : next;
   return { start, end };
 }
 
 // Remove a scene's whole block range from the screenplay.
-export function removeSceneRange(blocks, headingId) {
-  const r = sceneRange(blocks, headingId);
+export function removeSceneRange(blocks, headingId, headingKey = ELEMENTS.SCENE_HEADING) {
+  const r = sceneRange(blocks, headingId, headingKey);
   if (!r) return blocks;
   return [...blocks.slice(0, r.start), ...blocks.slice(r.end)];
 }
@@ -29,15 +30,15 @@ export function removeSceneRange(blocks, headingId) {
 // up to the number of scenes, meaning the end of the list). Other scenes shift
 // to fill the gap. Scene numbering is derived from list order, so reordering
 // automatically renumbers scenes as 1, 2, 3….
-export function moveSceneGroup(blocks, headingId, toIndex) {
-  const r = sceneRange(blocks, headingId);
+export function moveSceneGroup(blocks, headingId, toIndex, headingKey = ELEMENTS.SCENE_HEADING) {
+  const r = sceneRange(blocks, headingId, headingKey);
   if (!r) return blocks;
   const group = blocks.slice(r.start, r.end);
   const rest = [...blocks.slice(0, r.start), ...blocks.slice(r.end)];
   let insertAt = rest.length;
   let seen = 0;
   for (let i = 0; i < rest.length; i++) {
-    if (rest[i].type === ELEMENTS.SCENE_HEADING && rest[i].text.trim() && seen++ === toIndex) {
+    if (rest[i].type === headingKey && rest[i].text.trim() && seen++ === toIndex) {
       insertAt = i;
       break;
     }
@@ -86,23 +87,24 @@ export async function restoreSceneFromTrash(db, id) {
   const script = await getScript(db, row.scriptId);
   if (!script) return false;
   const group = parseBlocks(JSON.parse(row.blocks || '[]'));
-  if (!group.length || group[0].type !== ELEMENTS.SCENE_HEADING) return false;
+  const headingKey = getScriptFormat(script.format).headingKey;
+  if (!group.length || group[0].type !== headingKey) return false;
   const blocks = script.content;
   const restHeadings = blocks.reduce((count, b) => {
-    if (b.type === ELEMENTS.SCENE_HEADING && b.text.trim()) count += 1;
+    if (b.type === headingKey && b.text.trim()) count += 1;
     return count;
   }, 0);
   const position = Math.max(0, Math.min(Number(row.position) || 0, restHeadings));
-  await updateScriptBlocks(db, row.scriptId, insertSceneGroup(blocks, group, position));
+  await updateScriptBlocks(db, row.scriptId, insertSceneGroup(blocks, group, position, headingKey));
   await db.runAsync(`DELETE FROM scene_trash WHERE id = ?`, id);
   return true;
 }
 
-function insertSceneGroup(blocks, group, position) {
+function insertSceneGroup(blocks, group, position, headingKey) {
   let insertAt = blocks.length;
   let seen = 0;
   for (let i = 0; i < blocks.length; i++) {
-    if (blocks[i].type === ELEMENTS.SCENE_HEADING && blocks[i].text.trim() && seen++ === position) {
+    if (blocks[i].type === headingKey && blocks[i].text.trim() && seen++ === position) {
       insertAt = i;
       break;
     }

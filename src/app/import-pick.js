@@ -61,7 +61,7 @@ export default function ImportPickScreen() {
         return;
       }
 
-      const { title, author, description, blocks } = parseFdx(text);
+      const { scriptFormat, title, author, description, blocks } = parseFdx(text);
 
       if (!blocks.length) {
         finishWithError('This file does not contain any screenplay content.');
@@ -72,6 +72,7 @@ export default function ImportPickScreen() {
         title: title || titleFromName(asset.name),
         description,
         author,
+        format: scriptFormat,
       });
       await updateScriptBlocks(db, script.id, blocks);
       router.replace(`/editor/${script.id}`);

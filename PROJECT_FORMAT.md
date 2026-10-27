@@ -17,7 +17,7 @@ The extension is `.keyscript` and the MIME type is `application/xml`.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<KeyScriptProject version="1" generator="Key Scripts">
+<KeyScriptProject version="2" scriptFormat="film" generator="Key Scripts">
   <Script>...</Script>
   <Characters>...</Characters>
   <Locations>...</Locations>
@@ -29,7 +29,8 @@ The extension is `.keyscript` and the MIME type is `application/xml`.
 | Element / attribute | Required | Notes |
 | --- | --- | --- |
 | `KeyScriptProject` | yes | Root element. |
-| `@version` | yes | Integer format version. Current value: `1`. |
+| `@version` | yes | Integer format version. Current value: `2`. |
+| `@scriptFormat` | no | Writing format of the script: `film`, `tv_multicam`, `av`, `stage` or `audio`. Missing or unknown means `film` (every version `1` file is a film script). |
 | `@generator` | no | Free text, informational only. |
 
 All text is UTF-8. XML special characters in attributes and text must be escaped
@@ -67,13 +68,23 @@ handling — `getAttribute` returns the real newlines.
 - `Block` order is the screenplay order.
 - `Block` text is the element's **stored** text. Capitalization rules already
   applied by the app:
-  - `scene_heading`, `character`, `transition`, `shot` are stored UPPERCASE.
+  - `scene_heading`, `character`, `transition`, `shot` are stored UPPERCASE in a
+    film script; the other formats uppercase the elements their profile lists.
   - `parenthetical` is stored **without** the surrounding brackets, lowercased.
   - `action` and `dialogue` are stored as typed.
 - `@id` is the block id. **Scene metadata references these ids**, so an importer
   must preserve them, or rewrite the `SceneMetadata` references to match.
 - `@type` is one of: `scene_heading`, `action`, `character`, `parenthetical`,
-  `dialogue`, `transition`, `shot`. Unknown types should be treated as `action`.
+  `dialogue`, `transition`, `shot`, `act_heading`, `stage_direction`, `video`,
+  `audio`, `episode_heading`, `timecode`, `sfx`, `music`, `note`. Each format
+  only offers some of them (film: the first seven; `tv_multicam`: act heading,
+  scene heading, action, character, dialogue, parenthetical, transition; `av`:
+  scene heading, video, audio, note, transition; `stage`: act heading, scene
+  heading, stage direction, character, dialogue, parenthetical, transition;
+  `audio`: episode heading, timecode, character, dialogue, sfx, music, note).
+  A type the script's format does not offer is read as that format's plain-text
+  element (`action`, `stage_direction`, `video` or `note`). In a two-column
+  `av` script a `video` block followed by an `audio` block forms one row.
 - `@name` (optional) is a block label used by the editor (e.g. a scene tag).
 
 ---
@@ -152,7 +163,8 @@ props or notes.
 ## 7. Import rules (what a reader must do)
 
 1. Parse the XML. Reject the file if the root is not `KeyScriptProject` or the
-   document is malformed. A missing/unknown `version` should be treated as `1`.
+   document is malformed. A missing/unknown `version` should be treated as `1`,
+   and a missing/unknown `scriptFormat` as `film`.
 2. Create a brand-new script from `<Script>` (title/author/description +
    blocks). **Preserve block ids** so scene metadata still resolves.
 2. Insert every `<Character>` as a character profile of the new script.
@@ -174,7 +186,7 @@ to defaults rather than failing the whole file.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<KeyScriptProject version="1" generator="Key Scripts">
+<KeyScriptProject version="2" scriptFormat="film" generator="Key Scripts">
   <Script>
     <Title>Short</Title>
     <Author/>

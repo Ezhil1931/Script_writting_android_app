@@ -57,7 +57,9 @@ export function useTrash() {
   return { scripts, loading, reload };
 }
 
-export function useScript(id) {
+// `defer` (ms) postpones the read after the screen has opened, so a heavy
+// script never holds up the page itself (the editor shows a skeleton meanwhile).
+export function useScript(id, { defer = 0 } = {}) {
   const db = useSQLiteContext();
   const [script, setScript] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -75,8 +77,13 @@ export function useScript(id) {
 
   useFocusEffect(
     useCallback(() => {
-      reload();
-    }, [reload])
+      if (!defer) {
+        reload();
+        return undefined;
+      }
+      const timer = setTimeout(reload, defer);
+      return () => clearTimeout(timer);
+    }, [reload, defer])
   );
 
   return { script, loading, reload };

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<KeyScriptProject version="2" scriptFormat="av" generator="Key Scripts">
+  <Script>
+  <Title>Northwind Coffee - First Light</Title>
+  <Author>Owen Blake</Author>
+  <Description>A 60-second two-column TV spot for Northwind Coffee.</Description>
+  <Blocks>
+      <Block id="blk_mvpevbv3_354245549_148" type="scene_heading">NORTHWIND COFFEE - &apos;FIRST LIGHT&apos; - :60 TV SPOT</Block>
+      <Block id="blk_mvpevbv3_727204949_149" type="note">Tone: quiet, tactile, optimistic. Grade warms from cool blue to amber across the spot.</Block>
+      <Block id="blk_mvpevbv3_393012704_150" type="scene_heading">COLD OPEN</Block>
+      <Block id="blk_mvpevbv3_234737024_151" type="video">FADE IN: A dark kitchen. 5:58 A.M. A kettle begins to whistle.</Block>
+      <Block id="blk_mvpevbv3_56183378_152" type="audio">MUSIC: A single warm piano note. SFX: The click of a stove burner.</Block>
+      <Block id="blk_mvpevbv3_219801669_153" type="video">CU: A hand grinds coffee beans. The burr grinder hums.</Block>
+      <Block id="blk_mvpevbv3_535357087_154" type="audio">NARRATOR (V.O.): Before the city wakes, the good stuff is already brewing.</Block>
+      <Block id="blk_mvpevbv3_33093538_155" type="note">Insert shot: beans falling in slow motion. Practical steam, no VFX.</Block>
+      <Block id="blk_mvpevbv3_441075675_156" type="video">A woman in a wool coat pours water over the grounds. Steam curls into the window light.</Block>
+      <Block id="blk_mvpevbv3_153371974_157" type="audio">SFX: Water hits the grounds. A slow, satisfied exhale.</Block>
+      <Block id="blk_mvpevbv3_573317023_158" type="video">Match cut: the kitchen window becomes a cafe window. The sun rises over the street.</Block>
+      <Block id="blk_mvpevbv3_846372059_159" type="audio">MUSIC: Strings join the piano. The mix opens up.</Block>
+      <Block id="blk_mvpevbv3_166256472_160" type="scene_heading">TAG</Block>
+      <Block id="blk_mvpevbv3_323387816_161" type="video">The woman sits at a corner table. A cup is placed in front of her. She smiles.</Block>
+      <Block id="blk_mvpevbv3_548634762_162" type="audio">NARRATOR (V.O.): Northwind Coffee. First light. First sip.</Block>
+      <Block id="blk_mvpevbv3_982534902_163" type="video">On screen: NORTHWIND COFFEE - OPEN AT FIRST LIGHT.</Block>
+      <Block id="blk_mvpevbv3_996368829_164" type="audio">MUSIC: Final piano chord. SFX: A soft click as the kettle switches off.</Block>
+      <Block id="blk_mvpevbv3_308704292_165" type="note">End card super: &apos;Northwind Coffee - Est. 1998&apos; - hold 2 seconds.</Block>
+      <Block id="blk_mvpevbv3_11481606_166" type="transition">FADE OUT.</Block>
+  </Blocks>
+  </Script>
+  <Characters>
+
+  </Characters>
+  <Locations>
+
+  </Locations>
+  <Props>
+
+  </Props>
+  <SceneMetadata>
+
+  </SceneMetadata>
+</KeyScriptProject>

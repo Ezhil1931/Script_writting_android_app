@@ -2,9 +2,10 @@
 // in the editor (scene-only mode). Matches the CharactersSection card style
 // exactly. Location and props are edited via centered modal popups.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Reanimated from 'react-native-reanimated';
+import { useCollapseStyle } from './useCollapse';
 import {
   Animated,
-  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -25,28 +26,30 @@ import {
   DEFAULT_PROP_STATUS,
   nextPropStatus,
 } from '../models/props';
-import { radius, spacing, shadow } from '../theme/colors';
-import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
+import { radius, spacing } from '../theme/colors';
+import { KeyboardAvoidingView, useKeyboardState, useWindowDimensions } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
+import { getScriptFormat } from '../format/scriptFormats';
 
 const OPEN_HEIGHT = 400;
 
-export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = false, onToggle, onPopupOpenChange }) {
+export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 'film', collapseSignal = 0, onPopupOpenChange }) {
+  const panel = getScriptFormat(formatId).panel;
+  // Each format only offers the fields it uses: a set/location name, props.
+  const showLocation = !!panel.location;
+  const showProps = !!panel.props;
   const { colors } = useTheme();
   const styles = useStyles();
   const db = useSQLiteContext();
-  const toggle = onToggle ?? (() => {});
-
-  const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
-
+  // Open/closed lives here so toggling never re-renders the whole script; the
+  // editor bumps `collapseSignal` to close it when you start typing.
+  const [expanded, setExpanded] = useState(false);
+  const toggle = useCallback(() => setExpanded((v) => !v), []);
   useEffect(() => {
-    Animated.timing(progress, {
-      toValue: expanded ? 1 : 0,
-      duration: 300,
-      easing: expanded ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [expanded, progress]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (collapseSignal > 0) setExpanded(false);
+  }, [collapseSignal]);
+  const bodyStyle = useCollapseStyle(expanded, OPEN_HEIGHT);
 
   // Data
   const [locations, setLocations] = useState([]);
@@ -151,28 +154,20 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
         accessibilityRole="button"
         accessibilityLabel="Toggle scene breakdown"
       >
-        <Text style={styles.title}>Scene Breakdown</Text>
+        <Text style={styles.title}>{panel.headingLabel} Breakdown</Text>
         <Text style={styles.arrow}>{expanded ? '↑' : '↓'}</Text>
       </Pressable>
 
       {/* Animated body */}
-      <Animated.View
-        style={[
-          styles.body,
-          {
-            maxHeight: progress.interpolate({ inputRange: [0, 1], outputRange: [0, OPEN_HEIGHT] }),
-            opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
-            transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
-          },
-        ]}
-      >
+      <Reanimated.View style={[styles.body, bodyStyle]}>
         <View style={styles.inner}>
 
           {/* Location row */}
+          {showLocation ? (
           <View style={styles.row}>
             <View style={styles.rowLeft}>
               <Ionicons name="location-outline" size={14} color={colors.inkMuted} />
-              <Text style={styles.rowLabel}>Location</Text>
+              <Text style={styles.rowLabel}>{panel.location}</Text>
             </View>
             <Pressable
               onPress={() => setLocationPopupVisible(true)}
@@ -191,9 +186,11 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
               <Ionicons name="pencil" size={13} color={colors.inkFaint} />
             </Pressable>
           </View>
+          ) : null}
 
           {/* Props row */}
-          <View style={[styles.row, styles.rowBorder]}>
+          {showProps ? (
+          <View style={[styles.row, showLocation && styles.rowBorder]}>
             <View style={styles.rowLeft}>
               <Ionicons name="cube-outline" size={14} color={colors.inkMuted} />
               <Text style={styles.rowLabel}>Props</Text>
@@ -215,9 +212,10 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
               <Ionicons name="pencil" size={13} color={colors.inkFaint} />
             </Pressable>
           </View>
+          ) : null}
 
           {/* Notes row */}
-          <View style={[styles.row, styles.rowBorder, styles.rowTop]}>
+          <View style={[styles.row, (showLocation || showProps) && styles.rowBorder, styles.rowTop]}>
             <View style={styles.rowLeft}>
               <Ionicons name="document-text-outline" size={14} color={colors.inkMuted} />
               <Text style={styles.rowLabel}>Notes</Text>
@@ -238,9 +236,10 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
           </View>
 
         </View>
-      </Animated.View>
+      </Reanimated.View>
 
       {/* Location popup */}
+      {showLocation ? (
       <LocationPopup
         visible={locationPopupVisible}
         locations={locations}
@@ -251,8 +250,10 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
         onCreated={handleCreatedLocation}
         onClose={() => setLocationPopupVisible(false)}
       />
+      ) : null}
 
       {/* Props popup */}
+      {showProps ? (
       <PropsPopup
         visible={propsPopupVisible}
         allProps={allProps}
@@ -264,6 +265,7 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, expanded = 
         onCreated={handleCreatedProp}
         onClose={() => setPropsPopupVisible(false)}
       />
+      ) : null}
 
       {/* Notes popup */}
       <NotesPopup
@@ -335,7 +337,7 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
   };
 
   return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       {/* Full-screen scrim: a direct child of the Modal so it always fills the
           screen. The keyboard only moves the card, never shrinks the scrim. */}
       <Animated.View
@@ -472,7 +474,7 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
   };
 
   return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       {/* Full-screen scrim: a direct child of the Modal so it always fills the
           screen. The keyboard only moves the card, never shrinks the scrim. */}
       <Animated.View
@@ -594,6 +596,11 @@ function NotesPopup({ visible, initial, onSave, onClose }) {
   const [mounted, setMounted] = useState(false);
   const { height: screenHeight } = useWindowDimensions();
   const [backdropH, setBackdropH] = useState(0);
+  // A long note must not push the card past the top of the screen: the field
+  // stops growing at the space left above the keyboard (the card's own icon,
+  // title and buttons take roughly 300px) and scrolls inside instead.
+  const keyboardHeight = useKeyboardState((state) => state.height);
+  const notesMaxHeight = Math.max(90, Math.min(screenHeight * 0.5, screenHeight - keyboardHeight - 300));
 
   useEffect(() => {
     if (!visible) return;
@@ -621,7 +628,7 @@ function NotesPopup({ visible, initial, onSave, onClose }) {
   }, [visible, mounted, fade, scale]);
 
   return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       {/* Full-screen scrim: a direct child of the Modal so it always fills the
           screen. The keyboard only moves the card, never shrinks the scrim. */}
       <Animated.View
@@ -646,12 +653,13 @@ function NotesPopup({ visible, initial, onSave, onClose }) {
             </View>
             <Text style={styles.popupTitle}>Scene Notes</Text>
             <TextInput
-              style={styles.notesInput}
+              style={[styles.notesInput, { maxHeight: notesMaxHeight }]}
               value={text}
               onChangeText={setText}
               placeholder="Director notes, reminders, ideas…"
               placeholderTextColor={colors.inkFaint}
               multiline
+              scrollEnabled
               textAlignVertical="top"
               autoFocus
             />
@@ -690,7 +698,8 @@ function useStyles() {
       backgroundColor: c.surface,
       borderRadius: radius.lg,
       overflow: 'hidden',
-      ...shadow.card,
+      borderWidth: 1,
+      borderColor: c.line,
     },
     header: {
       flexDirection: 'row',
@@ -775,10 +784,10 @@ function useStyles() {
       borderRadius: radius.lg,
       padding: spacing.xl,
       alignItems: 'center',
-      ...shadow.card,
-      shadowOpacity: 0.18,
-      shadowRadius: 20,
-      elevation: 12,
+      // No shadow/elevation: it stays visible as a grey block while the popup
+      // fades out. The scrim behind the card already gives it contrast.
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
     },
     popupIconWrap: {
       width: 48,

@@ -1,59 +1,56 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import DraggableFlatList from 'react-native-draggable-flatlist';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Reanimated, {
+  scrollTo,
+  useAnimatedProps,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useDerivedValue,
+  useFrameCallback,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { getScript, updateScriptBlocks } from '../db/scripts';
 import { addSceneToTrash, removeSceneRange, sceneRange } from '../db/scenes';
 import { useScript, useScripts } from '../hooks/useScripts';
-import { parseBlocks, ELEMENTS } from '../models/screenplay';
+import { parseBlocks } from '../models/screenplay';
+import { getScriptFormat } from '../format/scriptFormats';
+import { formatLook } from '../format/formatTheme';
+import { AppHeader } from './AppHeader';
 import { ConfirmDialog } from './ConfirmDialog';
-import { radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
 import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
-const EDGE_AUTOSCROLL = 44;
-
-// ---------------------------------------------------------------------------
-// Live drag position — shared with every row via useSyncExternalStore so scene
-// numbers update in real time without re-rendering the list container.
-// ---------------------------------------------------------------------------
-
-let dragState = { start: null, index: null };
-const dragListeners = new Set();
-function subscribeDrag(cb) {
-  dragListeners.add(cb);
-  return () => dragListeners.delete(cb);
-}
-function getDragSnapshot() { return dragState; }
-function updateDragState(start, index) {
-  dragState = { start, index };
-  dragListeners.forEach((l) => l());
-}
-
-function computeNum(index, isActive, state) {
-  const i = Number.isFinite(index) ? index : 0;
-  if (state.start != null && state.index != null) {
-    if (isActive) return state.index + 1;
-    if (state.index > state.start && i > state.start && i <= state.index) return i;
-    if (state.index < state.start && i >= state.index && i < state.start) return i + 2;
-  }
-  return i + 1;
-}
+// Reorder list geometry. Rows have one fixed height, so where a row sits is
+// plain arithmetic (slot x ROW_PITCH) and nothing has to be measured, which is
+// what kept the rows from lining up after a drop.
+const CARD_H = 72;
+const ROW_GAP = spacing.sm;
+const ROW_PITCH = CARD_H + ROW_GAP;
+const LIST_PAD = spacing.md;
+const EDGE_AUTOSCROLL = 70;
+const AUTOSCROLL_SPEED = 9;
 
 // ---------------------------------------------------------------------------
 // Screenplay helpers
 // ---------------------------------------------------------------------------
 
-function groupSceneRanges(content) {
+function groupSceneRanges(content, headingKey) {
   const leading = [];
   const groups = new Map();
   let current = null;
   for (const b of content) {
-    if (b.type === ELEMENTS.SCENE_HEADING && b.text.trim()) {
+    if (b.type === headingKey && b.text.trim()) {
       current = [b];
       groups.set(b.id, current);
     } else if (current) {
@@ -65,8 +62,8 @@ function groupSceneRanges(content) {
   return { leading, groups };
 }
 
-function applySceneOrder(content, orderedHeadingIds) {
-  const { leading, groups } = groupSceneRanges(content);
+function applySceneOrder(content, orderedHeadingIds, headingKey) {
+  const { leading, groups } = groupSceneRanges(content, headingKey);
   const out = [...leading];
   for (const id of orderedHeadingIds) {
     const group = groups.get(id);
@@ -106,15 +103,7 @@ function ScriptPicker() {
   const { scripts, loading } = useScripts();
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.ink} />
-        </Pressable>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>Scene Breakdown</Text>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <AppHeader title="Scene Breakdown" onBack={() => router.back()} />
       <FlatList
         data={scripts}
         keyExtractor={(item) => item.id}
@@ -158,11 +147,18 @@ function SceneList({ scriptId }) {
   const styles = useStyles();
   const db = useSQLiteContext();
   const { script, loading, reload } = useScript(scriptId);
+  // Film/TV/AV/Stage break down by Scene Heading; Audio Drama by Section.
+  const profile = getScriptFormat(script?.format ?? 'film');
+  const headingKey = profile.headingKey;
+  const noun = profile.panel.headingLabel;
+  const nounLower = noun.toLowerCase();
+  // Number badges wear the script format's colour.
+  const badge = formatLook(colors, script?.format ?? 'film');
 
   const [optimisticBlocks, setOptimisticBlocks] = useState(null);
 
   const blocks = useMemo(() => {
-    const loaded = script ? parseBlocks(script.content) : [];
+    const loaded = script ? parseBlocks(script.content, script.format) : [];
     if (optimisticBlocks && !sameBlockOrder(loaded, optimisticBlocks)) return optimisticBlocks;
     return loaded;
   }, [script, optimisticBlocks]);
@@ -170,9 +166,9 @@ function SceneList({ scriptId }) {
   const scenes = useMemo(
     () =>
       blocks
-        .filter((b) => b.type === ELEMENTS.SCENE_HEADING && b.text.trim())
+        .filter((b) => b.type === headingKey && b.text.trim())
         .map((b) => ({ b })),
-    [blocks]
+    [blocks, headingKey]
   );
 
   const contentRef = useRef([]);
@@ -197,83 +193,19 @@ function SceneList({ scriptId }) {
 
 
 
-  // -------------------------------------------------------------------------
-  // Post-drop fade: list fades out while DraggableFlatList finishes its own
-  // cleanup, then fades back in showing the new order. No elevation/shadow
-  // means no gray outline can appear during the transition.
-  // -------------------------------------------------------------------------
-
-  const LIST_HIDE_FADE = 200;
-  const LIST_SHOW_FADE = 260;
-
-  const [listVeil] = useState(() => new Animated.Value(1));
-  const listDepth = useRef(0);
-  const listHiddenAt = useRef(0);
-  const listTimer = useRef(null);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      if (listTimer.current) clearTimeout(listTimer.current);
-    };
-  }, []);
-
-  const hideList = useCallback(() => {
-    listDepth.current += 1;
-    if (listDepth.current > 1) return;
-    if (listTimer.current) { clearTimeout(listTimer.current); listTimer.current = null; }
-    listHiddenAt.current = Date.now() + LIST_HIDE_FADE;
-    listVeil.stopAnimation();
-    Animated.timing(listVeil, { toValue: 0, duration: LIST_HIDE_FADE, useNativeDriver: true }).start();
-  }, [listVeil]);
-
-  const showList = useCallback(() => {
-    listDepth.current = Math.max(0, listDepth.current - 1);
-    if (listDepth.current > 0) return;
-    const wait = Math.max(0, listHiddenAt.current - Date.now());
-    listTimer.current = setTimeout(() => {
-      listTimer.current = null;
-      if (!mounted.current) return;
-      Animated.timing(listVeil, { toValue: 1, duration: LIST_SHOW_FADE, useNativeDriver: true }).start();
-    }, wait);
-  }, [listVeil]);
-
-  const handleDragBegin = useCallback((index) => {
-    updateDragState(index, index);
-  }, []);
-
-  const handlePlaceholderChange = useCallback((index) => {
-    updateDragState(dragState.start, index);
-  }, []);
-
-  const handleDragEnd = useCallback(
-    ({ data, from, to }) => {
-      updateDragState(null, null);
-      if (from === to) return;
-
-      const orderedHeadingIds = data.map((d) => d.b.id);
-      const newBlocks = applySceneOrder(contentRef.current, orderedHeadingIds);
-      if (newBlocks.length === 0) return;
-
-      hideList();
-
-      (async () => {
-        try {
-          const msUntilHidden = Math.max(0, listHiddenAt.current - Date.now());
-          await new Promise((r) => setTimeout(r, msUntilHidden));
-          contentRef.current = newBlocks;
-          setOptimisticBlocks(newBlocks);
-          await updateScriptBlocks(db, scriptId, newBlocks);
-        } catch (e) {
-          console.warn('scene reorder error', e);
-        } finally {
-          showList();
-        }
-      })();
+  // Called once, when a drag is released, with every heading id in its new
+  // order. The script blocks are rewritten to match; nothing else is touched.
+  const commitOrder = useCallback(
+    (orderedHeadingIds) => {
+      const newBlocks = applySceneOrder(contentRef.current, orderedHeadingIds, headingKey);
+      if (newBlocks.length === 0 || sameBlockOrder(contentRef.current, newBlocks)) return;
+      contentRef.current = newBlocks;
+      setOptimisticBlocks(newBlocks);
+      updateScriptBlocks(db, scriptId, newBlocks).catch((e) => {
+        console.warn('scene reorder error', e);
+      });
     },
-    [db, scriptId, hideList, showList]
+    [db, scriptId, headingKey]
   );
 
   // -------------------------------------------------------------------------
@@ -286,9 +218,9 @@ function SceneList({ scriptId }) {
   );
 
   const openRename = useCallback((block, num) => {
-    setRenameText(block.name || `Scene ${num}`);
+    setRenameText(block.name || `${noun} ${num}`);
     setRenameBlock(block);
-  }, []);
+  }, [noun]);
 
   const openDelete = useCallback((block, num) => setDeleteTarget({ block, num }), []);
 
@@ -300,7 +232,7 @@ function SceneList({ scriptId }) {
     try {
       const current = await getScript(db, scriptId);
       const content = current ? current.content : contentRef.current;
-      const r = sceneRange(content, target.block.id);
+      const r = sceneRange(content, target.block.id, headingKey);
       if (!r) return;
       const group = content.slice(r.start, r.end);
       await addSceneToTrash(db, {
@@ -309,7 +241,7 @@ function SceneList({ scriptId }) {
         headingId: target.block.id,
         position: target.num - 1,
       });
-      await updateScriptBlocks(db, scriptId, removeSceneRange(content, target.block.id));
+      await updateScriptBlocks(db, scriptId, removeSceneRange(content, target.block.id, headingKey));
       await reload();
     } catch (e) {
       console.warn('scene trash error', e);
@@ -335,91 +267,70 @@ function SceneList({ scriptId }) {
   const closeRename = useCallback(() => setRenameBlock(null), []);
   const closeDelete = useCallback(() => setDeleteTarget(null), []);
 
-  // renderItem identity is stable — no state in deps that changes during drag.
-  const renderItem = useCallback(
-    ({ item, getIndex, drag, isActive }) => (
-      <SceneRow
-        scene={item}
-        index={getIndex()}
-        isActive={isActive}
-        drag={drag}
-        onOpenScene={openScene}
-        onRename={openRename}
-        onDelete={openDelete}
-      />
-    ),
-    [openScene, openRename, openDelete]
-  );
-
-  // Stable identity so the placeholder is not remounted mid-drag.
-  const renderPlaceholder = useCallback(
-    () => <View style={styles.ghostPlaceholder} />,
-    [styles]
-  );
-
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.ink} />
-        </Pressable>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle} numberOfLines={1}>Scene Breakdown</Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            {script?.title || (loading ? 'Loading…' : 'Untitled')}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => router.push(`/scene-trash?script=${scriptId}`)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.renameBtnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Deleted Scenes"
-        >
-          <Ionicons name="trash-outline" size={18} color={colors.inkMuted} />
-        </Pressable>
-      </View>
+      <AppHeader
+        title={`${noun} Breakdown`}
+        subtitle={script?.title || (loading ? 'Loading…' : 'Untitled')}
+        onBack={() => router.back()}
+        right={
+          <Pressable
+            onPress={() => router.push(`/scene-trash?script=${scriptId}`)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.headerBtn, pressed && styles.renameBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Deleted ${noun}s`}
+          >
+            <Ionicons name="trash-outline" size={18} color={colors.inkMuted} />
+          </Pressable>
+        }
+      />
 
       <View style={styles.countWrap}>
-        {scenes.length > 0 ? (
-          <Text style={styles.countHint}>Long-press and drag a scene to move it.</Text>
+        <View style={[styles.countPill, { backgroundColor: badge.bg }]}>
+          <Text style={[styles.countPillText, { color: badge.fg }]}>
+            {scenes.length} {nounLower}{scenes.length === 1 ? '' : 's'}
+          </Text>
+        </View>
+        {scenes.length > 1 ? (
+          <View style={styles.countHintRow}>
+            <Ionicons name="swap-vertical" size={14} color={colors.inkMuted} />
+            <Text style={styles.countHint} numberOfLines={1}>
+              Long-press and drag to reorder
+            </Text>
+          </View>
         ) : null}
-        <Text style={styles.countLabel}>{scenes.length} scene{scenes.length === 1 ? '' : 's'}</Text>
       </View>
 
-      <Animated.View style={[styles.listArea, { opacity: listVeil }]} collapsable={false}>
-        <DraggableFlatList
-          data={scenes}
-          keyExtractor={(item) => item.b.id}
-          renderItem={renderItem}
-          onDragBegin={handleDragBegin}
-          onPlaceholderIndexChange={handlePlaceholderChange}
-          onDragEnd={handleDragEnd}
-          renderPlaceholder={renderPlaceholder}
-          autoscrollThreshold={EDGE_AUTOSCROLL}
-          autoscrollSpeed={150}
-          contentContainerStyle={styles.list}
-          containerStyle={styles.listWrap}
-          dragItemOverflow={false}
-          animationConfig={{ duration: 0, easing: (t) => t }}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <View style={styles.emptyIcon}>
-                <Ionicons name="film-outline" size={26} color={colors.inkMuted} />
-              </View>
-              <Text style={styles.emptyTitle}>No scene headings yet</Text>
-              <Text style={styles.emptyMessage}>
-                Add Scene Heading elements to build a navigable scene list.
-              </Text>
+      <View style={styles.listArea}>
+        {scenes.length === 0 ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIcon}>
+              <Ionicons name="film-outline" size={26} color={colors.inkMuted} />
             </View>
-          }
-        />
-      </Animated.View>
+            <Text style={styles.emptyTitle}>No {nounLower} headings yet</Text>
+            <Text style={styles.emptyMessage}>
+              Add a {nounLower} heading in the script to build this list.
+            </Text>
+          </View>
+        ) : (
+          <SortableScenes
+            scenes={scenes}
+            noun={noun}
+            badge={badge}
+            onOpenScene={openScene}
+            onRename={openRename}
+            onDelete={openDelete}
+            onReorder={commitOrder}
+          />
+        )}
+      </View>
 
       <RenameDialog
         visible={renameBlock != null}
         value={renameText}
         onChangeText={setRenameText}
+        noun={noun}
         sceneNumber={renameBlock ? scenes.findIndex(({ b }) => b.id === renameBlock.id) + 1 : 0}
         onCancel={closeRename}
         onSave={saveRename}
@@ -427,8 +338,8 @@ function SceneList({ scriptId }) {
 
       <ConfirmDialog
         visible={deleteTarget != null}
-        title="Move scene to Trash?"
-        message={`"${deleteTarget?.block?.name || `Scene ${deleteTarget?.num}`}" will be moved to Deleted Scenes. It can be restored for 10 days.`}
+        title={`Move ${nounLower} to Trash?`}
+        message={`"${deleteTarget?.block?.name || `${noun} ${deleteTarget?.num}`}" will be moved to Deleted ${noun}s. It can be restored for 10 days.`}
         icon="trash-outline"
         confirmLabel="Move to Trash"
         onCancel={closeDelete}
@@ -439,76 +350,277 @@ function SceneList({ scriptId }) {
 }
 
 // ---------------------------------------------------------------------------
+// SortableScenes - long-press a scene, drag it, release to drop it in place.
+// Every row sits at `slot * ROW_PITCH`. While dragging, the held row follows the
+// finger and the rows it passes glide one slot up or down; on release the held
+// row settles into its slot and the new order is saved once.
+// ---------------------------------------------------------------------------
+
+function SortableScenes({ scenes, noun, badge, onOpenScene, onRename, onDelete, onReorder }) {
+  const styles = useStyles();
+  const ids = useMemo(() => scenes.map(({ b }) => b.id), [scenes]);
+  const idsKey = ids.join('|');
+  const idsRef = useRef(ids);
+  useEffect(() => {
+    idsRef.current = ids;
+  }, [ids]);
+
+  const scrollRef = useAnimatedRef();
+  const positions = useSharedValue({});
+  const count = useSharedValue(ids.length);
+  const activeId = useSharedValue('');
+  const releasing = useSharedValue(false);
+  const releaseY = useSharedValue(0);
+  const startTop = useSharedValue(0);
+  const startScroll = useSharedValue(0);
+  const translationY = useSharedValue(0);
+  const grab = useSharedValue(0);
+  const scrollY = useSharedValue(0);
+  const viewportH = useSharedValue(0);
+
+  // Keep the slot map in step with the list (first render, add, delete, reload).
+  useEffect(() => {
+    const next = {};
+    ids.forEach((id, i) => {
+      next[id] = i;
+    });
+    positions.set(next);
+    count.set(ids.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey]);
+
+  // Where the held row is, in list coordinates, kept inside the list.
+  const dragY = useDerivedValue(() => {
+    const raw = startTop.get() + translationY.get() + (scrollY.get() - startScroll.get());
+    return Math.min(Math.max(raw, 0), Math.max(0, (count.get() - 1) * ROW_PITCH));
+  });
+
+  // When the held row crosses into another slot, the rows in between shift by one.
+  useAnimatedReaction(
+    () => dragY.get(),
+    (y) => {
+      const id = activeId.get();
+      if (id === '' || releasing.get()) return;
+      const pos = positions.get();
+      const from = pos[id];
+      if (from === undefined) return;
+      const to = Math.min(Math.max(Math.round(y / ROW_PITCH), 0), count.get() - 1);
+      if (to === from) return;
+      const next = {};
+      for (const key in pos) {
+        let slot = pos[key];
+        if (key === id) slot = to;
+        else if (from < to && slot > from && slot <= to) slot -= 1;
+        else if (from > to && slot >= to && slot < from) slot += 1;
+        next[key] = slot;
+      }
+      positions.set(next);
+    }
+  );
+
+  // Scroll the list while the finger is held near its top or bottom edge.
+  useFrameCallback(() => {
+    if (activeId.get() === '' || releasing.get()) return;
+    const viewport = viewportH.get();
+    const finger = LIST_PAD + dragY.get() + grab.get() - scrollY.get();
+    const maxScroll = Math.max(0, LIST_PAD + count.get() * ROW_PITCH + 48 - viewport);
+    let next = scrollY.get();
+    if (finger < EDGE_AUTOSCROLL) next -= AUTOSCROLL_SPEED;
+    else if (finger > viewport - EDGE_AUTOSCROLL) next += AUTOSCROLL_SPEED;
+    next = Math.min(Math.max(next, 0), maxScroll);
+    if (next !== scrollY.get()) {
+      scrollY.set(next);
+      scrollTo(scrollRef, 0, next, false);
+    }
+  });
+
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.set(e.contentOffset.y);
+  });
+
+  // The list must not scroll under the finger while a row is held.
+  const scrollProps = useAnimatedProps(() => ({ scrollEnabled: activeId.get() === '' }));
+
+  const finishDrag = useCallback(
+    (order) => {
+      const same = order.length === idsRef.current.length && order.every((id, i) => id === idsRef.current[i]);
+      if (!same) onReorder(order);
+    },
+    [onReorder]
+  );
+
+  const dnd = {
+    positions,
+    activeId,
+    releasing,
+    releaseY,
+    startTop,
+    startScroll,
+    translationY,
+    grab,
+    scrollY,
+    dragY,
+    finishDrag,
+  };
+
+  return (
+    <Reanimated.ScrollView
+      ref={scrollRef}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      animatedProps={scrollProps}
+      onLayout={(e) => viewportH.set(e.nativeEvent.layout.height)}
+      contentContainerStyle={styles.sortList}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={{ height: ids.length * ROW_PITCH }}>
+        {scenes.map((scene, index) => (
+          <SceneRow
+            key={scene.b.id}
+            scene={scene}
+            index={index}
+            noun={noun}
+            badge={badge}
+            dnd={dnd}
+            onOpenScene={onOpenScene}
+            onRename={onRename}
+            onDelete={onDelete}
+          />
+        ))}
+      </View>
+    </Reanimated.ScrollView>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // SceneRow
 // ---------------------------------------------------------------------------
 
-const SceneRow = memo(function SceneRow({
-  scene,
-  index,
-  isActive,
-  drag,
-  onOpenScene,
-  onRename,
-  onDelete,
-}) {
+function SceneRow({ scene, index, noun = 'Scene', badge, dnd, onOpenScene, onRename, onDelete }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const dragPos = useSyncExternalStore(subscribeDrag, getDragSnapshot);
-  const num = computeNum(index, isActive, dragPos);
-  return (
-    <View style={styles.sceneRow}>
-      <View style={[styles.scene, isActive && styles.sceneActive]}>
-        {/* Main tap area — opens editor */}
-        <Pressable
-          style={styles.sceneTap}
-          onPress={() => !isActive && onOpenScene(scene.b.id)}
-          onLongPress={drag}
-          delayLongPress={250}
-          disabled={isActive}
-          accessibilityRole="button"
-          accessibilityLabel={`Open scene ${num}`}
-        >
-          <View style={styles.sceneNum}>
-            <Text style={styles.sceneNumText}>{num}</Text>
-          </View>
-          <View style={styles.sceneBody}>
-            <Text style={styles.sceneTitle} numberOfLines={1}>
-              {scene.b.name || `Scene ${num}`}
-            </Text>
-            <Text style={styles.sceneText} numberOfLines={2}>
-              {scene.b.text}
-            </Text>
-          </View>
-        </Pressable>
-        <Pressable
-          onPress={() => onRename(scene.b, num)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.renameBtn, pressed && styles.renameBtnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel={`Rename scene ${num}`}
-        >
-          <Ionicons name="pencil" size={16} color={colors.inkMuted} />
-        </Pressable>
-        {/* Delete */}
-        <Pressable
-          onPress={() => onDelete(scene.b, num)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.deleteBtn, pressed && styles.deleteBtnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel={`Delete scene ${num}`}
-        >
-          <Ionicons name="trash-outline" size={16} color={colors.danger} />
-        </Pressable>
-      </View>
-    </View>
+  const id = scene.b.id;
+  const { positions, activeId, releasing, releaseY, startTop, startScroll, translationY, grab, scrollY, dragY, finishDrag } = dnd;
+
+  // The number follows the row's slot live, so it changes as you drag past.
+  const [num, setNum] = useState(index + 1);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNum(index + 1);
+  }, [index]);
+  useAnimatedReaction(
+    () => positions.get()[id],
+    (slot, prev) => {
+      if (slot !== undefined && slot !== prev) scheduleOnRN(setNum, slot + 1);
+    }
   );
-});
+
+  const pan = Gesture.Pan()
+    .activateAfterLongPress(250)
+    .onStart((e) => {
+      const slot = positions.get()[id];
+      startTop.set((slot === undefined ? index : slot) * ROW_PITCH);
+      startScroll.set(scrollY.get());
+      translationY.set(0);
+      grab.set(e.y);
+      releasing.set(false);
+      activeId.set(id);
+    })
+    .onUpdate((e) => {
+      translationY.set(e.translationY);
+    })
+    .onFinalize(() => {
+      if (activeId.get() !== id || releasing.get()) return;
+      const slot = positions.get()[id];
+      releaseY.set(dragY.get());
+      releasing.set(true);
+      releaseY.set(
+        withTiming((slot === undefined ? index : slot) * ROW_PITCH, { duration: 160 }, () => {
+          const pos = positions.get();
+          const order = Object.keys(pos).sort((a, b) => pos[a] - pos[b]);
+          activeId.set('');
+          releasing.set(false);
+          scheduleOnRN(finishDrag, order);
+        })
+      );
+    });
+
+  const { accent, accentSoft, line, surface } = colors;
+  const rowStyle = useAnimatedStyle(() => {
+    if (activeId.get() === id) {
+      return {
+        zIndex: 10,
+        transform: [{ translateY: releasing.get() ? releaseY.get() : dragY.get() }, { scale: 1.02 }],
+      };
+    }
+    const slot = positions.get()[id];
+    const target = (slot === undefined ? index : slot) * ROW_PITCH;
+    return {
+      zIndex: 0,
+      transform: [{ translateY: withTiming(target, { duration: 160 }) }, { scale: 1 }],
+    };
+  });
+  const cardStyle = useAnimatedStyle(() => {
+    const held = activeId.get() === id;
+    return {
+      backgroundColor: held ? accentSoft : surface,
+      borderColor: held ? accent : line,
+    };
+  });
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Reanimated.View style={[styles.sceneRow, rowStyle]}>
+        <Reanimated.View style={[styles.scene, cardStyle]}>
+          {/* Main tap area opens the scene in the editor */}
+          <Pressable
+            style={styles.sceneTap}
+            onPress={() => onOpenScene(id)}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${noun.toLowerCase()} ${num}`}
+          >
+            <View style={[styles.sceneNum, badge && { backgroundColor: badge.bg }]}>
+              <Text style={[styles.sceneNumText, badge && { color: badge.fg }]}>{num}</Text>
+            </View>
+            <View style={styles.sceneBody}>
+              <Text style={styles.sceneTitle} numberOfLines={1}>
+                {scene.b.name || `${noun} ${num}`}
+              </Text>
+              <Text style={styles.sceneText} numberOfLines={1}>
+                {scene.b.text}
+              </Text>
+            </View>
+            <Ionicons name="reorder-two-outline" size={20} color={colors.inkFaint} />
+          </Pressable>
+          <Pressable
+            onPress={() => onRename(scene.b, num)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.renameBtn, pressed && styles.renameBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Rename ${noun.toLowerCase()} ${num}`}
+          >
+            <Ionicons name="pencil" size={16} color={colors.inkMuted} />
+          </Pressable>
+          <Pressable
+            onPress={() => onDelete(scene.b, num)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.deleteBtn, pressed && styles.deleteBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${noun.toLowerCase()} ${num}`}
+          >
+            <Ionicons name="trash-outline" size={16} color={colors.danger} />
+          </Pressable>
+        </Reanimated.View>
+      </Reanimated.View>
+    </GestureDetector>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // RenameDialog
 // ---------------------------------------------------------------------------
 
-function RenameDialog({ visible, value, sceneNumber, onChangeText, onCancel, onSave }) {
+function RenameDialog({ visible, value, noun = 'Scene', sceneNumber, onChangeText, onCancel, onSave }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
@@ -548,7 +660,7 @@ function RenameDialog({ visible, value, sceneNumber, onChangeText, onCancel, onS
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
   return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent navigationBarTranslucent>
       {/* Full-screen scrim: a direct child of the Modal so it always fills the
           screen. The keyboard only moves the card, never shrinks the scrim. */}
       <Animated.View
@@ -571,9 +683,9 @@ function RenameDialog({ visible, value, sceneNumber, onChangeText, onCancel, onS
               <Ionicons name="pencil" size={24} color={colors.accent} />
             </View>
             <Text style={styles.dialogTitle}>
-              {sceneNumber > 0 ? `Rename Scene ${sceneNumber}` : 'Rename Scene'}
+              {sceneNumber > 0 ? `Rename ${noun} ${sceneNumber}` : `Rename ${noun}`}
             </Text>
-            <Text style={styles.dialogMessage}>Enter a custom name for this scene.</Text>
+            <Text style={styles.dialogMessage}>Enter a custom name for this {noun.toLowerCase()}.</Text>
             <TextInput
               style={styles.dialogInput}
               value={value}
@@ -644,21 +756,37 @@ function useStyles() {
       borderRadius: radius.pill,
       backgroundColor: c.surfaceMuted,
     },
+    // Same width and side padding as the list below it, so the count lines up
+    // with the left edge of the cards and the hint with their right edge.
     countWrap: {
-      paddingHorizontal: spacing.md,
+      width: '100%',
+      maxWidth: CONTENT_MAX_WIDTH,
+      alignSelf: 'center',
+      paddingHorizontal: LIST_PAD,
       paddingBottom: spacing.sm,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: spacing.sm,
     },
-    countHint: {
-      flex: 1,
-      fontSize: 12,
-      color: c.inkMuted,
+    countPill: {
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
     },
-    countLabel: {
-      fontSize: 13,
+    countPillText: {
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    countHintRow: {
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    countHint: {
+      flexShrink: 1,
+      fontSize: 12,
       color: c.inkMuted,
     },
     list: {
@@ -676,7 +804,8 @@ function useStyles() {
       borderRadius: radius.md,
       padding: spacing.md,
       marginBottom: spacing.sm,
-      ...shadow.card,
+      borderWidth: 1,
+      borderColor: c.line,
     },
     cardPressed: { backgroundColor: c.surfacePressed },
     cardIcon: {
@@ -699,19 +828,30 @@ function useStyles() {
       borderRadius: radius.md,
       backgroundColor: c.accentSoft,
     },
+    // Every row is placed by the list at slot * ROW_PITCH, all with one height.
+    sortList: {
+      padding: LIST_PAD,
+      paddingBottom: 48,
+      maxWidth: CONTENT_MAX_WIDTH,
+      width: '100%',
+      alignSelf: 'center',
+    },
     sceneRow: {
-      // Space lives inside the cell (padding, not margin) so the drag library's
-      // measured cell size includes it — otherwise shifted rows move short and
-      // overlap the row beside them.
-      paddingBottom: spacing.sm,
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      height: CARD_H,
     },
     scene: {
+      height: CARD_H,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
       backgroundColor: c.surface,
-      borderRadius: radius.md,
-      padding: spacing.md,
+      borderRadius: radius.lg,
+      paddingLeft: spacing.md,
+      paddingRight: spacing.sm,
       borderWidth: 1,
       borderColor: c.line,
     },
@@ -726,45 +866,45 @@ function useStyles() {
       gap: spacing.md,
     },
     sceneNum: {
-      width: 30,
-      height: 30,
-      borderRadius: radius.pill,
-      backgroundColor: c.accentDeep,
+      width: 36,
+      height: 36,
+      borderRadius: radius.md,
+      backgroundColor: c.accentSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    sceneNumText: { color: c.surface, fontWeight: '700', fontSize: 13 },
-    sceneBody: { flex: 1 },
+    sceneNumText: { color: c.accentDeep, fontWeight: '800', fontSize: 15 },
+    sceneBody: { flex: 1, gap: 2 },
     sceneTitle: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: c.inkMuted,
-      marginBottom: 2,
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.ink,
     },
     sceneText: {
       fontFamily: 'CourierPrime-Bold',
       fontSize: 12,
-      color: c.editorInk,
+      lineHeight: 16,
+      color: c.inkMuted,
       textTransform: 'uppercase',
     },
     renameBtn: {
-      width: 36,
-      height: 36,
+      width: 34,
+      height: 34,
       borderRadius: radius.pill,
-      backgroundColor: c.surface,
+      backgroundColor: c.surfaceMuted,
       alignItems: 'center',
       justifyContent: 'center',
     },
     renameBtnPressed: { backgroundColor: c.surfacePressed },
     deleteBtn: {
-      width: 36,
-      height: 36,
+      width: 34,
+      height: 34,
       borderRadius: radius.pill,
-      backgroundColor: c.surface,
+      backgroundColor: c.dangerSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    deleteBtnPressed: { backgroundColor: c.surfacePressed },
+    deleteBtnPressed: { opacity: 0.7 },
     empty: {
       alignItems: 'center',
       paddingVertical: 48,
@@ -810,10 +950,10 @@ function useStyles() {
       borderRadius: radius.lg,
       padding: spacing.xl,
       alignItems: 'center',
-      ...shadow.card,
-      shadowOpacity: 0.18,
-      shadowRadius: 20,
-      elevation: 12,
+      // No shadow/elevation: it stays visible as a grey block while the popup
+      // fades out. The scrim behind the card already gives it contrast.
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
     },
     dialogIcon: {
       width: 56,

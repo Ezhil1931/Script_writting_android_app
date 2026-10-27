@@ -2,7 +2,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Animated,
   AppState,
@@ -23,8 +22,8 @@ import {
 } from 'react-native-keyboard-controller';
 import { AppHeader } from '../../components/AppHeader';
 import { CharactersSection } from '../../components/CharactersSection';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EditorSearchBar } from '../../components/EditorSearchBar';
+import { EditorSkeleton } from '../../components/EditorSkeleton';
 import { ElementToolbar } from '../../components/ElementToolbar';
 import { ExportSheet } from '../../components/ExportSheet';
 import { FilenameDialog } from '../../components/FilenameDialog';
@@ -32,9 +31,11 @@ import { NavDrawer } from '../../components/NavDrawer';
 import { SceneDetailsSection } from '../../components/SceneDetailsSection';
 import { exportScript, exportProject, EXPORT_FORMATS } from '../../exporters/exportService';
 import { SCREENPLAY_FORMATS, buildBlockStyle } from '../../format/screenplayFormats';
+import { formatLook } from '../../format/formatTheme';
+import { getScriptFormat, hasScriptDetails } from '../../format/scriptFormats';
 import { useHistory } from '../../hooks/useHistory';
 import { useScript } from '../../hooks/useScripts';
-import { updateScriptBlocks, moveScriptToTrash } from '../../db/scripts';
+import { updateScriptBlocks } from '../../db/scripts';
 import {
   applyCapitalization,
   buildSearchSegments,
@@ -43,13 +44,14 @@ import {
   extractCharacters,
   findMatches,
   isUppercaseElement,
-  parseBlocks,
-  SMART_NEXT,
+  nextElementFor,
 } from '../../models/screenplay';
-import { colors, radius, spacing, shadow } from '../../theme/colors';
+import { colors, radius, spacing } from '../../theme/colors';
 
 const SAVE_DELAY = 500;
 const PAGE_MAX_WIDTH = 460;
+// Two-column (Video | Audio) scripts use the full phone width instead.
+const AV_PAGE_MAX_WIDTH = 900;
 const TOOLBAR_HEIGHT = 56;
 
 // Performance tuning for very large scripts. Only a window ("prefix") of the
@@ -59,6 +61,9 @@ const TOOLBAR_HEIGHT = 56;
 // start loading the next batch, so the next lines are ready before they come
 // into view (no blank wall, no lag).
 const RENDER_CHUNK = 30;
+// Fewer rows are mounted for the very first paint; the rest of the first chunk
+// follows a moment later, so a long script opens without a stall.
+const RENDER_FIRST = 12;
 const PRELOAD_ROWS = 12;
 // Height estimate (px) for one not-yet-measured block, used only to give the
 // custom scrollbar a sensible total length for the parts of the script that
@@ -69,20 +74,20 @@ const EST_ROW_HEIGHT = 30;
 // everything up to the next Scene Heading. These helpers slice that scene out
 // and re-merge it back into the full screenplay so edits persist in place
 // without creating a separate copy or touching other scenes.
-function sliceScene(blocks, sceneId) {
+function sliceScene(blocks, sceneId, headingKey = ELEMENTS.SCENE_HEADING) {
   const start = blocks.findIndex((b) => b.id === sceneId);
   if (start < 0) return blocks;
   const end = blocks.findIndex(
-    (b, i) => i > start && b.type === ELEMENTS.SCENE_HEADING && b.text.trim()
+    (b, i) => i > start && b.type === headingKey && b.text.trim()
   );
   return blocks.slice(start, end < 0 ? blocks.length : end);
 }
 
-function mergeScene(full, sceneId, sceneBlocks) {
+function mergeScene(full, sceneId, sceneBlocks, headingKey = ELEMENTS.SCENE_HEADING) {
   const start = full.findIndex((b) => b.id === sceneId);
   if (start < 0) return full;
   const end = full.findIndex(
-    (b, i) => i > start && b.type === ELEMENTS.SCENE_HEADING && b.text.trim()
+    (b, i) => i > start && b.type === headingKey && b.text.trim()
   );
   const next = end < 0 ? full.length : end;
   return [...full.slice(0, start), ...sceneBlocks, ...full.slice(next)];
@@ -93,10 +98,20 @@ export default function EditorScreen() {
   const { id, focus, scene } = useLocalSearchParams();
   const scriptId = String(id);
   const sceneId = scene ? String(scene) : null;
-  const { script, loading } = useScript(scriptId);
+  const { script, loading } = useScript(scriptId, { defer: 80 });
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const pageWidth = Math.min(PAGE_MAX_WIDTH, width - spacing.md * 2);
+  // The script's writing format decides the toolbar, Enter flow, typography and
+  // which side panels apply. Film is the default until the script has loaded.
+  const formatId = script?.format ?? 'film';
+  const profile = getScriptFormat(formatId);
+  const isAv = !!profile.print.twoColumn;
+  const headingKey = profile.headingKey;
+  const pageWidth = Math.min(isAv ? AV_PAGE_MAX_WIDTH : PAGE_MAX_WIDTH, width - spacing.md * 2);
+  // AV rows split the page in two equal cells; the page keeps a slimmer side
+  // padding so each column gets as much of the phone width as possible.
+  const pagePadH = isAv ? spacing.sm : spacing.lg;
+  const avCellWidth = Math.floor((pageWidth - pagePadH * 2) / 2);
 
   const history = useHistory([]);
   const blocks = history.value;
@@ -104,13 +119,10 @@ export default function EditorScreen() {
   // Per-screenplay unique character list, recomputed whenever blocks change
   // so add/remove/rename automatically updates the list.
   const characters = useMemo(() => extractCharacters(blocks), [blocks]);
-  const [charactersExpanded, setCharactersExpanded] = useState(false);
-  const toggleCharacters = useCallback(() => {
-    setCharactersExpanded((v) => !v);
-  }, []);
+  // Bumped to close the Characters / Scene Breakdown cards (each keeps its own
+  // open state, so opening one never re-renders the script).
+  const [collapseSignal, setCollapseSignal] = useState(0);
 
-  const [sceneDetailsExpanded, setSceneDetailsExpanded] = useState(false);
-  const toggleSceneDetails = useCallback(() => setSceneDetailsExpanded((v) => !v), []);
   const [focusedIndex, setFocusedIndex] = useState(0);
   // How many blocks are actually mounted in the editor. Starts with the first
   // chunk and grows as the user scrolls near the bottom, so a huge script is
@@ -155,7 +167,6 @@ export default function EditorScreen() {
   // native share sheet. Chosen by the two action buttons in the Export sheet.
   const [filenameMode, setFilenameMode] = useState('save');
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const [trashConfirmVisible, setTrashConfirmVisible] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
@@ -185,6 +196,13 @@ export default function EditorScreen() {
   const keyboardHeight = useKeyboardState((state) => state.height);
 
   const inputRefs = useRef({});
+  // Top of each two-column row (relative to the page), so a cell can report
+  // its block's position inside the scroll content.
+  const avRowYs = useRef({});
+  const getAvRowY = useCallback((key) => avRowYs.current[key] ?? 0, []);
+  const setAvRowY = useCallback((key, y) => {
+    avRowYs.current[key] = y;
+  }, []);
   const blockYs = useRef({});
   const blockHs = useRef({});
   const scrollRef = useRef(null);
@@ -212,9 +230,11 @@ export default function EditorScreen() {
     const initKey = `${scriptId}:${sceneId ?? ''}`;
     if (!loading && script && initKeyRef.current !== initKey) {
       initKeyRef.current = initKey;
-      const parsed = parseBlocks(script.content);
+      // Already parsed for this format when the script was read, so it is used
+      // as is (parsing a big script a second time only delayed the first paint).
+      const parsed = script.content;
       fullRef.current = parsed;
-      const working = sceneId ? sliceScene(parsed, sceneId) : parsed;
+      const working = sceneId ? sliceScene(parsed, sceneId, profile.headingKey) : parsed;
       // A brand-new project is opened ready to write: its first line is an
       // empty Scene Heading with the cursor already in it. This only happens
       // when the script has no typed content at all, so opening a script that
@@ -224,8 +244,10 @@ export default function EditorScreen() {
       // element), even if an empty placeholder block of another type exists.
       const initial = blankNew
         ? working.length === 0
-          ? [createBlock(ELEMENTS.SCENE_HEADING)]
-          : working.map((b, i) => (i === 0 ? { ...b, type: ELEMENTS.SCENE_HEADING } : b))
+          ? [createBlock(getScriptFormat(script.format).elements[0], '', script.format)]
+          : working.map((b, i) =>
+              i === 0 ? { ...b, type: getScriptFormat(script.format).elements[0] } : b
+            )
         : working;
       resetHistory(initial);
       // Mark loading as done and size the initial mounted window. Normally it is
@@ -235,8 +257,12 @@ export default function EditorScreen() {
         ? working.findIndex((b) => b.id === focusBlockRef.current)
         : -1;
       setRenderCount(
-        focusIdx >= 0 ? Math.min(working.length, focusIdx + RENDER_CHUNK) : RENDER_CHUNK
+        focusIdx >= 0 ? Math.min(working.length, focusIdx + RENDER_CHUNK) : RENDER_FIRST
       );
+      const growTimer =
+        focusIdx >= 0
+          ? null
+          : setTimeout(() => setRenderCount((n) => Math.max(n, Math.min(working.length, RENDER_CHUNK))), 160);
       setLoaded(true);
       // Focus the first line once its row lays out, reusing the same deferred
       // focus path used after pressing Enter, so no hardcoded delay is needed.
@@ -258,9 +284,12 @@ export default function EditorScreen() {
         }
       };
       const raf = requestAnimationFrame(initialise);
-      return () => cancelAnimationFrame(raf);
+      return () => {
+        cancelAnimationFrame(raf);
+        if (growTimer) clearTimeout(growTimer);
+      };
     }
-  }, [loading, script, resetHistory, sceneId, scriptId]);
+  }, [loading, script, resetHistory, sceneId, scriptId, profile.headingKey]);
 
   const persist = useCallback(async () => {
     savePending.current = true;
@@ -268,7 +297,7 @@ export default function EditorScreen() {
     try {
       let payload = blocksRef.current;
       if (sceneId && fullRef.current) {
-        fullRef.current = mergeScene(fullRef.current, sceneId, blocksRef.current);
+        fullRef.current = mergeScene(fullRef.current, sceneId, blocksRef.current, headingKey);
         payload = fullRef.current;
       }
       await updateScriptBlocks(db, scriptId, payload);
@@ -279,7 +308,7 @@ export default function EditorScreen() {
       savePending.current = false;
       setSaveState('error');
     }
-  }, [db, scriptId, sceneId]);
+  }, [db, scriptId, sceneId, headingKey]);
 
   const scheduleSave = useCallback(() => {
     setSaveState('saving');
@@ -317,6 +346,10 @@ export default function EditorScreen() {
   );
 
   const updateBlockText = (index, text) => {
+    const type = blocks[index]?.type;
+    if (type && type !== ELEMENTS.PARENTHETICAL && isUppercaseElement(type, formatId)) {
+      text = text.toUpperCase();
+    }
     commitBlocks(
       (prev) => prev.map((b, i) => (i === index ? { ...b, text } : b)),
       `text:${index}:${prevTextSessionId(blocks[index])}`
@@ -329,14 +362,17 @@ export default function EditorScreen() {
   const changeElement = (type) => {
     const idx = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
     if (idx < 0) {
-      commitBlocks((prev) => [...prev, createBlock(type)], `new:${type}`);
+      commitBlocks((prev) => [...prev, createBlock(type, '', formatId)], `new:${type}`);
       setFocusedIndex(0);
       return;
     }
+    // A Video / Audio block that changes type moves to the other column, which
+    // remounts its field; ask for focus again once it has laid out.
+    if (isAv) pendingFocusIdRef.current = blocks[idx].id;
     commitBlocks(
       (prev) =>
         prev.map((b, i) =>
-          i === idx ? { ...b, type, text: applyCapitalization(type, b.text) } : b
+          i === idx ? { ...b, type, text: applyCapitalization(type, b.text, formatId) } : b
         ),
       `type:${idx}:${nextSeq()}`
     );
@@ -352,12 +388,12 @@ export default function EditorScreen() {
   const handleEnterAt = (index, rightText = '') => {
     const current = blocks[index];
     if (!current) return;
-    const nextType = SMART_NEXT[current.type] ?? ELEMENTS.ACTION;
+    const nextType = nextElementFor(formatId, current.type);
     let newBlock;
     let newIndex = index + 1;
     commitBlocks(
       (prev) => {
-        newBlock = createBlock(nextType, applyCapitalization(nextType, rightText));
+        newBlock = createBlock(nextType, applyCapitalization(nextType, rightText, formatId), formatId);
         const out = prev.slice();
         out.splice(newIndex, 0, newBlock);
         return out;
@@ -434,8 +470,7 @@ export default function EditorScreen() {
     // Typing in the script always collapses the Characters / Scene Breakdown
     // cards so the script gets the full height. They can be re-opened from
     // their headers at any time.
-    setCharactersExpanded(false);
-    setSceneDetailsExpanded(false);
+    setCollapseSignal((n) => n + 1);
     setTimeout(() => {
       keepBlockVisible(index);
     }, 60);
@@ -447,7 +482,7 @@ export default function EditorScreen() {
   const sceneNav = useMemo(() => {
     const indices = [];
     blocks.forEach((b, i) => {
-      if (b.type === ELEMENTS.SCENE_HEADING && b.text.trim()) indices.push(i);
+      if (b.type === headingKey && b.text.trim()) indices.push(i);
     });
     if (indices.length === 0) {
       return { hasPrev: false, hasNext: false, prev: null, next: null };
@@ -466,7 +501,7 @@ export default function EditorScreen() {
       prev: pos > 0 ? indices[pos - 1] : null,
       next: pos < indices.length - 1 ? indices[pos + 1] : null,
     };
-  }, [blocks, focusedIndex, navSceneId]);
+  }, [blocks, focusedIndex, navSceneId, headingKey]);
 
   // Scrolls the editor to the given scene heading without moving the cursor.
   const goToSceneAt = (index) => {
@@ -507,7 +542,7 @@ export default function EditorScreen() {
   };
 
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
-  const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : ELEMENTS.SCENE_HEADING;
+  const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : profile.elements[0];
 
   // Only the first `renderCount` blocks are mounted. Because the window is
   // always a prefix of the array, no gap is ever left in the list and every
@@ -517,6 +552,35 @@ export default function EditorScreen() {
     () => (renderCount >= blocks.length ? blocks : blocks.slice(0, renderCount)),
     [blocks, renderCount]
   );
+
+  // Two-column scripts pair a Video block with the Audio block right after it
+  // into one side-by-side row (the same pairing the PC app and the exports use).
+  // Every block keeps its own field and index, so typing, Enter, undo and search
+  // work exactly as in a one-column script.
+  const avRows = useMemo(() => {
+    if (!isAv) return [];
+    const rows = [];
+    let i = 0;
+    while (i < mountedBlocks.length) {
+      const b = mountedBlocks[i];
+      if (b.type !== ELEMENTS.VIDEO && b.type !== ELEMENTS.AUDIO) {
+        rows.push({ kind: 'full', block: b, index: i });
+        i += 1;
+        continue;
+      }
+      const paired = b.type === ELEMENTS.VIDEO && mountedBlocks[i + 1]?.type === ELEMENTS.AUDIO;
+      rows.push({
+        kind: 'row',
+        key: `av-${b.id}`,
+        video: b.type === ELEMENTS.VIDEO ? b : null,
+        videoIndex: i,
+        audio: paired ? mountedBlocks[i + 1] : b.type === ELEMENTS.AUDIO ? b : null,
+        audioIndex: paired ? i + 1 : i,
+      });
+      i += paired ? 2 : 1;
+    }
+    return rows;
+  }, [isAv, mountedBlocks]);
 
   // Grow the mounted window by one chunk, capped at the total block count.
   const loadMore = useCallback(() => {
@@ -599,6 +663,7 @@ export default function EditorScreen() {
   const scriptElementsToolbar = (
     <ElementToolbar
       active={activeElement}
+      formatId={formatId}
       onSelect={changeElement}
       bottomInset={0}
       // Scene-only mode: the Scene Heading element is normally locked, but
@@ -606,8 +671,8 @@ export default function EditorScreen() {
       // cleared (or never entered), unlock it so it can be made again;
       // once a heading exists, it locks again.
       disabledKeys={
-        sceneId && blocks.some((b) => b.type === ELEMENTS.SCENE_HEADING && b.text.trim())
-          ? [ELEMENTS.SCENE_HEADING]
+        sceneId && blocks.some((b) => b.type === headingKey && b.text.trim())
+          ? [headingKey]
           : []
       }
     />
@@ -846,10 +911,6 @@ export default function EditorScreen() {
     setExportVisible(true);
   };
 
-  const confirmTrash = () => {
-    setTrashConfirmVisible(true);
-  };
-
   const closeFilenameDialog = () => {
     handledFormatRef.current = null;
     setFilenameVisible(false);
@@ -860,7 +921,7 @@ export default function EditorScreen() {
   const renameCharacter = useCallback(
     (oldName, newName) => {
       const target = String(oldName).trim().toUpperCase();
-      const next = applyCapitalization(ELEMENTS.CHARACTER, String(newName).trim());
+      const next = applyCapitalization(ELEMENTS.CHARACTER, String(newName).trim(), formatId);
       if (!target || !next || next === target) return;
       commitBlocks(
         (prev) =>
@@ -880,8 +941,50 @@ export default function EditorScreen() {
         Object.values(inputRefs.current).forEach((ref) => ref?.blur?.());
       }, 120);
     },
-    [commitBlocks]
+    [commitBlocks, formatId]
   );
+
+  // Shared by the one-column and two-column layouts: position bookkeeping for a
+  // row once it has laid out (focus a just-created line, keep the typing line
+  // visible above the toolbar and keyboard).
+  const handleBlockLayout = useCallback(
+    (index, block, y, h) => {
+      blockYs.current[index] = y + spacing.md;
+      blockHs.current[index] = h;
+      // This row was just created by pressing Enter. Focus it now that its
+      // position is known, so the native ScrollView doesn't jump to the top.
+      if (pendingFocusIdRef.current === block.id) {
+        pendingFocusIdRef.current = null;
+        requestAnimationFrame(() => inputRefs.current[block.id]?.focus?.());
+        keepBlockVisible(index);
+      } else if (index === activeIndex) {
+        // The row being typed in re-lays out as it grows/wraps; keep it visible
+        // above the toolbar and keyboard so the typing line never goes missing.
+        keepBlockVisible(index);
+      }
+    },
+    [activeIndex, keepBlockVisible]
+  );
+
+  const registerBlockRef = useCallback((id, node) => {
+    inputRefs.current[id] = node;
+  }, []);
+
+  // Everything a block row needs from the screen, handed to <EditorBlock>.
+  const rowCtx = {
+    formatId,
+    headingKey,
+    activeIndex,
+    overlays: blockOverlays,
+    onFocusBlock,
+    updateBlockText,
+    handleEnterAt,
+    handleBackspaceOnEmpty,
+    handleBlockLayout,
+    getAvRowY,
+    setAvRowY,
+    registerBlockRef,
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
@@ -919,15 +1022,17 @@ export default function EditorScreen() {
         }
       />
 
-      <View style={styles.sceneNavBar}>
-        <View style={[styles.sceneNavInner, { width: pageWidth }]}>
-          <Text style={styles.sceneNavLabel}>Scene</Text>
-          <View style={styles.sceneNavBtns}>
-            <IconBtn name="chevron-up" onPress={() => goToSceneAt(sceneNav.prev)} disabled={!sceneNav.hasPrev} />
-            <IconBtn name="chevron-down" onPress={() => goToSceneAt(sceneNav.next)} disabled={!sceneNav.hasNext} />
+      {profile.features.sceneNav ? (
+        <View style={styles.sceneNavBar}>
+          <View style={[styles.sceneNavInner, { width: pageWidth }]}>
+            <Text style={styles.sceneNavLabel}>{profile.panel.headingLabel}</Text>
+            <View style={styles.sceneNavBtns}>
+              <IconBtn name="chevron-up" onPress={() => goToSceneAt(sceneNav.prev)} disabled={!sceneNav.hasPrev} />
+              <IconBtn name="chevron-down" onPress={() => goToSceneAt(sceneNav.next)} disabled={!sceneNav.hasNext} />
+            </View>
           </View>
         </View>
-      </View>
+      ) : null}
 
       {/* Plain column on purpose: it must NOT be shrunk by the keyboard. Resizing
           this container used to reduce the editing viewport to
@@ -938,23 +1043,26 @@ export default function EditorScreen() {
           use every pixel of the screen above the keyboard. */}
       <View style={styles.flex}>
           <View style={styles.charactersWrap}>
-            <View style={{ width: pageWidth }}>
-              <CharactersSection
-                characters={characters}
-                expanded={charactersExpanded}
-                onToggle={toggleCharacters}
-                onRenameCharacter={renameCharacter}
-                onPopupOpenChange={setCharacterPopupOpen}
-              />
-            </View>
+            {profile.panel.characters ? (
+              <View style={{ width: pageWidth }}>
+                <CharactersSection
+                  title={profile.panel.charactersLabel}
+                  formatId={formatId}
+                  characters={characters}
+                  collapseSignal={collapseSignal}
+                  onRenameCharacter={renameCharacter}
+                  onPopupOpenChange={setCharacterPopupOpen}
+                />
+              </View>
+            ) : null}
             {sceneId ? (
               <View style={{ width: pageWidth, marginTop: spacing.sm }}>
                 <SceneDetailsSection
                   sceneId={sceneId}
                   scriptId={scriptId}
                   characters={characters}
-                  expanded={sceneDetailsExpanded}
-                  onToggle={toggleSceneDetails}
+                  formatId={formatId}
+                  collapseSignal={collapseSignal}
                   onPopupOpenChange={setScenePopupOpen}
                 />
               </View>
@@ -966,6 +1074,12 @@ export default function EditorScreen() {
               while a filename dialog / popup owns the keyboard AND while that
               keyboard is still dismissing (`hideToolbar`), so it never re-applies
               its keyboard padding or scrolls the script as the popup closes. */}
+          {isAv ? (
+            <View style={[styles.avHeader, { width: pageWidth }]}>
+              <Text style={[styles.avHeaderLabel, styles.avHeaderLeft, { width: avCellWidth + pagePadH }]}>VIDEO</Text>
+              <Text style={[styles.avHeaderLabel, { width: avCellWidth + pagePadH }]}>AUDIO</Text>
+            </View>
+          ) : null}
           <KeyboardAwareScrollView
           ref={scrollRef}
           enabled={!dialogOpen && !hideToolbar}
@@ -988,48 +1102,29 @@ export default function EditorScreen() {
           onScroll={handleEditorScroll}
           scrollEventThrottle={16}
         >
-          <View style={[styles.page, { width: pageWidth }]}>
+          <View style={[styles.page, { width: pageWidth }, isAv && { paddingHorizontal: pagePadH }]}>
             {!loaded ? (
               <View style={styles.editorLoading}>
-                <ActivityIndicator color={colors.accent} />
+                <EditorSkeleton />
               </View>
             ) : blocks.length === 0 ? (
-              <Pressable onPress={() => changeElement(ELEMENTS.SCENE_HEADING)} style={styles.startEmpty}>
+              <Pressable onPress={() => changeElement(profile.elements[0])} style={styles.startEmpty}>
                 <Text style={styles.startEmptyText}>Tap here and start typing…</Text>
               </Pressable>
             ) : (
-              mountedBlocks.map((block, index) => (
-                <BlockRow
-                  key={block.id}
-                  block={block}
-                  index={index}
-                  blockStyles={buildBlockStyle(block.type, pageWidth)}
-                  focused={index === activeIndex}
-                  onFocus={() => onFocusBlock(index)}
-                  onChangeText={(t) => updateBlockText(index, t)}
-                  onEnter={(rightText) => handleEnterAt(index, rightText)}
-                  onBackspaceOnEmpty={() => handleBackspaceOnEmpty(index)}
-onLayout={(y, h) => {
-  blockYs.current[index] = y + spacing.md;
-  blockHs.current[index] = h;
-  // This row was just created by pressing Enter. Focus it now that its
-  // position is known, so the native ScrollView doesn't jump to the top.
-  if (pendingFocusIdRef.current === block.id) {
-    pendingFocusIdRef.current = null;
-    focusInput(block.id);
-    keepBlockVisible(index);
-  } else if (index === activeIndex) {
-    // The row being typed in re-lays out as it grows/wraps; keep it visible
-    // above the toolbar and keyboard so the typing line never goes missing.
-    keepBlockVisible(index);
-  }
-}}
-                  registerRef={(node) => {
-                    inputRefs.current[block.id] = node;
-                  }}
-                  overlay={blockOverlays[index] ?? null}
-                />
-              ))
+              !isAv ? (
+                mountedBlocks.map((block, index) => (
+                  <EditorBlock key={block.id} block={block} index={index} widthPx={pageWidth} rowKey={null} ctx={rowCtx} />
+                ))
+              ) : (
+                avRows.map((row) =>
+                  row.kind === 'full' ? (
+                    <EditorBlock key={row.block.id} block={row.block} index={row.index} widthPx={pageWidth} rowKey={null} ctx={rowCtx} />
+                  ) : (
+                    <AvRowView key={row.key} row={row} cellWidth={avCellWidth} ctx={rowCtx} />
+                  )
+                )
+              )
             )}
           </View>
         </KeyboardAwareScrollView>
@@ -1065,16 +1160,29 @@ onLayout={(y, h) => {
         visible={drawerVisible}
         onRequestClose={() => setDrawerVisible(false)}
         title={script?.title || 'Key Scripts'}
+        badge={profile.shortLabel}
+        look={formatLook(colors, formatId)}
         items={[
-          { key: 'router', icon: 'map-outline', label: 'Scene Breakdown', onPress: () => router.push(`/router/${scriptId}`) },
-          { key: 'locations', icon: 'location-outline', label: 'Locations', onPress: () => router.push(`/locations?script=${scriptId}`) },
-          { key: 'props', icon: 'cube-outline', label: 'Props', onPress: () => router.push(`/props?script=${scriptId}`) },
-          { key: 'trash', icon: 'trash-outline', label: 'Move to Trash', destructive: true, onPress: confirmTrash },
-          { key: 'about', icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },
+          // Saves what was just typed first, so the preview shows the latest text.
+          { key: 'preview', icon: 'eye-outline', label: 'Preview', onPress: () => { flushSave(); router.push(`/preview?script=${scriptId}`); } },
+          { key: 'router', icon: 'map-outline', label: `${profile.panel.headingLabel} Breakdown`, onPress: () => router.push(`/router/${scriptId}`) },
+          ...(profile.panel.characterProfiles && formatId !== 'film'
+            ? [{ key: 'characters', icon: 'people-outline', label: profile.panel.charactersLabel, onPress: () => router.push(`/characters?script=${scriptId}`) }]
+            : []),
+          ...(profile.panel.location
+            ? [{ key: 'locations', icon: 'location-outline', label: profile.panel.location === 'Set' ? 'Sets' : 'Locations', onPress: () => router.push(`/locations?script=${scriptId}`) }]
+            : []),
+          ...(profile.panel.props
+            ? [{ key: 'props', icon: 'cube-outline', label: 'Props', onPress: () => router.push(`/props?script=${scriptId}`) }]
+            : []),
+          ...(hasScriptDetails(formatId)
+            ? [{ key: 'details', icon: 'stats-chart-outline', label: 'Script Details', onPress: () => router.push(`/script-details?script=${scriptId}`) }]
+            : []),
         ]}
       />
 
       <ExportSheet
+        formatId={formatId}
         visible={exportVisible}
         onClose={() => {
           handledFormatRef.current = null;
@@ -1107,18 +1215,6 @@ onLayout={(y, h) => {
         }}
       />
 
-      <ConfirmDialog
-        visible={trashConfirmVisible}
-        title="Move to Trash?"
-        message="The script will be kept in Trash for 10 days."
-        confirmLabel="Move to Trash"
-        onCancel={() => setTrashConfirmVisible(false)}
-        onConfirm={async () => {
-          await moveScriptToTrash(db, scriptId);
-          router.back();
-        }}
-      />
-
       {exporting ? (
         <View style={styles.exportOverlay} pointerEvents="none">
           <Text style={styles.exportText}>Exporting {exporting}…</Text>
@@ -1128,14 +1224,27 @@ onLayout={(y, h) => {
   );
 }
 
+// Small status dot instead of text: yellow while saving, green once saved
+// (the colour cross-fades), red if saving failed.
+const SAVE_DOT_LEVEL = { saving: 0, saved: 1, idle: 1, error: 2 };
+
 function SaveBadge({ state }) {
-  const label =
-    state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Error' : '';
-  const color = state === 'error' ? colors.danger : state === 'saved' ? colors.success : colors.inkMuted;
-  if (!label) return null;
+  const [level] = useState(() => new Animated.Value(SAVE_DOT_LEVEL[state] ?? 1));
+  useEffect(() => {
+    Animated.timing(level, {
+      toValue: SAVE_DOT_LEVEL[state] ?? 1,
+      duration: 350,
+      useNativeDriver: false,
+    }).start();
+  }, [state, level]);
+  const backgroundColor = level.interpolate({
+    inputRange: [0, 1, 2],
+    outputRange: ['#F5B301', colors.success, colors.danger],
+  });
+  const label = state === 'saving' ? 'Saving' : state === 'error' ? 'Save error' : 'Saved';
   return (
-    <View style={styles.saveBadge}>
-      <Text style={[styles.saveBadgeText, { color }]}>{label}</Text>
+    <View style={styles.saveBadge} accessibilityLabel={label}>
+      <Animated.View style={[styles.saveDot, { backgroundColor }]} />
     </View>
   );
 }
@@ -1155,6 +1264,18 @@ function IconBtn({ name, onPress, disabled }) {
       <Ionicons name={name} size={22} color={disabled ? colors.inkFaint : colors.ink} />
     </Pressable>
   );
+}
+
+// A parenthetical is stored as its inner text only, and the field displays it
+// as "(inner)". Whatever the field reports back is turned into the inner text
+// again: the first "(" and the last ")" are the fixed brackets and are dropped
+// wherever the caret put the typed text, so the brackets can never be typed
+// over, duplicated or deleted.
+function innerOfParenthetical(shown) {
+  let inner = shown.startsWith('(') ? shown.slice(1) : shown;
+  const close = inner.lastIndexOf(')');
+  if (close >= 0) inner = inner.slice(0, close) + inner.slice(close + 1);
+  return inner;
 }
 
 // Render highlighted match spans over a match-free TextInput. The overlay uses
@@ -1184,8 +1305,60 @@ function SearchOverlay({ segments, inputStyles }) {
   );
 }
 
+// A two-column row: Video on the left, Audio on the right. It reports its own
+// position so each block inside it knows where it sits in the scroll content.
+function AvRowView({ row, cellWidth, ctx }) {
+  return (
+    <View
+      style={styles.avRow}
+      onLayout={(e) => {
+        const { y, height } = e.nativeEvent.layout;
+        ctx.setAvRowY(row.key, y);
+        if (row.video) ctx.handleBlockLayout(row.videoIndex, row.video, y, height);
+        if (row.audio) ctx.handleBlockLayout(row.audioIndex, row.audio, y, height);
+      }}
+    >
+      <View style={[styles.avCell, styles.avCellLeft, { width: cellWidth }]}>
+        {row.video ? (
+          <EditorBlock block={row.video} index={row.videoIndex} widthPx={cellWidth} rowKey={row.key} ctx={ctx} />
+        ) : null}
+      </View>
+      <View style={[styles.avCell, { width: cellWidth }]}>
+        {row.audio ? (
+          <EditorBlock block={row.audio} index={row.audioIndex} widthPx={cellWidth} rowKey={row.key} ctx={ctx} />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+// One script line wired to the editor screen. Kept as its own component so the
+// screen's refs are only ever touched from event callbacks, never while rendering.
+function EditorBlock({ block, index, widthPx, rowKey, ctx }) {
+  return (
+    <BlockRow
+      block={block}
+      formatId={ctx.formatId}
+      isHeading={block.type === ctx.headingKey}
+      blockStyles={buildBlockStyle(block.type, widthPx, ctx.formatId)}
+      focused={index === ctx.activeIndex}
+      onFocus={() => ctx.onFocusBlock(index)}
+      onChangeText={(t) => ctx.updateBlockText(index, t)}
+      onEnter={(rightText) => ctx.handleEnterAt(index, rightText)}
+      onBackspaceOnEmpty={() => ctx.handleBackspaceOnEmpty(index)}
+      onLayout={(y, h) =>
+        ctx.handleBlockLayout(index, block, (rowKey ? ctx.getAvRowY(rowKey) : 0) + y, h)
+      }
+      registerRef={(node) => ctx.registerBlockRef(block.id, node)}
+      overlay={ctx.overlays[index] ?? null}
+    />
+  );
+}
+
 function BlockRow({
   block,
+  formatId,
+  isHeading,
   blockStyles,
   focused,
   onFocus,
@@ -1199,7 +1372,7 @@ function BlockRow({
   // Scene Headings get a soft light background that fades in smoothly while the
   // row is focused (being typed in) and fades back out on blur. Other element
   // types render exactly as before — no background layer at all.
-  const isSceneHeading = block.type === ELEMENTS.SCENE_HEADING;
+  const isSceneHeading = isHeading;
   // sceneBg drives a two-level background: resting (0) = light tint,
   // focused (1) = stronger tint. For non-scene-heading blocks it stays 0.
   const [sceneBg] = useState(() => new Animated.Value(0));
@@ -1216,6 +1389,14 @@ function BlockRow({
     // scene heading always shows 0.22 tint; rises to 0.72 when focused
     outputRange: [0.22, 0.72],
   });
+  const isParenthetical = block.type === ELEMENTS.PARENTHETICAL;
+  // What the field shows: parentheticals wear their brackets.
+  const shownText = isParenthetical ? `(${block.text})` : block.text;
+  const inputRef = useRef(null);
+  const shownLenRef = useRef(shownText.length);
+  useEffect(() => {
+    shownLenRef.current = shownText.length;
+  }, [shownText]);
   const handleKey = (e) => {
     if (e.nativeEvent.key === 'Backspace' && block.text === '') {
       onBackspaceOnEmpty();
@@ -1227,7 +1408,9 @@ function BlockRow({
   // lines); an id that differs, or the same id typed again later, is real new
   // typing that must still be handled.
   const lastSplitRef = useRef(null);
-  const handleChange = (t) => {
+  const handleChange = (shown) => {
+    shownLenRef.current = shown.length;
+    const t = isParenthetical ? innerOfParenthetical(shown) : shown;
     if (t.includes('\n')) {
       const now = Date.now();
       if (lastSplitRef.current && lastSplitRef.current.t === t && now - lastSplitRef.current.at < 250) {
@@ -1253,32 +1436,58 @@ function BlockRow({
   const handleSelectionChange = (e) => {
     const sel = e.nativeEvent?.selection;
     if (sel) caretRef.current = sel;
+    // The caret lives between the brackets, never in front of "(" or after ")".
+    if (isParenthetical && sel) {
+      requestAnimationFrame(() => {
+        const cur = caretRef.current;
+        if (!cur) return;
+        const max = Math.max(1, shownLenRef.current - 1);
+        const start = Math.min(Math.max(cur.start, 1), max);
+        const end = Math.min(Math.max(cur.end, 1), max);
+        if (start !== cur.start || end !== cur.end) inputRef.current?.setSelection?.(start, end);
+      });
+    }
   };
   // Enter is handled as a "submit": the field never grows a newline (which the
   // JS then had to strip, briefly bouncing the caret back a line), so the caret
   // moves cleanly straight to the new block.
   const handleSubmit = () => {
     const text = block.text;
-    const idx = caretRef.current ? caretRef.current.start : text.length;
+    // For a parenthetical the caret counts the "(" in front of the text.
+    const shift = isParenthetical ? 1 : 0;
+    const idx = caretRef.current
+      ? Math.min(text.length, Math.max(0, caretRef.current.start - shift))
+      : text.length;
     const left = text.slice(0, idx);
     const right = text.slice(idx).replace(/\n+/g, ' ').trim();
     if (left !== text) onChangeText(left);
     onEnter(right);
   };
 
-  const isParenthetical = block.type === ELEMENTS.PARENTHETICAL;
   const isDialogue = block.type === ELEMENTS.DIALOGUE;
   const { marginTop, marginBottom, paddingLeft, paddingRight, ...inputStyles } = blockStyles;
-  const inputPlaceholder = isParenthetical ? 'quietly' : '';
+  const inputPlaceholder = block.type === ELEMENTS.VIDEO
+      ? 'Video'
+      : block.type === ELEMENTS.AUDIO
+        ? 'Audio'
+        : '';
 
-  const overlayNode = overlay ? <SearchOverlay segments={overlay} inputStyles={inputStyles} /> : null;
+  // The search highlight sits over the same "(text)" the field shows.
+  const overlaySegments =
+    overlay && isParenthetical
+      ? [{ text: '(', match: false }, ...overlay, { text: ')', match: false }]
+      : overlay;
+  const overlayNode = overlaySegments ? <SearchOverlay segments={overlaySegments} inputStyles={inputStyles} /> : null;
 
   const input = (
     <View style={[styles.inputWrap, isDialogue && { paddingHorizontal: 8 }]}>
       <TextInput
-        ref={(node) => registerRef(node)}
+        ref={(node) => {
+          inputRef.current = node;
+          registerRef(node);
+        }}
         style={[styles.blockInput, inputStyles]}
-        value={block.text}
+        value={shownText}
         multiline
         submitBehavior="submit"
         onFocus={onFocus}
@@ -1287,7 +1496,7 @@ function BlockRow({
         onSubmitEditing={handleSubmit}
         onKeyPress={handleKey}
         selectionColor={colors.accent}
-        autoCapitalize={isUppercaseElement(block.type) ? 'characters' : undefined}
+        autoCapitalize={isUppercaseElement(block.type, formatId) ? 'characters' : undefined}
         placeholder={inputPlaceholder}
         placeholderTextColor={colors.editorMuted}
         autoCorrect={false}
@@ -1308,40 +1517,8 @@ function BlockRow({
           style={[styles.sceneHeadingBg, { opacity: sceneBgOpacity }]}
         />
       ) : null}
-      {/* The ( ) characters are always rendered so switching between
-          Parenthetical and any other element never remounts the TextInput
-          (a remount would drop focus and the cursor would jump to another
-          line). For non-parenthetical rows they are hidden with no size. */}
-      <View
-        style={[styles.parentheticalRow, isParenthetical && { paddingLeft, paddingRight }]}
-      >
-        <Text
-          style={[
-            styles.parenChar,
-            isParenthetical && {
-              fontFamily: blockStyles.fontFamily,
-              fontSize: blockStyles.fontSize,
-              lineHeight: blockStyles.lineHeight,
-            },
-            !isParenthetical && styles.parenHidden,
-          ]}
-        >
-          (
-        </Text>
+      <View style={[styles.parentheticalRow, isParenthetical && { paddingLeft, paddingRight }]}>
         {input}
-        <Text
-          style={[
-            styles.parenChar,
-            isParenthetical && {
-              fontFamily: blockStyles.fontFamily,
-              fontSize: blockStyles.fontSize,
-              lineHeight: blockStyles.lineHeight,
-            },
-            !isParenthetical && styles.parenHidden,
-          ]}
-        >
-          )
-        </Text>
       </View>
     </View>
   );
@@ -1395,6 +1572,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
   },
+  saveDot: { width: 10, height: 10, borderRadius: 5 },
   saveBadge: {
     paddingHorizontal: 6,
   },
@@ -1439,7 +1617,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     paddingVertical: spacing.lg,
     paddingHorizontal: spacing.lg,
-    ...shadow.card,
+    borderWidth: 1,
+    borderColor: colors.line,
   },
   startEmpty: {
     paddingVertical: 40,
@@ -1451,9 +1630,7 @@ const styles = StyleSheet.create({
     color: colors.editorMuted,
   },
   editorLoading: {
-    paddingVertical: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: '100%',
   },
   // Custom scrollbar overlay, pinned to the right edge of the editing area.
   scrollBarTrack: {
@@ -1471,6 +1648,40 @@ const styles = StyleSheet.create({
   blockRow: {
     width: '100%',
   },
+  // Two-column (Video | Audio) layout.
+  avHeader: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    marginHorizontal: spacing.md,
+    backgroundColor: colors.surfaceMuted,
+    borderTopLeftRadius: radius.md,
+    borderTopRightRadius: radius.md,
+  },
+  avHeaderLabel: {
+    paddingVertical: 6,
+    textAlign: 'center',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1,
+    color: colors.inkMuted,
+  },
+  avHeaderLeft: {
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: colors.lineStrong,
+  },
+  avRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
+  avCell: {
+    paddingHorizontal: 4,
+  },
+  avCellLeft: {
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: colors.lineStrong,
+  },
   sceneHeadingBg: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: colors.accentSoft,
@@ -1478,18 +1689,10 @@ const styles = StyleSheet.create({
   },
   parentheticalRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    // Top-align so the ( ) sit on the first text line (the input is taller than
+    // one line and its text is top-aligned; centring pushed the brackets down).
+    alignItems: 'flex-start',
     width: '100%',
-  },
-  parenChar: {
-    color: colors.editorMuted,
-  },
-  parenHidden: {
-    position: 'absolute',
-    width: 0,
-    height: 0,
-    opacity: 0,
-    overflow: 'hidden',
   },
   blockInput: {
     flex: 1,

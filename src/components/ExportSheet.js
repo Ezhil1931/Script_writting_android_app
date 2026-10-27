@@ -29,7 +29,10 @@ const ICONS = {
   html: 'globe-outline',
 };
 
-export function ExportSheet({ visible, onClose, onExport }) {
+// Formats a writing format cannot export: the two-column AV script has no plain-text export.
+const UNAVAILABLE = { av: ['txt'] };
+
+export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [selected, setSelected] = useState(null);
@@ -128,6 +131,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
       animationType="none"
       onRequestClose={onClose}
       statusBarTranslucent
+      navigationBarTranslucent
     >
       <Animated.View style={[styles.wrap, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
@@ -193,7 +197,7 @@ export function ExportSheet({ visible, onClose, onExport }) {
             <View style={styles.dividerLine} />
           </View>
           <View style={styles.compactRow}>
-            {EXPORT_FORMAT_LIST.filter((f) => f.compact).map((f) => {
+            {EXPORT_FORMAT_LIST.filter((f) => f.compact && !(UNAVAILABLE[formatId] ?? []).includes(f.id)).map((f) => {
               const sel = selected === f.id;
               return (
                 <Pressable

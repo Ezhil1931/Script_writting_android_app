@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Image, StatusBar as NativeStatusBar, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -11,7 +11,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/database';
 import { purgeExpiredTrash } from '../db/scripts';
 import { purgeExpiredSceneTrash } from '../db/scenes';
-import { courierFonts, FONT_REGULAR } from '../theme/fonts';
+import { courierFonts, FONT_BOLD } from '../theme/fonts';
 import { preloadRewardedAd } from '../services/adMobService';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 
@@ -88,7 +88,7 @@ function Startup() {
 
 // Full-screen splash showing the logo + app name on a black background. Shown
 // until the bundled font is ready, then the app takes over.
-function SplashView() {
+function SplashView({ fontsLoaded }) {
   return (
     <View
       style={{
@@ -109,8 +109,10 @@ function SplashView() {
           bottom: 60,
           color: '#FFFFFF',
           fontSize: 24,
-          fontWeight: '600',
+          fontFamily: FONT_BOLD,
           letterSpacing: 1,
+          // Hidden until Courier Prime is ready so it never flashes in the system font.
+          opacity: fontsLoaded ? 1 : 0,
         }}
       >
         Key Scripts
@@ -155,11 +157,15 @@ export default function RootLayout() {
           so the IME never flashes up on launch. */}
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent preload={false}>
         <SafeAreaProvider>
-          <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded}>
-            <ThemeProvider>
-              <Shell />
-            </ThemeProvider>
-          </SQLiteProvider>
+          {/* Without a fallback the provider renders nothing while the database
+              opens and migrates, so the JS splash never had a chance to show. */}
+          <Suspense fallback={<SplashView fontsLoaded={false} />}>
+            <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded} useSuspense>
+              <ThemeProvider>
+                <Shell />
+              </ThemeProvider>
+            </SQLiteProvider>
+          </Suspense>
         </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
@@ -197,7 +203,7 @@ function Shell() {
     return () => clearTimeout(failSafe);
   }, []);
 
-  if (!ready) return <SplashView />;
+  if (!ready) return <SplashView fontsLoaded={fontsLoaded} />;
 
   return (
     <>

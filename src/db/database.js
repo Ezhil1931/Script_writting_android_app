@@ -4,7 +4,7 @@ export const DATABASE_NAME = 'scriptwriter.db';
 export const TRASH_RETENTION_DAYS = 10;
 export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
-const DATABASE_VERSION = 6;
+const DATABASE_VERSION = 7;
 
 export async function migrateDbIfNeeded(db) {
   const result = await db.getFirstAsync(`PRAGMA user_version`);
@@ -118,6 +118,15 @@ CREATE TABLE IF NOT EXISTS app_state (
 );
 `);
     currentDbVersion = 6;
+  }
+
+  if (currentDbVersion === 6) {
+    // Writing format chosen when the script is created. Existing scripts are
+    // all film scripts, which is the column default.
+    await db.execAsync(`
+ALTER TABLE scripts ADD COLUMN format TEXT NOT NULL DEFAULT 'film';
+`);
+    currentDbVersion = 7;
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);

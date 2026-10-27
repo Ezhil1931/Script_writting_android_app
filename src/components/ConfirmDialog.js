@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // App-themed replacement for the device alert used on destructive
@@ -49,7 +49,7 @@ export function ConfirmDialog({
   }, [visible, mounted, fade, scale]);
 
   return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent navigationBarTranslucent>
       <Animated.View style={[styles.backdrop, { opacity: fade }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
@@ -98,10 +98,10 @@ function useStyles() {
       borderRadius: radius.lg,
       padding: spacing.xl,
       alignItems: 'center',
-      ...shadow.card,
-      shadowOpacity: 0.18,
-      shadowRadius: 20,
-      elevation: 12,
+      // No shadow/elevation: it stays visible as a grey block while the popup
+      // fades out. The scrim behind the card already gives it contrast.
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
     },
     iconWrap: {
       width: 56,

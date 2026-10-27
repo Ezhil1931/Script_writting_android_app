@@ -6,7 +6,8 @@
 // ids and the scene metadata is remapped onto them.
 
 import { DOMParser } from '@xmldom/xmldom';
-import { createBlock, ELEMENT_KEYS, ELEMENTS } from '../models/screenplay';
+import { createBlock, ELEMENT_KEYS } from '../models/screenplay';
+import { fallbackElementFor, getScriptFormat, hasCharacterProfiles, normalizeScriptFormat } from '../format/scriptFormats';
 import { DEFAULT_PROP_STATUS, PROP_STATUSES } from '../models/props';
 import { createScript, updateScriptBlocks } from '../db/scripts';
 import { createLocation } from '../db/locations';
@@ -87,6 +88,12 @@ export function parseProject(xmlText) {
   const version = Number(root.getAttribute('version')) || 1;
 
   const scriptNode = child(root, 'Script');
+  // Version 1 files carry no format and are film projects.
+  const format = normalizeScriptFormat(
+    attr(root, 'scriptFormat').trim() || attr(scriptNode, 'format').trim()
+  );
+  const formatElements = getScriptFormat(format).elements;
+  const fallbackType = fallbackElementFor(format);
   const meta = {
     title: textOf(child(scriptNode, 'Title')).trim(),
     author: textOf(child(scriptNode, 'Author')).trim(),
@@ -95,16 +102,16 @@ export function parseProject(xmlText) {
 
   const blocks = childrenNamed(child(scriptNode, 'Blocks'), 'Block')
     .map((n) => {
-      const rawType = attr(n, 'type').trim();
-      const type = ELEMENT_KEYS.includes(rawType) ? rawType : ELEMENTS.ACTION;
-      const block = createBlock(type, textOf(n));
+      const rawType = attr(n, 'type').trim().toLowerCase();
+      const type =
+        ELEMENT_KEYS.includes(rawType) && formatElements.includes(rawType) ? rawType : fallbackType;
+      const block = createBlock(type, textOf(n).trim(), format);
       const id = attr(n, 'id').trim();
       const name = attr(n, 'name').trim();
       const out = { id: id || block.id, type: block.type, text: block.text };
       if (name) out.name = name;
       return out;
-    })
-    .filter((b) => b.text.length > 0);
+    });
 
   const characters = childrenNamed(child(root, 'Characters'), 'Character')
     .map((n) => ({
@@ -148,7 +155,7 @@ export function parseProject(xmlText) {
     }))
     .filter((s) => s.sceneId);
 
-  return { version, meta, blocks, characters, locations, props, scenes };
+  return { version, format, meta, blocks, characters, locations, props, scenes };
 }
 
 // Persist parsed project data as a brand new script and return it.
@@ -157,6 +164,7 @@ export async function importProject(db, data) {
     title: data.meta.title || 'Untitled',
     description: data.meta.description,
     author: data.meta.author,
+    format: data.format,
   });
 
   if (data.blocks.length) {
@@ -184,7 +192,10 @@ export async function importProject(db, data) {
     if (p.id) propMap.set(p.id, created.id);
   }
 
-  for (const c of data.characters) {
+  // Formats without character profiles (TV Multi-cam, Audio, AV) keep no
+  // character rows, even when the file carries some.
+  const profiles = hasCharacterProfiles(data.format) ? data.characters : [];
+  for (const c of profiles) {
     await createCharacter(db, script.id, {
       name: c.name,
       gender: c.gender,
@@ -195,7 +206,10 @@ export async function importProject(db, data) {
     });
   }
 
+  const headingKey = getScriptFormat(data.format).headingKey;
+  const headingIds = new Set(data.blocks.filter((b) => b.type === headingKey).map((b) => b.id));
   for (const scene of data.scenes) {
+    if (!headingIds.has(scene.sceneId)) continue;
     const locationId = scene.locationId ? locationMap.get(scene.locationId) || null : null;
     const propIds = scene.propIds.map((id) => propMap.get(id)).filter(Boolean);
     if (locationId) await setSceneLocation(db, scene.sceneId, script.id, locationId);

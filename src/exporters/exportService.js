@@ -14,6 +14,7 @@ import { getScript } from '../db/scripts';
 import { getLocations } from '../db/locations';
 import { getProps } from '../db/props';
 import { getCharacters } from '../db/characters';
+import { hasCharacterProfiles } from '../format/scriptFormats';
 import { getAllSceneMetadataForScript } from '../db/sceneMetadata';
 
 export const EXPORT_FORMATS = {
@@ -44,19 +45,19 @@ export const EXPORT_FORMAT_LIST = [
     compact: false,
   },
   {
-    id: EXPORT_FORMATS.FOUNTAIN,
-    title: 'FOUNTAIN',
-    extension: '.fountain',
-    subtitle: 'Plain-text screenplay format',
-    description: 'Plain-text screenplay markup format.',
-    compact: false,
-  },
-  {
     id: EXPORT_FORMATS.PROJECT,
     title: 'KEYSCRIPT',
     extension: '.keyscript',
     subtitle: 'Include script, characters, locations & props',
     description: 'Full project file with the script, characters, locations, props and scene notes. Re-importable in Key Scripts.',
+    compact: false,
+  },
+  {
+    id: EXPORT_FORMATS.FOUNTAIN,
+    title: 'FOUNTAIN',
+    extension: '.fountain',
+    subtitle: 'Plain-text screenplay format',
+    description: 'Plain-text screenplay markup format.',
     compact: false,
   },
   {
@@ -318,7 +319,7 @@ export async function exportScript(script, blocks, format, customName, mode = 's
     throw new Error('This script has no content to export.');
   }
   const raw = sanitizeFilename(customName ?? script.title);
-  const base = raw.replace(/\.(pdf|fdx|fountain|docx|txt|html)$/i, '') || 'Untitled';
+  const base = raw.replace(/\.(pdf|fdx|fountain|docx|txt|html|keyscript)$/i, '') || 'Untitled';
   const filename = `${base}.${format}`;
 
   let file;
@@ -326,16 +327,16 @@ export async function exportScript(script, blocks, format, customName, mode = 's
     const { base64 } = await exportToPdf(script, blocks, options);
     file = writeBinaryFile(filename, base64);
   } else if (format === EXPORT_FORMATS.FDX) {
-    file = writeTextFile(filename, generateFdx(script, blocks));
+    file = writeTextFile(filename, generateFdx(script, blocks, script.format));
   } else if (format === EXPORT_FORMATS.FOUNTAIN) {
-    file = writeTextFile(filename, generateFountain(script, blocks));
+    file = writeTextFile(filename, generateFountain(script, blocks, script.format));
   } else if (format === EXPORT_FORMATS.TXT) {
-    file = writeTextFile(filename, generateTxt(script, blocks));
+    file = writeTextFile(filename, generateTxt(script, blocks, script.format));
   } else if (format === EXPORT_FORMATS.HTML) {
-    file = writeTextFile(filename, generateHtml(script, blocks));
+    file = writeTextFile(filename, generateHtml(script, blocks, script.format));
   } else if (format === EXPORT_FORMATS.DOCX) {
     // DOCX returns a Uint8Array (binary ZIP)
-    const bytes = generateDocx(script, blocks);
+    const bytes = generateDocx(script, blocks, script.format);
     file = writeBinaryFileFromBytes(filename, bytes);
   } else {
     throw new Error('Unsupported export format.');
@@ -357,7 +358,7 @@ export async function exportProject(db, scriptId, blocks, customName, mode = 'sa
   const [locations, props, characters] = await Promise.all([
     getLocations(db, scriptId),
     getProps(db, scriptId),
-    getCharacters(db, scriptId),
+    hasCharacterProfiles(script.format) ? getCharacters(db, scriptId) : Promise.resolve([]),
   ]);
 
   const metadata = await getAllSceneMetadataForScript(db, scriptId);

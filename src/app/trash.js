@@ -3,12 +3,15 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { deleteScriptForever, restoreScript, TRASH_RETENTION } from '../db/scripts';
+import { formatLook } from '../format/formatTheme';
+import { formatShortLabel } from '../format/scriptFormats';
 import { useTrash } from '../hooks/useScripts';
-import { colors, radius, spacing, shadow } from '../theme/colors';
+import { colors, radius, spacing } from '../theme/colors';
 import { daysRemaining, formatDay, relativeTime } from '../utils/datetime';
 
 const CONTENT_MAX_WIDTH = 560;
@@ -31,15 +34,20 @@ export default function TrashScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <AppHeader title="Trash" onBack={() => router.back()} />
 
+      {/* Pinned above the list so only the scripts scroll. */}
+      <View style={[styles.noteWrap, { maxWidth: CONTENT_MAX_WIDTH }]}>
+        <View style={styles.note}>
+          <Ionicons name="information-circle-outline" size={18} color={colors.inkMuted} />
+          <Text style={styles.noteText}>
+            Scripts are permanently deleted {TRASH_RETENTION.days} days after being moved to Trash.
+          </Text>
+        </View>
+      </View>
+
       <FlatList
         data={scripts}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.list, { maxWidth: CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }]}
-        ListHeaderComponent={
-          <Text style={styles.note}>
-            Scripts are permanently deleted {TRASH_RETENTION.days} days after being moved to Trash.
-          </Text>
-        }
         ListEmptyComponent={
           loading ? null : (
             <EmptyState
@@ -51,25 +59,52 @@ export default function TrashScreen() {
         }
         renderItem={({ item }) => {
           const days = daysRemaining(item.deletedAt);
+          const look = formatLook(colors, item.format);
+          const urgent = days <= 2;
           return (
             <View style={styles.card}>
-              <View style={styles.cardBody}>
-                <Text style={styles.cardTitle} numberOfLines={1}>
-                  {item.title || 'Untitled'}
-                </Text>
-                <Text style={styles.cardMeta}>
-                  Deleted {relativeTime(item.deletedAt)} · {formatDay(item.deletedAt)}
-                </Text>
-                <Text style={[styles.cardMeta, days === 0 && { color: colors.danger }]}>
-                  {days > 0 ? `${days} day${days === 1 ? '' : 's'} left before permanent deletion` : 'Deleting…'}
-                </Text>
+              <View style={styles.cardTop}>
+                <View style={[styles.cardIcon, { backgroundColor: look.bg }]}>
+                  <Ionicons name={look.icon} size={20} color={look.fg} />
+                </View>
+                <View style={styles.cardBody}>
+                  <View style={styles.titleRow}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      {item.title || 'Untitled'}
+                    </Text>
+                    <View style={[styles.formatPill, { backgroundColor: look.bg }]}>
+                      <Text style={[styles.formatPillText, { color: look.fg }]} numberOfLines={1}>
+                        {formatShortLabel(item.format)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    Deleted {relativeTime(item.deletedAt)} · {formatDay(item.deletedAt)}
+                  </Text>
+                  <View style={[styles.daysChip, urgent && styles.daysChipUrgent]}>
+                    <Ionicons name="time-outline" size={12} color={urgent ? colors.danger : colors.inkMuted} />
+                    <Text style={[styles.daysText, urgent && styles.daysTextUrgent]}>
+                      {days > 0 ? `${days} day${days === 1 ? '' : 's'} left` : 'Deleting…'}
+                    </Text>
+                  </View>
+                </View>
               </View>
               <View style={styles.cardActions}>
-                <Pressable style={[styles.btn, styles.restoreBtn]} onPress={() => handleRestore(item.id)}>
-                  <Text style={styles.restoreText}>Restore</Text>
+                <Pressable
+                  style={({ pressed }) => [styles.btn, pressed && styles.btnPressed]}
+                  onPress={() => handleRestore(item.id)}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="arrow-undo-outline" size={16} color={colors.ink} />
+                  <Text style={styles.btnText}>Restore</Text>
                 </Pressable>
-                <Pressable style={[styles.btn, styles.deleteBtn]} onPress={() => confirmDelete(item)}>
-                  <Text style={styles.deleteText}>Delete Forever</Text>
+                <Pressable
+                  style={({ pressed }) => [styles.btn, pressed && styles.btnPressed]}
+                  onPress={() => confirmDelete(item)}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="trash-outline" size={16} color={colors.ink} />
+                  <Text style={styles.btnText}>Delete Forever</Text>
                 </Pressable>
               </View>
             </View>
@@ -100,60 +135,126 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   list: {
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs,
     paddingBottom: 96,
   },
+  noteWrap: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  // Soft info banner, as wide as the cards below it.
   note: {
-    fontSize: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.inkMuted,
-    marginBottom: spacing.md,
-    paddingHorizontal: spacing.xs,
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     padding: spacing.md,
-    marginBottom: spacing.md,
-    ...shadow.card,
+    marginBottom: spacing.sm + 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  cardTop: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  cardIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardBody: {
-    marginBottom: spacing.sm,
+    flex: 1,
+    gap: 3,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   cardTitle: {
+    flexShrink: 1,
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.ink,
-    marginBottom: 2,
+  },
+  formatPill: {
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    flexShrink: 0,
+  },
+  formatPillText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   cardMeta: {
     fontSize: 12,
     color: colors.inkMuted,
+  },
+  daysChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
     marginTop: 2,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  daysChipUrgent: {
+    backgroundColor: colors.dangerSoft,
+  },
+  daysText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.inkMuted,
+  },
+  daysTextUrgent: {
+    color: colors.danger,
   },
   cardActions: {
     flexDirection: 'row',
     gap: spacing.sm,
-    marginTop: spacing.sm,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
   },
   btn: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: radius.sm,
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: radius.md,
     paddingVertical: 10,
+    backgroundColor: colors.surfaceMuted,
   },
-  restoreBtn: {
-    backgroundColor: colors.accentSoft,
+  btnPressed: {
+    opacity: 0.7,
   },
-  restoreText: {
-    color: colors.accentDeep,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  deleteBtn: {
-    backgroundColor: colors.dangerSoft,
-  },
-  deleteText: {
-    color: colors.danger,
+  btnText: {
+    color: colors.ink,
     fontWeight: '700',
     fontSize: 13,
   },

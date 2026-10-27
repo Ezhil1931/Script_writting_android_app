@@ -1,8 +1,8 @@
 import { forwardRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ELEMENT_TOOLBAR } from '../models/screenplay';
-import { SCREENPLAY_FORMATS } from '../format/screenplayFormats';
+import { getFormat } from '../format/screenplayFormats';
+import { elementsForFormat } from '../format/scriptFormats';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
@@ -14,9 +14,18 @@ const ELEMENT_ICONS = {
   dialogue: 'chatbubble-outline',
   transition: 'arrow-forward',
   shot: 'videocam-outline',
+  act_heading: 'albums-outline',
+  stage_direction: 'walk-outline',
+  video: 'videocam-outline',
+  audio: 'volume-high-outline',
+  episode_heading: 'bookmark-outline',
+  timecode: 'time-outline',
+  sfx: 'flash-outline',
+  music: 'musical-notes-outline',
+  note: 'create-outline',
 };
 
-export const ElementToolbar = forwardRef(function ElementToolbar({ active, onSelect, bottomInset = 0, disabledKeys = [] }, ref) {
+export const ElementToolbar = forwardRef(function ElementToolbar({ active, onSelect, bottomInset = 0, disabledKeys = [], formatId = 'film' }, ref) {
   const { colors } = useTheme();
   const styles = useStyles();
   return (
@@ -28,8 +37,8 @@ export const ElementToolbar = forwardRef(function ElementToolbar({ active, onSel
         contentContainerStyle={styles.row}
         keyboardShouldPersistTaps="handled"
       >
-        {ELEMENT_TOOLBAR.map((key) => {
-          const f = SCREENPLAY_FORMATS[key];
+        {elementsForFormat(formatId).map((key) => {
+          const f = getFormat(key, formatId);
           const isDisabled = disabledKeys.includes(key);
           const isActive = active === key && !isDisabled;
           return (

@@ -1,14 +1,16 @@
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import { relativeTime } from '../utils/datetime';
 import { countWords, estimatePages } from '../models/screenplay';
+import { formatShortLabel, getScriptFormat, hasScriptDetails, supportsBreakdown } from '../format/scriptFormats';
+import { formatLook } from '../format/formatTheme';
 
 // ScriptCard with inline expandable actions.
 // Tapping the card toggles the action row open/closed — no separate sheet.
-export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onCharacters, onLocations, onProps, onTrash, onSceneBreakdown }) {
+export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onCharacters, onLocations, onProps, onTrash, onSceneBreakdown, onScriptDetails }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
@@ -22,7 +24,11 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
   }, [expanded, progress]);
 
   const words = countWords(script.content);
-  const pages = estimatePages(script.content);
+  const pages = estimatePages(script.content, script.format);
+  const look = formatLook(colors, script.format);
+  const hasBreakdown = supportsBreakdown(script.format);
+  // Each format lists only the planning pages it actually uses.
+  const panel = getScriptFormat(script.format).panel;
 
   return (
     <View style={styles.wrapper}>
@@ -33,17 +39,24 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
         accessibilityRole="button"
         accessibilityLabel={script.title || 'Untitled'}
       >
-        <View style={styles.cardIcon}>
-          <Ionicons name="document-text-outline" size={20} color={colors.accentDeep} />
+        <View style={[styles.cardIcon, { backgroundColor: look.bg }]}>
+          <Ionicons name={look.icon} size={20} color={look.fg} />
         </View>
         <View style={styles.body}>
-          <Text style={styles.title} numberOfLines={1}>
-            {script.title || 'Untitled'}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.title} numberOfLines={1}>
+              {script.title || 'Untitled'}
+            </Text>
+            <View style={[styles.formatPill, { backgroundColor: look.bg }]}>
+              <Text style={[styles.formatPillText, { color: look.fg }]} numberOfLines={1}>
+                {formatShortLabel(script.format)}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.desc} numberOfLines={1}>
             {script.description || 'No description'}
           </Text>
-          <Text style={styles.meta}>
+          <Text style={styles.meta} numberOfLines={1}>
             {relativeTime(script.updatedAt)} · {words} words · {pages} page{pages === 1 ? '' : 's'}
           </Text>
         </View>
@@ -65,16 +78,31 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
         <View style={styles.actionsInner}>
 
           {/* Open — primary action, full width */}
-          <OpenScriptButton onPress={onOpen} />
+          <OpenScriptButton onPress={onOpen} tint={look.fg} />
 
           {/* Secondary actions — 2 per row */}
           <View style={styles.actionGrid}>
-            <ActionBtn icon="map-outline" label="Scene Breakdown" onPress={onSceneBreakdown} />
-            <ActionBtn icon="people-outline" label="Characters" onPress={onCharacters} />
-            <ActionBtn icon="location-outline" label="Locations" onPress={onLocations} />
-            <ActionBtn icon="cube-outline" label="Props" onPress={onProps} />
-            <ActionBtn icon="pencil-outline" label="Edit Info" onPress={onEdit} />
-            <ActionBtn icon="trash-outline" label="Move to Trash" onPress={onTrash} danger />
+            {hasBreakdown ? (
+              <>
+                <ActionBtn tint={look.fg} icon="map-outline" label={`${panel.headingLabel} Breakdown`} onPress={onSceneBreakdown} />
+                {panel.characterProfiles ? (
+                  <ActionBtn tint={look.fg} icon="people-outline" label={panel.charactersLabel} onPress={onCharacters} />
+                ) : null}
+                {panel.location ? (
+                  <ActionBtn tint={look.fg}
+                    icon="location-outline"
+                    label={panel.location === 'Set' ? 'Sets' : 'Locations'}
+                    onPress={onLocations}
+                  />
+                ) : null}
+                {panel.props ? <ActionBtn tint={look.fg} icon="cube-outline" label="Props" onPress={onProps} /> : null}
+                {hasScriptDetails(script.format) ? (
+                  <ActionBtn tint={look.fg} icon="stats-chart-outline" label="Script Details" onPress={onScriptDetails} />
+                ) : null}
+              </>
+            ) : null}
+            <ActionBtn tint={look.fg} icon="pencil-outline" label="Edit Info" onPress={onEdit} />
+            <ActionBtn tint={look.fg} icon="trash-outline" label="Move to Trash" onPress={onTrash} danger />
           </View>
 
         </View>
@@ -83,7 +111,7 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
   );
 }
 
-function ActionBtn({ icon, label, onPress, danger }) {
+function ActionBtn({ icon, label, onPress, danger, tint }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [scaleAnim] = useState(() => new Animated.Value(1));
@@ -133,14 +161,17 @@ function ActionBtn({ icon, label, onPress, danger }) {
   };
 
   return (
-    <Animated.View style={{ transform: [{ scale: scaleAnim }], opacity: opacityAnim, flex: 1, minWidth: '47%' }}>
+    <Animated.View style={{ transform: [{ scale: scaleAnim }], opacity: opacityAnim, width: '48.5%' }}>
       <Pressable
         onPress={handlePress}
         style={({ pressed }) => [styles.actionBtn, danger && styles.actionBtnDanger, pressed && styles.actionBtnPressed]}
         accessibilityRole="button"
       >
-        <Ionicons name={icon} size={16} color={danger ? colors.danger : colors.accentDeep} />
-        <Text style={[styles.actionBtnText, danger && styles.actionBtnTextDanger]} numberOfLines={1}>
+        <Ionicons name={icon} size={16} color={danger ? colors.danger : tint ?? colors.accentDeep} />
+        <Text
+          style={[styles.actionBtnText, danger && styles.actionBtnTextDanger]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       </Pressable>
@@ -148,7 +179,7 @@ function ActionBtn({ icon, label, onPress, danger }) {
   );
 }
 
-function OpenScriptButton({ onPress }) {
+function OpenScriptButton({ onPress, tint }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [scaleAnim] = useState(() => new Animated.Value(1));
@@ -201,7 +232,7 @@ function OpenScriptButton({ onPress }) {
     <Animated.View style={{ transform: [{ scale: scaleAnim }], opacity: opacityAnim }}>
       <Pressable
         onPress={handlePress}
-        style={({ pressed }) => [styles.openBtn, pressed && styles.openBtnPressed]}
+        style={({ pressed }) => [styles.openBtn, tint && { backgroundColor: tint }, pressed && styles.openBtnPressed]}
         accessibilityRole="button"
       >
         <Ionicons name="create-outline" size={16} color={colors.surface} />
@@ -217,7 +248,8 @@ function useStyles() {
       marginBottom: spacing.md,
       borderRadius: radius.md,
       backgroundColor: c.surface,
-      ...shadow.card,
+      borderWidth: 1,
+      borderColor: c.line,
       overflow: 'hidden',
     },
     card: {
@@ -241,11 +273,17 @@ function useStyles() {
       flex: 1,
       paddingRight: spacing.sm,
     },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginBottom: 2,
+    },
     title: {
+      flexShrink: 1,
       fontSize: 16,
       fontWeight: '600',
       color: c.ink,
-      marginBottom: 2,
     },
     desc: {
       fontSize: 13,
@@ -255,6 +293,24 @@ function useStyles() {
     meta: {
       fontSize: 12,
       color: c.inkFaint,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    metaFlex: {
+      flexShrink: 1,
+    },
+    formatPill: {
+      borderRadius: radius.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      flexShrink: 0,
+    },
+    formatPillText: {
+      fontSize: 11,
+      fontWeight: '700',
     },
     // Expanded actions area
     actions: {
@@ -285,10 +341,12 @@ function useStyles() {
       color: c.surface,
     },
     // Grid of secondary actions
+    // Two fixed-width columns: a lone last button keeps the same half width.
     actionGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: spacing.sm,
+      justifyContent: 'space-between',
+      rowGap: spacing.sm,
     },
     actionBtn: {
       flexDirection: 'row',

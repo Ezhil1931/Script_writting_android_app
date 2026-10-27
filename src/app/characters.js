@@ -2,26 +2,28 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { deleteCharacter, getCharacters } from '../db/characters';
 import { getScript } from '../db/scripts';
-import { colors, radius, spacing, shadow } from '../theme/colors';
+import { formatLook } from '../format/formatTheme';
+import { colors, radius, spacing } from '../theme/colors';
 
 const CONTENT_MAX_WIDTH = 560;
 
 function metaParts(char) {
   const parts = [];
   if (char.gender) parts.push(char.gender);
-  if (char.age) parts.push(char.age);
+  if (char.age) parts.push(`Age: ${char.age}`);
   return parts;
 }
 
 export default function CharactersScreen() {
   const db = useSQLiteContext();
+  const insets = useSafeAreaInsets();
   const { script: scriptId } = useLocalSearchParams();
   const [script, setScript] = useState(null);
   const [characters, setCharacters] = useState([]);
@@ -87,15 +89,34 @@ export default function CharactersScreen() {
         }
         renderItem={({ item }) => {
           const meta = metaParts(item);
+          const look = formatLook(colors, script?.format ?? 'film');
+          const rows = [
+            ['Role', item.role],
+            ['Relationship', item.relationship],
+            ['Personality', item.details],
+          ].filter(([, value]) => value);
           return (
             <View style={styles.card}>
               <View style={styles.cardTop}>
-                <View style={styles.cardIcon}>
-                  <Ionicons name="person-outline" size={20} color={colors.accentDeep} />
+                <View style={[styles.avatar, { backgroundColor: look.bg }]}>
+                  <Text style={[styles.avatarText, { color: look.fg }]}>
+                    {String(item.name).trim().charAt(0).toUpperCase() || '?'}
+                  </Text>
                 </View>
-                <Text style={styles.name} numberOfLines={1}>
-                  {item.name}
-                </Text>
+                <View style={styles.cardHead}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  {meta.length > 0 ? (
+                    <View style={styles.chips}>
+                      {meta.map((m) => (
+                        <View key={m} style={styles.chip}>
+                          <Text style={styles.chipText}>{m}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
                 <Pressable
                   onPress={() => router.push(`/character-form?script=${scriptId}&id=${item.id}`)}
                   hitSlop={8}
@@ -108,7 +129,7 @@ export default function CharactersScreen() {
                 <Pressable
                   onPress={() => setDeleteTarget(item)}
                   hitSlop={8}
-                  style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
+                  style={({ pressed }) => [styles.iconBtn, styles.iconBtnDanger, pressed && styles.iconBtnPressed]}
                   accessibilityRole="button"
                   accessibilityLabel={`Delete ${item.name}`}
                 >
@@ -116,46 +137,32 @@ export default function CharactersScreen() {
                 </Pressable>
               </View>
 
-              {meta.length > 0 ? (
-                <Text style={styles.meta} numberOfLines={1}>
-                  {meta.join(' • ')}
-                </Text>
+              {rows.length > 0 ? (
+                <View style={styles.rows}>
+                  {rows.map(([label, value]) => (
+                    <View key={label} style={styles.infoRow}>
+                      <Text style={[styles.sectionLabel, { color: look.fg }]}>{label}</Text>
+                      <Text style={[styles.sectionValue, label === 'Role' && styles.roleValue]}>{value}</Text>
+                    </View>
+                  ))}
+                </View>
               ) : null}
-              
-              <View style={styles.sectionContainer}>
-                {item.role ? (
-                  <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>ROLE</Text>
-                    <Text style={styles.sectionValue}>{item.role}</Text>
-                  </View>
-                ) : null}
-                
-                {item.relationship ? (
-                  <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>RELATIONSHIP</Text>
-                    <Text style={styles.sectionValue}>{item.relationship}</Text>
-                  </View>
-                ) : null}
-                
-                {item.details ? (
-                  <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>PERSONALITY</Text>
-                    <Text style={styles.sectionValue}>{item.details}</Text>
-                  </View>
-                ) : null}
-              </View>
             </View>
           );
         }}
       />
 
-      <View style={styles.fabStack}>
-        <Pressable
-          style={styles.fab}
-          onPress={() => scriptId && router.push(`/character-form?script=${scriptId}`)}
-        >
-          <Text style={styles.fabText}>+ New Character</Text>
-        </Pressable>
+      {/* A footer bar of its own under the list (not floating over it), so the
+          cards scroll up to the bar and never slide behind the button. */}
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        <View style={styles.fabStack}>
+          <Pressable
+            style={styles.fab}
+            onPress={() => scriptId && router.push(`/character-form?script=${scriptId}`)}
+          >
+            <Text style={styles.fabText}>+ New Character</Text>
+          </Pressable>
+        </View>
       </View>
 
       <ConfirmDialog
@@ -182,90 +189,113 @@ const styles = StyleSheet.create({
   },
   list: {
     paddingHorizontal: spacing.md,
-    paddingBottom: 168,
+    paddingBottom: spacing.md,
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     padding: spacing.md,
-    marginBottom: spacing.md,
-    ...shadow.card,
+    marginBottom: spacing.sm + 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
   },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.sm,
   },
-  cardIcon: {
-    width: 36,
-    height: 36,
+  avatar: {
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: spacing.md,
+  },
+  avatarText: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  cardHead: {
+    flex: 1,
+    gap: 8,
   },
   name: {
-    flex: 1,
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.ink,
   },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chip: {
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  chipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.inkMuted,
+  },
   iconBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
-  },
-  iconBtnPressed: {
     backgroundColor: colors.surfaceMuted,
   },
-  meta: {
-    fontSize: 13,
-    color: colors.inkMuted,
-    marginTop: spacing.sm,
-    marginLeft: spacing.md + 36,
+  iconBtnDanger: {
+    backgroundColor: colors.dangerSoft,
   },
-  details: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.inkFaint,
-    marginTop: 4,
-    marginLeft: spacing.md + 36,
+  iconBtnPressed: {
+    opacity: 0.7,
   },
-  relationship: {
-    fontSize: 13,
-    color: colors.inkMuted,
-    marginTop: 4,
-    marginLeft: spacing.md + 36,
+  rows: {
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+    gap: spacing.sm,
   },
-  sectionContainer: {
-    marginTop: spacing.sm,
-    marginLeft: spacing.md + 36,
+  infoRow: {
+    gap: 1,
   },
-  section: {
-    marginBottom: spacing.sm,
-  },
+  // Labels are small, spaced capitals in the format colour; the data under them
+  // is larger, regular-weight ink, so the two never read alike.
   sectionLabel: {
     fontSize: 10,
-    fontWeight: '700',
-    color: colors.inkMuted,
+    fontWeight: '800',
+    color: colors.accentDeep,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 1,
     marginBottom: 2,
-    textDecorationLine: 'underline',
   },
   sectionValue: {
-    fontSize: 13,
+    fontSize: 14,
+    fontWeight: '400',
     color: colors.ink,
-    lineHeight: 18,
+    lineHeight: 20,
+  },
+  // Role is the main line of a character, so it reads larger than the rest.
+  roleValue: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+  },
+  footer: {
+    backgroundColor: colors.background,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
   },
   fabStack: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    bottom: spacing.lg,
-    alignSelf: 'center',
+    width: '100%',
     maxWidth: CONTENT_MAX_WIDTH - spacing.md * 2,
     minWidth: 220,
   },
@@ -274,11 +304,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
   },
   fabText: {
     color: colors.surface,

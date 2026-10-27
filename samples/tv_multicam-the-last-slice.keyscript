@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<KeyScriptProject version="2" scriptFormat="tv_multicam" generator="Key Scripts">
+  <Script>
+  <Title>The Last Slice</Title>
+  <Author>Priya Raman</Author>
+  <Description>Episode 104 - Family Dinner. A multi-camera family sitcom about Sunday dinner, missing chairs and one very guilty dog.</Description>
+  <Blocks>
+      <Block id="blk_mvpevbug_70169216_1" type="act_heading">ACT ONE</Block>
+      <Block id="blk_mvpevbug_96222298_2" type="scene_heading">INT. ROSSI HOUSE - KITCHEN - EVENING</Block>
+      <Block id="blk_mvpevbug_914574967_3" type="action">THE KITCHEN SMELLS LIKE GARLIC AND GRUDGES. NONNA ROSSI (78) GUARDS A POT OF SUNDAY SAUCE LIKE IT OWES HER MONEY.</Block>
+      <Block id="blk_mvpevbug_629092613_4" type="action">MARCO (45) EDGES IN WITH TWO GROCERY BAGS AND THE FACE OF A MAN WHO HAS ALREADY LIED TWICE TODAY.</Block>
+      <Block id="blk_mvpevbug_83677335_5" type="character">NONNA</Block>
+      <Block id="blk_mvpevbug_67401962_6" type="parenthetical">not turning around</Block>
+      <Block id="blk_mvpevbug_598344399_7" type="dialogue">You&apos;re late. The sauce doesn&apos;t wait for anybody.</Block>
+      <Block id="blk_mvpevbug_962811528_8" type="character">MARCO</Block>
+      <Block id="blk_mvpevbug_375614531_9" type="parenthetical">setting the bags down</Block>
+      <Block id="blk_mvpevbug_7554363_10" type="dialogue">Ma, I brought wine. And bread. And a very expensive apology.</Block>
+      <Block id="blk_mvpevbug_792827924_11" type="character">NONNA</Block>
+      <Block id="blk_mvpevbug_680689978_12" type="dialogue">The apology better be gluten-free.</Block>
+      <Block id="blk_mvpevbug_900980533_13" type="action">THE OVEN TIMER BEEPS. NONNA POINTS AT IT WITHOUT LOOKING. MARCO POINTS BACK.</Block>
+      <Block id="blk_mvpevbug_487409615_14" type="character">MARCO</Block>
+      <Block id="blk_mvpevbug_332523084_15" type="dialogue">That&apos;s not fair. You&apos;ve had forty years of practice.</Block>
+      <Block id="blk_mvpevbug_114912772_16" type="scene_heading">INT. ROSSI HOUSE - DINING ROOM - CONTINUOUS</Block>
+      <Block id="blk_mvpevbug_505737756_17" type="action">THE TABLE IS SET FOR EIGHT. THERE ARE FIVE CHAIRS.</Block>
+      <Block id="blk_mvpevbug_864040762_18" type="character">GIULIA</Block>
+      <Block id="blk_mvpevbug_301979072_19" type="dialogue">Why does the table look like a hostage negotiation?</Block>
+      <Block id="blk_mvpevbug_497538677_20" type="character">MARCO</Block>
+      <Block id="blk_mvpevbug_71667924_21" type="dialogue">Because Uncle Vinnie is coming.</Block>
+      <Block id="blk_mvpevbug_457001459_22" type="character">GIULIA</Block>
+      <Block id="blk_mvpevbug_369720842_23" type="dialogue">Then we need more chairs. And a lawyer.</Block>
+      <Block id="blk_mvpevbug_782275424_24" type="action">THE DOORBELL RINGS. EVERYONE FREEZES.</Block>
+      <Block id="blk_mvpevbug_731588623_25" type="transition">END OF ACT ONE</Block>
+      <Block id="blk_mvpevbug_704333874_26" type="act_heading">ACT TWO</Block>
+      <Block id="blk_mvpevbug_365069308_27" type="scene_heading">INT. ROSSI HOUSE - KITCHEN - LATER</Block>
+      <Block id="blk_mvpevbug_382481400_28" type="action">THE SAUCE IS GONE. THE POT IS SCRAPED CLEAN. NONNA HOLDS IT LIKE A CRIME SCENE.</Block>
+      <Block id="blk_mvpevbug_483579072_29" type="character">NONNA</Block>
+      <Block id="blk_mvpevbug_947266448_30" type="dialogue">Who ate the last slice?</Block>
+      <Block id="blk_mvpevbug_443380352_31" type="action">A BEAT. EVERYONE LOOKS AT THE DOG.</Block>
+      <Block id="blk_mvpevbug_618435634_32" type="character">MARCO</Block>
+      <Block id="blk_mvpevbug_424274624_33" type="dialogue">Ma, the dog is a vegetarian.</Block>
+      <Block id="blk_mvpevbug_549529492_34" type="character">GIULIA</Block>
+      <Block id="blk_mvpevbug_572634511_35" type="dialogue">He&apos;s been lying to you for six years.</Block>
+      <Block id="blk_mvpevbug_455397655_36" type="action">THE DOG SLOWLY LEAVES THE ROOM.</Block>
+      <Block id="blk_mvpevbug_475100949_37" type="character">NONNA</Block>
+      <Block id="blk_mvpevbug_972200508_38" type="parenthetical">to the dog</Block>
+      <Block id="blk_mvpevbug_555232532_39" type="dialogue">Traitor.</Block>
+      <Block id="blk_mvpevbug_9982520_40" type="character">MARCO</Block>
+      <Block id="blk_mvpevbug_705240037_41" type="dialogue">Okay. It was me. I ate the last slice.</Block>
+      <Block id="blk_mvpevbug_112378080_42" type="character">NONNA</Block>
+      <Block id="blk_mvpevbug_473811485_43" type="dialogue">I know. I saved it for you.</Block>
+      <Block id="blk_mvpevbug_772754267_44" type="action">SHE PULLS A COVERED PLATE FROM THE FRIDGE. THE ROOM GOES &apos;AWWW.&apos;</Block>
+      <Block id="blk_mvpevbug_461388682_45" type="character">MARCO</Block>
+      <Block id="blk_mvpevbug_901286761_46" type="dialogue">Then why did you make me confess?</Block>
+      <Block id="blk_mvpevbug_409502621_47" type="character">NONNA</Block>
+      <Block id="blk_mvpevbug_252810336_48" type="dialogue">Because it&apos;s Sunday.</Block>
+      <Block id="blk_mvpevbug_56075352_49" type="transition">FADE OUT.</Block>
+  </Blocks>
+  </Script>
+  <Characters>
+    <Character id="c-Nonna Rossi" name="Nonna Rossi" gender="Female" age="78" role="Matriarch" details="Guards the Sunday sauce; speaks in one-liners." relationship="Marco&apos;s mother" />
+    <Character id="c-Marco Rossi" name="Marco Rossi" gender="Male" age="45" role="Middle child" details="Brings wine and apologies; eats the last slice." relationship="Nonna&apos;s son; Giulia&apos;s father" />
+    <Character id="c-Giulia Rossi" name="Giulia Rossi" gender="Female" age="16" role="Daughter" details="The only one who sees the whole board." relationship="Marco&apos;s daughter" />
+  </Characters>
+  <Locations>
+    <Location id="loc0" name="The kitchen" note="" intExt="INT" dayNight="NIGHT" />
+    <Location id="loc1" name="The dining room" note="" intExt="INT" dayNight="NIGHT" />
+  </Locations>
+  <Props>
+
+  </Props>
+  <SceneMetadata>
+    <Scene id="blk_mvpevbug_96222298_2" locationId="loc0">
+    </Scene>
+    <Scene id="blk_mvpevbug_114912772_16" locationId="loc1">
+    </Scene>
+  </SceneMetadata>
+</KeyScriptProject>

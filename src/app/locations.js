@@ -14,7 +14,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -22,19 +22,24 @@ import { EmptyState } from '../components/EmptyState';
 import { getLocations, deleteLocation } from '../db/locations';
 import { getScript } from '../db/scripts';
 import { getAllSceneMetadataForScript } from '../db/sceneMetadata';
-import { ELEMENTS } from '../models/screenplay';
-import { colors, radius, spacing, shadow } from '../theme/colors';
+import { formatLook } from '../format/formatTheme';
+import { getScriptFormat } from '../format/scriptFormats';
+import { colors, radius, spacing } from '../theme/colors';
 
 const CONTENT_MAX_WIDTH = 560;
 
 export default function LocationsScreen() {
   const db = useSQLiteContext();
+  const insets = useSafeAreaInsets();
   const { script: scriptId } = useLocalSearchParams();
   const [script, setScript] = useState(null);
   // Each item: { location, scenes: [{num, name, id}] }
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  // The script's format colour tints the small parts; text stays black.
+  const look = formatLook(colors, script?.format ?? 'film');
+  const noun = getScriptFormat(script?.format ?? 'film').panel.headingLabel;
 
   const reload = useCallback(async () => {
     if (!scriptId) return;
@@ -50,7 +55,7 @@ export default function LocationsScreen() {
       // Build scene number map from screenplay blocks
       const blocks = s ? s.content : [];
       const sceneHeadings = blocks.filter(
-        (b) => b.type === ELEMENTS.SCENE_HEADING && b.text.trim()
+        (b) => b.type === getScriptFormat(s?.format).headingKey && b.text.trim()
       );
       // sceneId → { num, name }
       const sceneInfo = {};
@@ -98,9 +103,12 @@ export default function LocationsScreen() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           items.length > 0 ? (
-            <Text style={styles.hint}>
-              Locations are set from inside each scene. Tap a scene to open it.
-            </Text>
+            <View style={styles.hint}>
+              <Ionicons name="information-circle-outline" size={18} color={look.fg} />
+              <Text style={styles.hintText}>
+                Locations are set from inside each {noun.toLowerCase()}. Tap a {noun.toLowerCase()} to open it.
+              </Text>
+            </View>
           ) : null
         }
         ListEmptyComponent={
@@ -118,14 +126,14 @@ export default function LocationsScreen() {
           const { location, scenes } = item;
           const badge = [location.intExt, location.dayNight].filter(Boolean).join(' · ');
           const usageText = scenes.length === 0
-            ? 'Not used in any scene'
-            : `Used in ${scenes.length} scene${scenes.length === 1 ? '' : 's'}`;
+            ? `Not used in any ${noun.toLowerCase()}`
+            : `Used in ${scenes.length} ${noun.toLowerCase()}${scenes.length === 1 ? '' : 's'}`;
           return (
             <View style={styles.card}>
               {/* Header */}
               <View style={styles.cardHeader}>
-                <View style={styles.iconWrap}>
-                  <Ionicons name="location" size={20} color={colors.accentDeep} />
+                <View style={[styles.iconWrap, { backgroundColor: look.bg }]}>
+                  <Ionicons name="location" size={20} color={look.fg} />
                 </View>
                 <View style={styles.titleBlock}>
                   <Text style={styles.cardTitle} numberOfLines={1}>{location.name}</Text>
@@ -160,16 +168,16 @@ export default function LocationsScreen() {
 
               {/* Divider + scenes */}
               <View style={styles.divider} />
-              <Text style={styles.usageText}>{usageText}</Text>
+              <Text style={[styles.usageText, { color: look.fg }]}>{usageText}</Text>
               {scenes.length > 0 ? (
                 <View style={styles.pillsRow}>
                   {scenes.map((sc) => (
                     <Pressable
                       key={sc.id}
                       onPress={() => router.push(`/editor/${scriptId}?scene=${sc.id}`)}
-                      style={({ pressed }) => [styles.scenePill, pressed && styles.scenePillPressed]}
+                      style={({ pressed }) => [styles.scenePill, { backgroundColor: look.bg }, pressed && styles.scenePillPressed]}
                     >
-                      <Text style={styles.scenePillText}>Scene {sc.num}</Text>
+                      <Text style={[styles.scenePillText, { color: look.fg }]}>{noun} {sc.num}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -190,10 +198,14 @@ export default function LocationsScreen() {
         onConfirm={confirmDelete}
       />
 
-      <View style={styles.fabStack}>
-        <Pressable style={styles.fab} onPress={() => router.push(`/location-form?script=${scriptId}`)}>
-          <Text style={styles.fabText}>+ Add Location</Text>
-        </Pressable>
+      {/* A footer bar of its own under the list (not floating over it), so the
+          cards scroll up to the bar and never slide behind the button. */}
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        <View style={styles.fabStack}>
+          <Pressable style={styles.fab} onPress={() => router.push(`/location-form?script=${scriptId}`)}>
+            <Text style={styles.fabText}>+ Add Location</Text>
+          </Pressable>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -202,12 +214,23 @@ export default function LocationsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   loading: { marginTop: spacing.xl },
-  list: { paddingHorizontal: spacing.md, paddingBottom: 120, paddingTop: spacing.sm },
+  list: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, paddingTop: spacing.sm },
+  // Soft info banner, as wide as the cards below it.
   hint: {
-    fontSize: 12,
-    color: colors.inkMuted,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
     marginBottom: spacing.md,
-    lineHeight: 17,
+  },
+  hintText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.inkMuted,
   },
   // Card
   card: {
@@ -215,18 +238,19 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     marginBottom: spacing.md,
     padding: spacing.md,
-    ...shadow.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
   },
   cardHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.sm,
     marginBottom: spacing.sm,
   },
   iconWrap: {
     width: 40,
     height: 40,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -251,9 +275,9 @@ const styles = StyleSheet.create({
   },
   circleBtnDanger: { backgroundColor: colors.dangerSoft },
   circleBtnPressed: { opacity: 0.6 },
-  noteText: { fontSize: 13, color: colors.inkFaint, lineHeight: 19, marginBottom: spacing.sm },
+  noteText: { fontSize: 14, color: colors.ink, lineHeight: 20, marginBottom: spacing.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: spacing.sm },
-  usageText: { fontSize: 12, color: colors.inkMuted, marginBottom: spacing.sm },
+  usageText: { fontSize: 11, fontWeight: '800', color: colors.inkMuted, marginBottom: spacing.sm, textTransform: 'uppercase', letterSpacing: 0.8 },
   pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   scenePill: {
     backgroundColor: colors.accentSoft,
@@ -263,12 +287,16 @@ const styles = StyleSheet.create({
   },
   scenePillPressed: { opacity: 0.7 },
   scenePillText: { fontSize: 12, color: colors.accentDeep, fontWeight: '600' },
+  footer: {
+    backgroundColor: colors.background,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+  },
   fabStack: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    bottom: spacing.lg,
-    alignSelf: 'center',
+    width: '100%',
     maxWidth: CONTENT_MAX_WIDTH - spacing.md * 2,
     minWidth: 220,
   },
@@ -277,11 +305,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
   },
   fabText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },

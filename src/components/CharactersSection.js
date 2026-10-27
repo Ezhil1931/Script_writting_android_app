@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SCREENPLAY_FORMATS } from '../format/screenplayFormats';
+import { SCREENPLAY_FORMATS, getFormat } from '../format/screenplayFormats';
 import { ELEMENTS } from '../models/screenplay';
-import { radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
 import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
+import Reanimated from 'react-native-reanimated';
+import { formatLook } from '../format/formatTheme';
+import { useCollapseStyle } from './useCollapse';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Max height the expanded list animates to (matches the inner ScrollView).
@@ -14,23 +17,30 @@ const OPEN_HEIGHT = 240;
 // Character names reuse the screenplay Character typography (Courier Prime,
 // bold, uppercase) so the list matches the editor exactly. The section grows
 // and collapses with a smooth height animation instead of a sudden jump.
-export function CharactersSection({ characters, expanded = false, onToggle, onRenameCharacter, onPopupOpenChange }) {
+export function CharactersSection({
+  characters,
+  title = 'Characters',
+  formatId = 'film',
+  collapseSignal = 0,
+  onRenameCharacter,
+  onPopupOpenChange,
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const fmt = SCREENPLAY_FORMATS[ELEMENTS.CHARACTER];
+  const fmt = getFormat(ELEMENTS.CHARACTER, formatId);
+  const look = formatLook(colors, formatId);
+  // Audio scripts call them speakers.
+  const noun = title === 'Characters' ? 'character' : title.replace(/s$/, '').toLowerCase();
+  // Open/closed lives here, not in the editor, so toggling never re-renders
+  // the whole script. The editor bumps `collapseSignal` to close it on typing.
+  const [expanded, setExpanded] = useState(false);
   const expandedState = expanded;
-  const toggle = onToggle ?? (() => {});
-
-  const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
-
+  const toggle = useCallback(() => setExpanded((v) => !v), []);
   useEffect(() => {
-    Animated.timing(progress, {
-      toValue: expanded ? 1 : 0,
-      duration: 300,
-      easing: expanded ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [expanded, progress]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (collapseSignal > 0) setExpanded(false);
+  }, [collapseSignal]);
+  const bodyStyle = useCollapseStyle(expanded, OPEN_HEIGHT);
 
   const [renameTarget, setRenameTarget] = useState(null);
   const [renameText, setRenameText] = useState('');
@@ -62,22 +72,13 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
         onPress={toggle}
         style={({ pressed }) => [styles.header, pressed && styles.headerPressed]}
         accessibilityRole="button"
-        accessibilityLabel="Toggle characters section"
+        accessibilityLabel={`Toggle ${title.toLowerCase()} section`}
       >
-        <Text style={styles.title}>Characters</Text>
+        <Text style={styles.title}>{title}</Text>
         <Text style={styles.arrow}>{expandedState ? '↑' : '↓'}</Text>
       </Pressable>
 
-      <Animated.View
-        style={[
-          styles.listWrap,
-          {
-            maxHeight: progress.interpolate({ inputRange: [0, 1], outputRange: [0, OPEN_HEIGHT] }),
-            opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
-            transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
-          },
-        ]}
-      >
+      <Reanimated.View style={[styles.listWrap, bodyStyle]}>
         {characters.length > 0 ? (
           <ScrollView style={styles.listScroll} contentContainerStyle={styles.list} nestedScrollEnabled>
             {characters.map((name, index) => (
@@ -85,6 +86,11 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
                 key={`${name}_${index}`}
                 style={[styles.row, index > 0 && styles.rowBorder]}
               >
+                <View style={[styles.avatar, { backgroundColor: look.bg }]}>
+                  <Text style={[styles.avatarText, { color: look.fg }]}>
+                    {String(name).trim().charAt(0).toUpperCase() || '?'}
+                  </Text>
+                </View>
                 <Text style={[styles.name, { fontFamily: fmt.fontFamily }]} numberOfLines={1}>
                   {name}
                 </Text>
@@ -94,7 +100,7 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
                     hitSlop={8}
                     style={({ pressed }) => [styles.editBtn, pressed && styles.editBtnPressed]}
                     accessibilityRole="button"
-                    accessibilityLabel={`Rename character ${name}`}
+                    accessibilityLabel={`Rename ${noun} ${name}`}
                   >
                     <Ionicons name="pencil" size={15} color={colors.inkMuted} />
                   </Pressable>
@@ -103,9 +109,9 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
             ))}
           </ScrollView>
         ) : (
-          <Text style={styles.empty}>No characters yet…</Text>
+          <Text style={styles.empty}>No {title.toLowerCase()} yet…</Text>
         )}
-      </Animated.View>
+      </Reanimated.View>
 
       <CharacterRenameDialog
         visible={renameTarget != null}
@@ -113,12 +119,13 @@ export function CharactersSection({ characters, expanded = false, onToggle, onRe
         onChangeText={setRenameText}
         onCancel={closeRename}
         onSave={saveRename}
+        noun={noun}
       />
     </View>
   );
 }
 
-function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave }) {
+function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave, noun = 'character' }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
@@ -157,7 +164,7 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
   const canSave = typeof value === 'string' && value.trim().length > 0;
 
   return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onCancel} statusBarTranslucent navigationBarTranslucent>
       {/* Full-screen scrim: a direct child of the Modal so it always fills the
           screen. The keyboard only moves the card, never shrinks the scrim. */}
       <Animated.View
@@ -179,8 +186,8 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
             <View style={styles.dialogIcon}>
               <Ionicons name="pencil" size={24} color={colors.accent} />
             </View>
-            <Text style={styles.dialogTitle}>Rename Character</Text>
-            <Text style={styles.dialogMessage}>Update this character&apos;s name everywhere in the screenplay.</Text>
+            <Text style={styles.dialogTitle}>Rename {noun.charAt(0).toUpperCase() + noun.slice(1)}</Text>
+            <Text style={styles.dialogMessage}>Update this {noun}&apos;s name everywhere in the {noun === 'character' ? 'screenplay' : 'script'}.</Text>
             <TextInput
               style={styles.dialogInput}
               value={value}
@@ -188,7 +195,7 @@ function CharacterRenameDialog({ visible, value, onChangeText, onCancel, onSave 
               autoFocus
               autoCapitalize="characters"
               autoCorrect={false}
-              placeholder="Character name"
+              placeholder={`${noun.charAt(0).toUpperCase() + noun.slice(1)} name`}
               placeholderTextColor={colors.editorMuted}
               selectionColor={colors.selection}
               returnKeyType="done"
@@ -225,7 +232,8 @@ function useStyles() {
       backgroundColor: c.surface,
       borderRadius: radius.lg,
       overflow: 'hidden',
-      ...shadow.card,
+      borderWidth: 1,
+      borderColor: c.line,
     },
     header: {
       flexDirection: 'row',
@@ -271,6 +279,14 @@ function useStyles() {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: c.line,
     },
+    avatar: {
+      width: 26,
+      height: 26,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarText: { fontSize: 12, fontWeight: '800' },
     name: {
       flex: 1,
       fontSize: 12,
@@ -309,10 +325,10 @@ function useStyles() {
       borderRadius: radius.lg,
       padding: spacing.xl,
       alignItems: 'center',
-      ...shadow.card,
-      shadowOpacity: 0.18,
-      shadowRadius: 20,
-      elevation: 12,
+      // No shadow/elevation: it stays visible as a grey block while the popup
+      // fades out. The scrim behind the card already gives it contrast.
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
     },
     dialogIcon: {
       width: 56,

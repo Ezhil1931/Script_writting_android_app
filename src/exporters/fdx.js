@@ -1,38 +1,52 @@
-import { ELEMENTS, wrapParenthetical } from '../models/screenplay';
-
-const TYPE_MAP = {
-  [ELEMENTS.SCENE_HEADING]: 'Scene Heading',
-  [ELEMENTS.ACTION]: 'Action',
-  [ELEMENTS.CHARACTER]: 'Character',
-  [ELEMENTS.PARENTHETICAL]: 'Parenthetical',
-  [ELEMENTS.DIALOGUE]: 'Dialogue',
-  [ELEMENTS.TRANSITION]: 'Transition',
-  [ELEMENTS.SHOT]: 'Shot',
+// Final Draft (FDX) export — format-aware paragraph mapping.
+//
+// FDX only has the classic screenplay paragraph types, so TV/stage/AV/audio
+// elements are mapped onto the closest standard type while keeping their text
+// (and conventional cue prefixes) intact.
+import { displayBlockText, getScriptFormat, normalizeScriptFormat } from '../format/scriptFormats';
+import { wrapParenthetical } from '../models/screenplay';
+const FILM_TYPE_MAP = {
+  scene_heading: 'Scene Heading',
+  action: 'Action',
+  character: 'Character',
+  parenthetical: 'Parenthetical',
+  dialogue: 'Dialogue',
+  transition: 'Transition',
+  shot: 'Shot',
 };
-
-function upper(text) {
-  return text.toUpperCase().trim();
-}
-
-function normal(text) {
-  return text.trim();
-}
-
-function paraText(type, text) {
-  if (type === ELEMENTS.PARENTHETICAL) {
-    return wrapParenthetical(text);
-  }
+function fdxType(type, formatId) {
+  if (formatId === 'film')
+    return FILM_TYPE_MAP[type] || 'Action';
   switch (type) {
-    case ELEMENTS.SCENE_HEADING:
-    case ELEMENTS.CHARACTER:
-    case ELEMENTS.TRANSITION:
-    case ELEMENTS.SHOT:
-      return upper(text);
+    case 'scene_heading':
+      return 'Scene Heading';
+    case 'episode_heading':
+      return 'Scene Heading';
+    case 'character':
+      return 'Character';
+    case 'parenthetical':
+      return 'Parenthetical';
+    case 'dialogue':
+      return 'Dialogue';
+    case 'transition':
+      return 'Transition';
+    case 'shot':
+      return 'Shot';
     default:
-      return normal(text);
+      return 'Action';
   }
 }
-
+function paraText(type, text, formatId) {
+  if (type === 'parenthetical')
+    return wrapParenthetical(text);
+  const shown = displayBlockText(type, text, formatId);
+  const f = getScriptFormat(formatId).blocks[type];
+  if (f?.textTransform === 'uppercase')
+    return shown.toUpperCase().trim();
+  if (f?.textTransform === 'lowercase')
+    return shown.toLowerCase().trim();
+  return shown.trim();
+}
 function escapeXml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -41,47 +55,56 @@ function escapeXml(value) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
 }
-
 function titlePage(script) {
-  const title = normal(script?.title || '');
-  const author = normal(script?.author || '');
-  if (!title && !author) return '';
+  const title = String(script?.title || '').trim();
+  const author = String(script?.author || '').trim();
+  if (!title && !author)
+    return '';
   const blocks = [];
-  if (title) blocks.push(`      <Paragraph Type="Title">
-        <Text>${escapeXml(title)}</Text>
-      </Paragraph>`);
-  if (script?.description) {
+  if (title)
+    blocks.push(`      <Paragraph Type="Title">
+    <Text>${escapeXml(title)}</Text>
+    </Paragraph>`);
+  // Only the script's own description is written as the synopsis. A format
+  // subtitle ("A Stage Play") here would be read back as the description.
+  const blurb = String(script?.description ?? '').trim();
+  if (blurb) {
     blocks.push(`      <Paragraph Type="Synopsis">
-        <Text>${escapeXml(normal(script.description))}</Text>
-      </Paragraph>`);
+    <Text>${escapeXml(blurb)}</Text>
+    </Paragraph>`);
   }
-  if (author) blocks.push(`      <Paragraph Type="Author">
-        <Text>${escapeXml(author)}</Text>
-      </Paragraph>`);
-  if (!blocks.length) return '';
+  if (author)
+    blocks.push(`      <Paragraph Type="Author">
+    <Text>${escapeXml(author)}</Text>
+    </Paragraph>`);
+  if (!blocks.length)
+    return '';
   return `  <TitlePage>
-    <Content>
+  <Content>
 ${blocks.join('\n')}
-    </Content>
+  </Content>
   </TitlePage>
 `;
 }
-
-export function generateFdx(script, blocks) {
+export function generateFdx(script, blocks, formatId = 'film') {
+  const fmt = normalizeScriptFormat(formatId);
   const paragraphs = blocks
     .filter((b) => b.text.trim().length > 0)
     .map((b, i) => {
-      const type = TYPE_MAP[b.type] || 'Action';
-      const text = paraText(b.type, b.text);
-      return `      <Paragraph Type="${type}" Number="${i + 1}">
-        <Text>${escapeXml(text)}</Text>
-      </Paragraph>`;
-    })
+    const type = fdxType(b.type, fmt);
+    const text = paraText(b.type, b.text, fmt);
+    // Non-film formats squeeze into FDX's film paragraph types, so the real
+    // element is kept in an extra attribute (other readers ignore it) and our
+    // own import can restore the format exactly.
+    const keyType = fmt === 'film' ? '' : ` KeyScriptsType="${b.type}"`;
+    return `      <Paragraph Type="${type}"${keyType} Number="${i + 1}">
+    <Text>${escapeXml(text)}</Text>
+    </Paragraph>`;
+  })
     .join('\n');
-
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!-- Generated by Key Scripts -->
-<FinalDraft DocumentType="Script" Template="No" Version="3">
+<FinalDraft DocumentType="Script" Template="No" Version="3" KeyScriptsFormat="${fmt}">
 ${titlePage(script)}  <Content>
 ${paragraphs}
   </Content>

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<KeyScriptProject version="2" scriptFormat="audio" generator="Key Scripts">
+  <Script>
+  <Title>Signal &amp; Static - The Night Shift</Title>
+  <Author>Maya Chen</Author>
+  <Description>Episode 12 of the late-night podcast.</Description>
+  <Blocks>
+      <Block id="blk_mvpevbvk_17735411_334" type="episode_heading">SIGNAL &amp; STATIC</Block>
+      <Block id="blk_mvpevbvk_320303890_335" type="episode_heading">EPISODE 12: THE NIGHT SHIFT</Block>
+      <Block id="blk_mvpevbvk_718533740_336" type="note">Cold open. No intro music until Maya&apos;s first line lands.</Block>
+      <Block id="blk_mvpevbvk_771395580_337" type="timecode">00:00</Block>
+      <Block id="blk_mvpevbvk_553280233_338" type="music">&apos;STATIC BLOOM&apos; - THE PAPER KITES (INSTRUMENTAL, LOW IN THE MIX)</Block>
+      <Block id="blk_mvpevbvk_116484323_339" type="sfx">RADIO STATIC. A DIAL CLICKS THROUGH STATIONS.</Block>
+      <Block id="blk_mvpevbvk_895345980_340" type="character">MAYA</Block>
+      <Block id="blk_mvpevbvk_656444229_341" type="dialogue">It&apos;s 2:47 in the morning, and somewhere out there, a stranger is awake with us.</Block>
+      <Block id="blk_mvpevbvk_721517319_342" type="character">DEV</Block>
+      <Block id="blk_mvpevbvk_931196689_343" type="dialogue">That&apos;s either comforting or deeply unsettling.</Block>
+      <Block id="blk_mvpevbvk_736171235_344" type="character">MAYA</Block>
+      <Block id="blk_mvpevbvk_31541985_345" type="dialogue">Welcome to Signal &amp; Static. I&apos;m Maya Chen.</Block>
+      <Block id="blk_mvpevbvk_653118380_346" type="character">DEV</Block>
+      <Block id="blk_mvpevbvk_411860677_347" type="dialogue">And I&apos;m Dev Malhotra. Tonight: the people who keep the lights on while the rest of us sleep.</Block>
+      <Block id="blk_mvpevbvk_553810627_348" type="note">Maya reads the listener voicemail at 00:58. Trim to 12 seconds.</Block>
+      <Block id="blk_mvpevbvk_9218085_349" type="sfx">TAPE HISS. A PHONE LINE CONNECTS.</Block>
+      <Block id="blk_mvpevbvk_627139828_350" type="character">LISTENER (V.O.)</Block>
+      <Block id="blk_mvpevbvk_254207240_351" type="dialogue">I work the night shift at a warehouse. Sometimes I think the building talks to me.</Block>
+      <Block id="blk_mvpevbvk_979602111_352" type="character">MAYA</Block>
+      <Block id="blk_mvpevbvk_397689326_353" type="dialogue">We&apos;ll get to that. First, Dr. Ada Okafor on what the night does to the human brain.</Block>
+      <Block id="blk_mvpevbvk_491740332_354" type="timecode">02:15</Block>
+      <Block id="blk_mvpevbvk_55726657_355" type="episode_heading">ACT ONE: THE CALL</Block>
+      <Block id="blk_mvpevbvk_191779286_356" type="music">TRANSITION STING. OUT AT 02:20.</Block>
+      <Block id="blk_mvpevbvk_596111971_357" type="character">DR. OKAFOR</Block>
+      <Block id="blk_mvpevbvk_264749755_358" type="dialogue">The brain doesn&apos;t have a night mode. It has a night shift.</Block>
+      <Block id="blk_mvpevbvk_580305732_359" type="character">DEV</Block>
+      <Block id="blk_mvpevbvk_976374409_360" type="dialogue">So we&apos;re all just covering for the day crew?</Block>
+      <Block id="blk_mvpevbvk_367156289_361" type="character">DR. OKAFOR</Block>
+      <Block id="blk_mvpevbvk_186160391_362" type="dialogue">Something like that. The prefrontal cortex clocks out first.</Block>
+      <Block id="blk_mvpevbvk_436722769_363" type="sfx">A LOW HUM BUILDS UNDER THE INTERVIEW, THEN FADES.</Block>
+      <Block id="blk_mvpevbvk_794074123_364" type="note">Cut Dr. Okafor&apos;s second answer for time. Keep the laugh.</Block>
+      <Block id="blk_mvpevbvk_503901856_365" type="timecode">12:40</Block>
+      <Block id="blk_mvpevbvk_323761713_366" type="episode_heading">MIDROLL</Block>
+      <Block id="blk_mvpevbvk_381891334_367" type="music">AD BED - &apos;QUIET HOURS&apos; (30 SEC).</Block>
+      <Block id="blk_mvpevbvk_703364077_368" type="character">MAYA</Block>
+      <Block id="blk_mvpevbvk_515706100_369" type="dialogue">Quick break. When we come back: the warehouse, the voice, and what happens at 4 a.m.</Block>
+      <Block id="blk_mvpevbvk_126541383_370" type="sfx">STATIC SWEEP INTO THE BREAK.</Block>
+      <Block id="blk_mvpevbvk_20025209_371" type="timecode">13:10</Block>
+      <Block id="blk_mvpevbvk_186016803_372" type="episode_heading">ACT TWO: THE VOICE</Block>
+      <Block id="blk_mvpevbvk_557201581_373" type="sfx">FLUORESCENT LIGHTS BUZZ. A DISTANT FORKLIFT BEEPS.</Block>
+      <Block id="blk_mvpevbvk_293979634_374" type="character">LISTENER (V.O.)</Block>
+      <Block id="blk_mvpevbvk_75472097_375" type="dialogue">It started with the pipes. Then it started saying my name.</Block>
+      <Block id="blk_mvpevbvk_4618924_376" type="character">DEV</Block>
+      <Block id="blk_mvpevbvk_876094454_377" type="dialogue">And you&apos;re sure it wasn&apos;t the radio?</Block>
+      <Block id="blk_mvpevbvk_280576664_378" type="character">LISTENER (V.O.)</Block>
+      <Block id="blk_mvpevbvk_120217767_379" type="dialogue">The radio was off. That&apos;s the thing.</Block>
+      <Block id="blk_mvpevbvk_401944786_380" type="note">Let the silence sit for a full two seconds after this line. It&apos;s the hook.</Block>
+      <Block id="blk_mvpevbvk_576100816_381" type="music">LOW DRONE ENTERS, BARELY AUDIBLE.</Block>
+      <Block id="blk_mvpevbvk_470288581_382" type="character">MAYA</Block>
+      <Block id="blk_mvpevbvk_770927331_383" type="dialogue">We asked an acoustic engineer to listen to the tape. Her verdict, after the break.</Block>
+      <Block id="blk_mvpevbvk_229119006_384" type="timecode">28:30</Block>
+      <Block id="blk_mvpevbvk_253174516_385" type="episode_heading">OUTRO</Block>
+      <Block id="blk_mvpevbvk_234466272_386" type="character">DEV</Block>
+      <Block id="blk_mvpevbvk_548031918_387" type="dialogue">Signal &amp; Static is produced by Northline Audio.</Block>
+      <Block id="blk_mvpevbvk_604730029_388" type="character">MAYA</Block>
+      <Block id="blk_mvpevbvk_820349784_389" type="dialogue">Our engineer is Sam Ortiz. Our theme is by The Paper Kites.</Block>
+      <Block id="blk_mvpevbvk_533771008_390" type="character">DEV</Block>
+      <Block id="blk_mvpevbvk_238923717_391" type="dialogue">If you&apos;re listening at 3 a.m., you&apos;re not alone.</Block>
+      <Block id="blk_mvpevbvk_880253831_392" type="character">MAYA</Block>
+      <Block id="blk_mvpevbvk_343355243_393" type="dialogue">Goodnight. Or good morning. Whichever shift you&apos;re on.</Block>
+      <Block id="blk_mvpevbvk_498190973_394" type="sfx">DIAL CLICKS. STATIC FADES TO SILENCE.</Block>
+      <Block id="blk_mvpevbvk_798620211_395" type="music">THEME REPRISE, LOW, OUT AT 30:00.</Block>
+      <Block id="blk_mvpevbvk_105084974_396" type="note">End card: &apos;Signal &amp; Static - new episodes every other Thursday.&apos;</Block>
+  </Blocks>
+  </Script>
+  <Characters>
+    <Character id="c-Maya Chen" name="Maya Chen" gender="Female" age="30s" role="Host" details="Warm, curious and unhurried." relationship="Dev&apos;s co-host" />
+    <Character id="c-Dev Malhotra" name="Dev Malhotra" gender="Male" age="30s" role="Co-host" details="Dry wit; asks what the audience is thinking." relationship="Maya&apos;s co-host" />
+    <Character id="c-Dr. Ada Okafor" name="Dr. Ada Okafor" gender="Female" age="40s" role="Guest" details="Neuroscientist studying sleep and night work." relationship="Guest" />
+    <Character id="c-Listener (V.O.)" name="Listener (V.O.)" gender="Unknown" age="Unknown" role="Listener" details="Anonymous night-shift worker." relationship="Listener" />
+  </Characters>
+  <Locations>
+
+  </Locations>
+  <Props>
+
+  </Props>
+  <SceneMetadata>
+
+  </SceneMetadata>
+</KeyScriptProject>

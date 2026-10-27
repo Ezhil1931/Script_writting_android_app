@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import { FONT_REGULAR, FONT_BOLD } from '../theme/fonts';
+import { FONT_REGULAR, FONT_BOLD, FONT_ITALIC, FONT_BOLD_ITALIC } from '../theme/fonts';
+import { getScriptFormat, normalizeScriptFormat } from './scriptFormats';
 import { ELEMENTS } from '../models/screenplay';
 
 // Single source of truth for every screenplay element's paragraph formatting.
@@ -115,18 +116,60 @@ export const SCREENPLAY_FORMATS = {
   },
 };
 
-export function getFormat(type) {
-  return SCREENPLAY_FORMATS[type] ?? SCREENPLAY_FORMATS[ELEMENTS.ACTION];
+// Element formatting for a script format. Film uses the original map above;
+// the other formats take their typography from the shared format profile and
+// pick the bundled Courier Prime face (regular / bold / italic / bold italic)
+// that matches the element.
+const ACTION_FALLBACK = SCREENPLAY_FORMATS[ELEMENTS.ACTION];
+
+function faceFor(bold, italic) {
+  if (bold && italic) return FONT_BOLD_ITALIC;
+  if (bold) return FONT_BOLD;
+  if (italic) return FONT_ITALIC;
+  return FONT_REGULAR;
+}
+
+const profileCache = {};
+
+export function getFormat(type, formatId = 'film') {
+  const id = normalizeScriptFormat(formatId);
+  if (id === 'film') return SCREENPLAY_FORMATS[type] ?? ACTION_FALLBACK;
+  const key = `${id}:${type}`;
+  if (profileCache[key]) return profileCache[key];
+  const p =
+    getScriptFormat(id).blocks[type] ??
+    getScriptFormat('film').blocks[type] ??
+    getScriptFormat('film').blocks[ELEMENTS.ACTION];
+  const bold = Number(p.fontWeight) >= 600;
+  const italic = !!p.italic;
+  const out = {
+    label: p.label,
+    fontFamily: faceFor(bold, italic),
+    fontSize: p.fontSize,
+    fontWeight: String(p.fontWeight),
+    textAlign: p.textAlign,
+    textTransform: p.textTransform,
+    indentLeft: p.indentLeft,
+    indentRight: p.indentRight,
+    widthFraction: p.widthFraction,
+    marginTop: p.marginTop,
+    marginBottom: p.marginBottom,
+    lineHeight: p.lineHeight,
+    italic,
+    underline: !!p.underline,
+  };
+  profileCache[key] = out;
+  return out;
 }
 
 // Build React Native style for an element within a given page width (px).
 // The custom Courier Prime font encodes its weight per file (Regular vs Bold),
-// so on Android the family file alone decides the weight — an explicit
+// so on Android the family file alone decides the weight - an explicit
 // fontWeight can make RN fall back to the system font. On iOS a weight hint is
-// applied so the bold elements (Scene Heading, Character, …) render with the
+// applied so the bold elements (Scene Heading, Character, ...) render with the
 // exact same explicit weight as each other.
-export function buildBlockStyle(type, pageWidth = 100) {
-  const f = getFormat(type);
+export function buildBlockStyle(type, pageWidth = 100, formatId = 'film') {
+  const f = getFormat(type, formatId);
   return {
     fontFamily: f.fontFamily,
     fontSize: f.fontSize,
@@ -138,6 +181,7 @@ export function buildBlockStyle(type, pageWidth = 100) {
     paddingRight: Math.round(pageWidth * f.indentRight),
     marginTop: f.marginTop,
     marginBottom: f.marginBottom,
+    ...(f.underline ? { textDecorationLine: 'underline' } : null),
   };
 }
 

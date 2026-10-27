@@ -1,5 +1,6 @@
 import { TRASH_RETENTION_MS } from './database';
 import { parseBlocks, serialiseBlocks } from '../models/screenplay';
+import { normalizeScriptFormat } from '../format/scriptFormats';
 
 function toId() {
   // Random id unique enough for local usage.
@@ -8,31 +9,34 @@ function toId() {
 
 function mapRow(row) {
   if (!row) return null;
+  const format = normalizeScriptFormat(row.format);
   return {
     id: row.id,
     title: row.title,
     description: row.description,
     author: row.author,
-    content: parseBlocks(JSON.parse(row.content || '[]')),
+    format,
+    content: parseBlocks(JSON.parse(row.content || '[]'), format),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
   };
 }
 
-export async function createScript(db, { title, description = '', author = '' }) {
+export async function createScript(db, { title, description = '', author = '', format = 'film' }) {
   const now = Date.now();
   const id = toId();
   await db.runAsync(
-    `INSERT INTO scripts (id, title, description, author, content, createdAt, updatedAt, deletedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+    `INSERT INTO scripts (id, title, description, author, content, createdAt, updatedAt, deletedAt, format)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
     id,
     title.trim() || 'Untitled',
     description,
     author,
     JSON.stringify([]),
     now,
-    now
+    now,
+    normalizeScriptFormat(format)
   );
   return getScript(db, id);
 }

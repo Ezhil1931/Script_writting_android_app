@@ -68,7 +68,7 @@ export default function ImportFdxScreen() {
         return;
       }
 
-      const { title, author, description, blocks } = parseFdx(text);
+      const { scriptFormat, title, author, description, blocks } = parseFdx(text);
 
       if (!blocks.length) {
         goHome('This file does not contain any screenplay content.');
@@ -79,6 +79,7 @@ export default function ImportFdxScreen() {
         title: title || titleFromName(payload.originalName),
         description,
         author,
+        format: scriptFormat,
       });
       await updateScriptBlocks(db, script.id, blocks);
       clearSharedPayloads();

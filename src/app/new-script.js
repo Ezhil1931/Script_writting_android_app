@@ -1,12 +1,17 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, BackHandler, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '../components/AppHeader';
+import { FormatPicker } from '../components/FormatPicker';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createScript } from '../db/scripts';
+import { formatLook } from '../format/formatTheme';
+import { getScriptFormat } from '../format/scriptFormats';
 import { colors, radius, spacing } from '../theme/colors';
+import { useTheme } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
 
@@ -15,17 +20,36 @@ export default function NewScriptScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [author, setAuthor] = useState('');
+  // Two steps, like the desktop app: 1) choose a format, 2) enter the details.
+  const [step, setStep] = useState('format');
+  const [format, setFormat] = useState(null);
+  const { colors: themeColors } = useTheme();
   const [saving, setSaving] = useState(false);
   const { width } = useWindowDimensions();
   const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
 
-  const canCreate = title.trim().length > 0 && !saving;
+  const canCreate = title.trim().length > 0 && !saving && !!format;
+  const profile = format ? getScriptFormat(format) : null;
+  const look = format ? formatLook(themeColors, format) : null;
+
+  // The system back button steps back from Details to Format first.
+  useEffect(() => {
+    if (step !== 'details') return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setStep('format');
+      return true;
+    });
+    return () => sub.remove();
+  }, [step]);
 
   const handleCreate = async () => {
     if (!canCreate) return;
     setSaving(true);
     try {
-      const script = await createScript(db, { title, description, author });
+      const script = await createScript(db, { title, description, author, format });
+      // Close the keyboard before leaving so no screen inherits a stale
+      // "keyboard open" layout.
+      await KeyboardController.dismiss();
       router.replace(`/editor/${script.id}`);
     } catch (_e) {
       setSaving(false);
@@ -35,7 +59,10 @@ export default function NewScriptScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
-      <AppHeader title="New Script" onBack={() => router.back()} />
+      <AppHeader
+        title="New Script"
+        onBack={() => (step === 'details' && !saving ? setStep('format') : router.back())}
+      />
       <KeyboardScrollView
         style={styles.flex}
         contentContainerStyle={styles.form}
@@ -43,57 +70,122 @@ export default function NewScriptScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.card, { width: formWidth }]}>
-          <View style={styles.field}>
-            <Text style={styles.label}>Title *</Text>
-            <TextInput
-              style={styles.input}
-              value={title}
-              onChangeText={setTitle}
-              placeholder="e.g. My Movie Script"
-              placeholderTextColor={colors.inkFaint}
-              autoFocus
-              returnKeyType="next"
-            />
+          <View style={styles.steps} accessibilityLabel="New script steps">
+            <StepPill number="1" label="Format" active={step === 'format'} done={step === 'details'} />
+            <StepPill number="2" label="Details" active={step === 'details'} done={false} />
           </View>
 
-          <View style={styles.field}>
-            <Text style={styles.label}>Description</Text>
-            <TextInput
-              style={[styles.input, styles.multiline]}
-              value={description}
-              onChangeText={setDescription}
-              placeholder="A short summary of the story…"
-              placeholderTextColor={colors.inkFaint}
-              multiline
-            />
-          </View>
+          {step === 'format' ? (
+            <>
+              <Text style={styles.heading}>Choose a Format</Text>
+              <Text style={styles.message}>
+                Every format has its own elements, editor layout and exports. Pick one to continue.
+              </Text>
 
-          <View style={styles.field}>
-            <Text style={styles.label}>Author (optional)</Text>
-            <TextInput
-              style={styles.input}
-              value={author}
-              onChangeText={setAuthor}
-              placeholder="Written by…"
-              placeholderTextColor={colors.inkFaint}
-            />
-          </View>
+              <FormatPicker value={format} onChange={setFormat} />
 
-          <View style={styles.actions}>
-            <Pressable style={styles.cancelBtn} onPress={() => router.back()}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.createBtn, !canCreate && styles.createBtnDisabled]}
-              onPress={handleCreate}
-              disabled={!canCreate}
-            >
-              <Text style={styles.createText}>{saving ? 'Creating…' : 'Create Script'}</Text>
-            </Pressable>
-          </View>
+              <View style={styles.actions}>
+                <Pressable style={styles.cancelBtn} onPress={() => router.back()}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.createBtn, !format && styles.createBtnDisabled]}
+                  onPress={() => setStep('details')}
+                  disabled={!format}
+                >
+                  <Text style={styles.createText}>Continue</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.detailsHead}>
+                <View style={styles.detailsHeadText}>
+                  <Text style={styles.heading}>Script Details</Text>
+                  <Text style={styles.message}>
+                    Add a title and optional details for your {profile?.label} script.
+                  </Text>
+                </View>
+                <Pressable
+                  style={styles.changeBtn}
+                  onPress={() => setStep('format')}
+                  disabled={saving}
+                  accessibilityLabel="Choose a different writing format"
+                >
+                  <View style={[styles.changePill, { backgroundColor: look?.bg }]}>
+                    <Text style={[styles.changePillText, { color: look?.fg }]} numberOfLines={1}>
+                      {profile?.shortLabel}
+                    </Text>
+                  </View>
+                  <Text style={styles.changeText}>Change</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>Title *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={title}
+                  onChangeText={setTitle}
+                  placeholder="e.g. My Movie Script"
+                  placeholderTextColor={colors.inkFaint}
+                  autoFocus
+                  returnKeyType="next"
+                />
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>Description</Text>
+                <TextInput
+                  style={[styles.input, styles.multiline]}
+                  value={description}
+                  onChangeText={setDescription}
+                  placeholder="A short summary of the story…"
+                  placeholderTextColor={colors.inkFaint}
+                  multiline
+                />
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>Author (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={author}
+                  onChangeText={setAuthor}
+                  placeholder="Written by…"
+                  placeholderTextColor={colors.inkFaint}
+                />
+              </View>
+
+              <View style={styles.actions}>
+                <Pressable style={styles.cancelBtn} onPress={() => setStep('format')} disabled={saving}>
+                  <Text style={styles.cancelText}>Back</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.createBtn, !canCreate && styles.createBtnDisabled]}
+                  onPress={handleCreate}
+                  disabled={!canCreate}
+                >
+                  <Text style={styles.createText}>{saving ? 'Creating…' : 'Create Script'}</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
         </View>
       </KeyboardScrollView>
     </SafeAreaView>
+  );
+}
+
+// "1 Format  2 Details" progress pills at the top of the card.
+function StepPill({ number, label, active, done }) {
+  return (
+    <View style={[styles.step, active && styles.stepActive]}>
+      <Text style={[styles.stepNum, active && styles.stepNumActive, done && styles.stepNumDone]}>
+        {number}
+      </Text>
+      <Text style={[styles.stepLabel, active && styles.stepLabelActive]}>{label}</Text>
+    </View>
   );
 }
 
@@ -114,6 +206,84 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
+  },
+  steps: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+  },
+  stepActive: {
+    backgroundColor: colors.accentSoft,
+  },
+  stepNum: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.inkFaint,
+  },
+  stepNumActive: {
+    color: colors.accentDeep,
+  },
+  stepNumDone: {
+    color: colors.success,
+  },
+  stepLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.inkMuted,
+  },
+  stepLabelActive: {
+    color: colors.accentDeep,
+  },
+  heading: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  message: {
+    fontSize: 13,
+    color: colors.inkMuted,
+    marginTop: 4,
+    marginBottom: spacing.lg,
+  },
+  detailsHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  detailsHeadText: {
+    flex: 1,
+  },
+  changeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+  },
+  changePill: {
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  changePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  changeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.ink,
   },
   field: {
     marginBottom: spacing.lg,

@@ -27,108 +27,73 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, shadow } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
 import { FONT_BOLD, FONT_REGULAR } from '../theme/fonts';
 
 // ---------------------------------------------------------------------------
-// Slide 1 card — a mock of the screenplay editor
+// The three info cards. Each is one calm card in the app's own colours: a round
+// icon, then three short points, so the tour reads at a glance.
 // ---------------------------------------------------------------------------
 
-function EditorCard({ colors, accent }) {
-  const elements = ['SCENE', 'ACTION', 'DIALOGUE'];
+function InfoCard({ colors, icon, points }) {
   return (
-    <View style={styles.editorCard}>
-      <View style={[styles.editorHeader, { borderBottomColor: colors.line }]}>
-        <View style={[styles.editorDot, { backgroundColor: accent }]} />
-        <Text style={[styles.editorFile, { color: colors.inkMuted }]} numberOfLines={1}>
-          SCENE_1.fountain
-        </Text>
+    <View style={styles.infoCard}>
+      <View style={[styles.infoIcon, { backgroundColor: colors.accentSoft }]}>
+        <Ionicons name={icon} size={26} color={colors.accentDeep} />
       </View>
-
-      <View style={styles.editorBody}>
-        <Text style={[styles.scriptLine, styles.scriptBold, { color: colors.ink }]}>INT. COFFEE SHOP - DAY</Text>
-        <Text style={[styles.scriptLine, { color: colors.ink }]}>Sarah sips her espresso.</Text>
-        <Text style={[styles.scriptLine, styles.scriptBold, styles.indentChar, { color: colors.ink }]}>SARAH</Text>
-        <Text style={[styles.scriptLine, styles.indentParen, { color: colors.inkMuted }]}>(to herself)</Text>
-        <Text style={[styles.scriptLine, styles.indentLine, { color: colors.ink }]}>This can&apos;t be happening.</Text>
-      </View>
-
-      <View style={styles.editorChips}>
-        {elements.map((el) => (
-          <View key={el} style={[styles.editorChip, { borderColor: accent, backgroundColor: accent + '14' }]}>
-            <Text style={[styles.editorChipText, { color: accent }]}>{el}</Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Slide 2 card — a mock of the scene breakdown sheet
-// ---------------------------------------------------------------------------
-
-function ProductionCard({ colors, accent }) {
-  const rows = [
-    { icon: 'location-outline', label: 'Location', value: "John's Apartment" },
-    { icon: 'people-outline', label: 'Cast', value: 'SARAH, JOHN, LENA' },
-    { icon: 'cube-outline', label: 'Props', value: 'Laptop, Coffee mug' },
-    { icon: 'create-outline', label: 'Notes', value: 'Rain outside' },
-  ];
-  return (
-    <View style={styles.productionCard}>
-      <View style={[styles.sceneHeader, { backgroundColor: accent }]}>
-        <Text style={styles.sceneHeaderText}>SCENE 3</Text>
-        <Text style={styles.sceneHeaderScene}>INT. APARTMENT</Text>
-      </View>
-      <View style={styles.sceneRows}>
-        {rows.map((row) => (
-          <View key={row.label} style={[styles.sceneRow, { backgroundColor: colors.surfaceMuted }]}>
-            <Ionicons name={row.icon} size={13} color={accent} />
-            <Text style={[styles.sceneLabel, { color: colors.inkMuted }]}>{row.label}</Text>
-            <Text style={[styles.sceneValue, { color: colors.ink }]} numberOfLines={1}>
-              {row.value}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Slide 3 card — a mock of the export sheet
-// ---------------------------------------------------------------------------
-
-function ExportCard({ colors, accent }) {
-  const formats = [
-    { icon: 'document-text-outline', label: '.KEYSCRIPT', sub: 'Full Project', color: '#7A5CFF' },
-    { icon: 'document-text-outline', label: 'PDF', sub: 'Print', color: '#B2403A' },
-    { icon: 'film-outline', label: 'FDX', sub: 'Draft', color: '#5B7FA6' },
-  ];
-  return (
-    <View style={styles.exportCard}>
-      <View style={styles.exportHeader}>
-        <Ionicons name="share-social-outline" size={15} color={accent} />
-        <Text style={[styles.exportHeaderText, { color: colors.ink }]}>Export Formats</Text>
-      </View>
-      <View style={styles.exportGrid}>
-        {formats.map((f) => (
-          <View key={f.label} style={[styles.exportItem, { borderColor: f.color + '44' }]}>
-            <View style={[styles.exportIcon, { backgroundColor: f.color + '18' }]}>
-              <Ionicons name={f.icon} size={19} color={f.color} />
+      <View style={styles.infoPoints}>
+        {points.map((point) => (
+          <View key={point} style={styles.infoPoint}>
+            <View style={[styles.infoTick, { backgroundColor: colors.accentSoft }]}>
+              <Ionicons name="checkmark" size={12} color={colors.accentDeep} />
             </View>
-            <Text style={[styles.exportLabel, { color: f.color }]} numberOfLines={1}>{f.label}</Text>
-            <Text style={[styles.exportSub, { color: colors.inkMuted }]} numberOfLines={1}>
-              {f.sub}
-            </Text>
+            <Text style={[styles.infoText, { color: colors.ink }]}>{point}</Text>
           </View>
         ))}
       </View>
-      <Text style={[styles.exportNote, { color: colors.inkMuted }]}>
-        Save locations, props & characters in one file.
-      </Text>
     </View>
+  );
+}
+
+function EditorCard({ colors }) {
+  return (
+    <InfoCard
+      colors={colors}
+      icon="create-outline"
+      points={[
+        'Film, TV, AV, Stage and Audio',
+        'Margins and elements set for you',
+        'Enter moves to the right next line',
+      ]}
+    />
+  );
+}
+
+function ProductionCard({ colors }) {
+  return (
+    <InfoCard
+      colors={colors}
+      icon="albums-outline"
+      points={[
+        'Locations and props for each scene',
+        'Cast and characters kept together',
+        'Notes saved with every scene',
+      ]}
+    />
+  );
+}
+
+function ExportCard({ colors }) {
+  return (
+    <InfoCard
+      colors={colors}
+      icon="share-social-outline"
+      points={[
+        'PDF, FDX, Fountain and more',
+        '.keyscript keeps the whole project',
+        'Import FDX and .keyscript files',
+      ]}
+    />
   );
 }
 
@@ -139,24 +104,21 @@ function ExportCard({ colors, accent }) {
 const SLIDES = [
   {
     key: 'editor',
-    accent: '#A8471A',
     title: 'Write in Industry Format',
     subtitle: 'Screenplay margins, elements and structure handled for you.',
     Card: EditorCard,
   },
   {
     key: 'production',
-    accent: '#5B7FA6',
     title: 'Stay Production-Ready',
     subtitle: 'Cast, locations and props stay organised as you write.',
     Card: ProductionCard,
   },
   {
     key: 'export',
-    accent: '#4E7B52',
     title: 'Export & Share',
-  subtitle: 'Export .KEYSCRIPT with all locations, props & characters, or share in industry formats.',
-  Card: ExportCard,
+    subtitle: 'Export .KEYSCRIPT with all locations, props & characters, or share in industry formats.',
+    Card: ExportCard,
   },
 ];
 
@@ -187,10 +149,10 @@ export function OnboardingFlow({ visible, onComplete }) {
         width: dotValues[i].interpolate({ inputRange: [0, 1], outputRange: [7, 22] }),
         backgroundColor: dotValues[i].interpolate({
           inputRange: [0, 1],
-          outputRange: [colors.lineStrong, slide.accent],
+          outputRange: [colors.lineStrong, colors.accent],
         }),
       })),
-    [dotValues, colors.lineStrong]
+    [dotValues, colors.lineStrong, colors.accent]
   );
 
   const animateDots = useCallback(
@@ -230,7 +192,7 @@ export function OnboardingFlow({ visible, onComplete }) {
 
   if (!visible) return null;
 
-  const accent = SLIDES[currentIndex].accent;
+  const accent = colors.accent;
   const isLast = currentIndex === SLIDES.length - 1;
 
   return (
@@ -277,12 +239,11 @@ export function OnboardingFlow({ visible, onComplete }) {
                 <View
                   style={[
                     styles.cardOuter,
-                    { width: cardWidth, height: cardHeight, backgroundColor: colors.surface },
-                    shadow.card,
+                    { width: cardWidth, height: cardHeight, backgroundColor: colors.surface, borderColor: colors.line },
                   ]}
                 >
-                  <View style={[styles.cardInner, { borderColor: slide.accent }]}>
-                    <slide.Card colors={colors} accent={slide.accent} />
+                  <View style={styles.cardInner}>
+                    <slide.Card colors={colors} />
                   </View>
                 </View>
                 <Text style={[styles.title, { color: colors.ink }]}>{slide.title}</Text>
@@ -381,13 +342,48 @@ const styles = StyleSheet.create({
   // without clipping the shadow on iOS.
   cardOuter: {
     borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   cardInner: {
     flex: 1,
-    borderRadius: radius.lg - 2,
-    borderWidth: 2,
+    borderRadius: radius.lg,
     overflow: 'hidden',
-    padding: spacing.md,
+    padding: spacing.lg,
+    justifyContent: 'center',
+  },
+  infoCard: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: spacing.lg,
+  },
+  infoIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+  },
+  infoPoints: {
+    gap: spacing.md,
+  },
+  infoPoint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  infoTick: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 19,
   },
 
   title: {
