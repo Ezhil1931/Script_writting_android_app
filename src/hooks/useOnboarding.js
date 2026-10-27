@@ -13,7 +13,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 //
 // Flip this single constant to switch between the two modes. Nothing else
 // needs to change.
-export const ONBOARDING_MODE = 'always';
+export const ONBOARDING_MODE = 'firstInstall';
 
 const SEEN_KEY = 'onboarding_seen';
 
