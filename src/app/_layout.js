@@ -11,7 +11,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/database';
 import { purgeExpiredTrash } from '../db/scripts';
 import { purgeExpiredSceneTrash } from '../db/scenes';
-import { courierFonts, FONT_BOLD } from '../theme/fonts';
+import { courierFonts, FONT_REGULAR } from '../theme/fonts';
 import { preloadRewardedAd } from '../services/adMobService';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 
@@ -104,12 +104,16 @@ function SplashView({ fontsLoaded }) {
         resizeMode="contain"
       />
       <Text
+        numberOfLines={1}
         style={{
           position: 'absolute',
           bottom: 60,
+          left: 0,
+          right: 0,
+          textAlign: 'center',
           color: '#FFFFFF',
           fontSize: 24,
-          fontFamily: FONT_BOLD,
+          fontFamily: FONT_REGULAR,
           letterSpacing: 1,
           // Hidden until Courier Prime is ready so it never flashes in the system font.
           opacity: fontsLoaded ? 1 : 0,

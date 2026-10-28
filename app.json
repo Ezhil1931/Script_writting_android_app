@@ -63,7 +63,11 @@
           "image": "./assets/splash_icon.png",
           "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#000000"
+          "backgroundColor": "#000000",
+          "android": {
+            "image": "./assets/trasnparent.png",
+            "backgroundColor": "#000000"
+          }
         }
       ],
       [
