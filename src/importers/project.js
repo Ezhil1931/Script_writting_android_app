@@ -160,62 +160,69 @@ export function parseProject(xmlText) {
 
 // Persist parsed project data as a brand new script and return it.
 export async function importProject(db, data) {
-  const script = await createScript(db, {
-    title: data.meta.title || 'Untitled',
-    description: data.meta.description,
-    author: data.meta.author,
-    format: data.format,
+  // One transaction: the script, its locations, props, characters and scene
+  // notes are all saved, or — if anything fails — nothing is (no half-made
+  // project left behind).
+  let imported = null;
+  await db.withTransactionAsync(async () => {
+    const script = await createScript(db, {
+      title: data.meta.title || 'Untitled',
+      description: data.meta.description,
+      author: data.meta.author,
+      format: data.format,
+    });
+
+    if (data.blocks.length) {
+      await updateScriptBlocks(db, script.id, data.blocks);
+    }
+
+    const locationMap = new Map();
+    for (const loc of data.locations) {
+      const created = await createLocation(db, script.id, {
+        name: loc.name,
+        note: loc.note,
+        intExt: loc.intExt,
+        dayNight: loc.dayNight,
+      });
+      if (loc.id) locationMap.set(loc.id, created.id);
+    }
+
+    const propMap = new Map();
+    for (const p of data.props) {
+      const created = await createProp(db, script.id, {
+        name: p.name,
+        note: p.note,
+        status: p.status,
+      });
+      if (p.id) propMap.set(p.id, created.id);
+    }
+
+    // Formats without character profiles (TV Multi-cam, Audio, AV) keep no
+    // character rows, even when the file carries some.
+    const profiles = hasCharacterProfiles(data.format) ? data.characters : [];
+    for (const c of profiles) {
+      await createCharacter(db, script.id, {
+        name: c.name,
+        gender: c.gender,
+        age: c.age,
+        role: c.role,
+        details: c.details,
+        relationship: c.relationship,
+      });
+    }
+
+    const headingKey = getScriptFormat(data.format).headingKey;
+    const headingIds = new Set(data.blocks.filter((b) => b.type === headingKey).map((b) => b.id));
+    for (const scene of data.scenes) {
+      if (!headingIds.has(scene.sceneId)) continue;
+      const locationId = scene.locationId ? locationMap.get(scene.locationId) || null : null;
+      const propIds = scene.propIds.map((id) => propMap.get(id)).filter(Boolean);
+      if (locationId) await setSceneLocation(db, scene.sceneId, script.id, locationId);
+      if (propIds.length) await setSceneProps(db, scene.sceneId, script.id, propIds);
+      if (scene.notes) await setSceneNotes(db, scene.sceneId, script.id, scene.notes);
+    }
+
+    imported = script;
   });
-
-  if (data.blocks.length) {
-    await updateScriptBlocks(db, script.id, data.blocks);
-  }
-
-  const locationMap = new Map();
-  for (const loc of data.locations) {
-    const created = await createLocation(db, script.id, {
-      name: loc.name,
-      note: loc.note,
-      intExt: loc.intExt,
-      dayNight: loc.dayNight,
-    });
-    if (loc.id) locationMap.set(loc.id, created.id);
-  }
-
-  const propMap = new Map();
-  for (const p of data.props) {
-    const created = await createProp(db, script.id, {
-      name: p.name,
-      note: p.note,
-      status: p.status,
-    });
-    if (p.id) propMap.set(p.id, created.id);
-  }
-
-  // Formats without character profiles (TV Multi-cam, Audio, AV) keep no
-  // character rows, even when the file carries some.
-  const profiles = hasCharacterProfiles(data.format) ? data.characters : [];
-  for (const c of profiles) {
-    await createCharacter(db, script.id, {
-      name: c.name,
-      gender: c.gender,
-      age: c.age,
-      role: c.role,
-      details: c.details,
-      relationship: c.relationship,
-    });
-  }
-
-  const headingKey = getScriptFormat(data.format).headingKey;
-  const headingIds = new Set(data.blocks.filter((b) => b.type === headingKey).map((b) => b.id));
-  for (const scene of data.scenes) {
-    if (!headingIds.has(scene.sceneId)) continue;
-    const locationId = scene.locationId ? locationMap.get(scene.locationId) || null : null;
-    const propIds = scene.propIds.map((id) => propMap.get(id)).filter(Boolean);
-    if (locationId) await setSceneLocation(db, scene.sceneId, script.id, locationId);
-    if (propIds.length) await setSceneProps(db, scene.sceneId, script.id, propIds);
-    if (scene.notes) await setSceneNotes(db, scene.sceneId, script.id, scene.notes);
-  }
-
-  return script;
+  return imported;
 }

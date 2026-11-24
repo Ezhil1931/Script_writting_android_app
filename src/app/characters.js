@@ -10,7 +10,8 @@ import { EmptyState } from '../components/EmptyState';
 import { deleteCharacter, getCharacters } from '../db/characters';
 import { getScript } from '../db/scripts';
 import { formatLook } from '../format/formatTheme';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
 
@@ -22,6 +23,8 @@ function metaParts(char) {
 }
 
 export default function CharactersScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { script: scriptId } = useLocalSearchParams();
@@ -179,10 +182,11 @@ export default function CharactersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
   safe: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
   },
   loading: {
     marginTop: spacing.xl,
@@ -192,12 +196,12 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.sm + 2,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
   },
   cardTop: {
     flexDirection: 'row',
@@ -222,7 +226,7 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 16,
     fontWeight: '700',
-    color: colors.ink,
+    color: c.ink,
   },
   chips: {
     flexDirection: 'row',
@@ -230,7 +234,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chip: {
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -238,7 +242,7 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 11,
     fontWeight: '600',
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   iconBtn: {
     width: 34,
@@ -246,10 +250,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   iconBtnDanger: {
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: c.dangerSoft,
   },
   iconBtnPressed: {
     opacity: 0.7,
@@ -258,7 +262,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: c.line,
     gap: spacing.sm,
   },
   infoRow: {
@@ -269,7 +273,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: colors.accentDeep,
+    color: c.accentDeep,
     textTransform: 'uppercase',
     letterSpacing: 1,
     marginBottom: 2,
@@ -277,7 +281,7 @@ const styles = StyleSheet.create({
   sectionValue: {
     fontSize: 14,
     fontWeight: '400',
-    color: colors.ink,
+    color: c.ink,
     lineHeight: 20,
   },
   // Role is the main line of a character, so it reads larger than the rest.
@@ -287,9 +291,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   footer: {
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: c.line,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.md,
     alignItems: 'center',
@@ -300,14 +304,18 @@ const styles = StyleSheet.create({
     minWidth: 220,
   },
   fab: {
-    backgroundColor: colors.ink,
+    backgroundColor: c.ink,
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
   },
   fabText: {
-    color: colors.surface,
+    color: c.surface,
     fontSize: 15,
     fontWeight: '700',
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

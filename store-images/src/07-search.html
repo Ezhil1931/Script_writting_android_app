@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>07 Find any line fast</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<script type="module" src="https://cdn.jsdelivr.net/npm/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
+<style>
+  .panelwrap { flex: none; padding: 10px 12px 0; }
+  .panel { display: flex; justify-content: space-between; align-items: center; padding: 11px 20px; }
+  .panel b { font-size: 13px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .panel span { color: var(--ink-muted); font-size: 14px; }
+  /* search bar that replaces the title (EditorSearchBar) */
+  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 7px 10px 7px 12px; }
+  .search ion-icon { font-size: 18px; color: var(--ink-muted); }
+  .search .q { flex: 1; font-size: 15px; }
+  .search .q i { display: inline-block; width: 1.5px; height: 16px; background: var(--accent); vertical-align: -3px; }
+  .count { font-size: 12px; font-weight: 700; color: var(--ink-muted); }
+  .nav ion-icon { font-size: 18px; color: var(--accent-deep); }
+  .close { width: 28px; height: 28px; border-radius: 14px; background: var(--muted); display: grid; place-items: center; }
+  .close ion-icon { font-size: 16px; color: var(--ink); }
+</style>
+</head>
+<body>
+  <div class="headline">Find any line <em>fast</em></div>
+
+  <div class="phone"><div class="screen"><div class="ui">
+    <div class="punch"></div>
+    <div class="statusbar"><span>9:41</span><span class="sys"><ion-icon name="wifi"></ion-icon><ion-icon name="cellular"></ion-icon><ion-icon name="battery-full"></ion-icon></span></div>
+
+    <div class="appheader">
+      <div class="hbtn soft"><ion-icon name="menu"></ion-icon></div>
+      <div class="search">
+        <ion-icon name="search"></ion-icon>
+        <span class="q">train<i></i></span>
+        <span class="count">3/14</span>
+        <span class="nav"><ion-icon name="chevron-up"></ion-icon></span>
+        <span class="nav"><ion-icon name="chevron-down"></ion-icon></span>
+        <ion-icon name="close-circle" style="font-size:18px;color:var(--ink-faint)"></ion-icon>
+      </div>
+      <span class="close"><ion-icon name="close"></ion-icon></span>
+    </div>
+
+    <div class="scenebar">
+      <span class="lbl">Scene 12 / 82</span>
+      <div class="btns">
+        <div class="ibtn"><ion-icon name="chevron-up"></ion-icon></div>
+        <div class="ibtn"><ion-icon name="chevron-down"></ion-icon></div>
+        <div class="div"></div>
+        <div class="ibtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z"/></svg></div>
+      </div>
+    </div>
+
+    <div class="panelwrap"><div class="card panel"><b>Characters</b><span>↓</span></div></div>
+
+    <div class="page">
+      <div class="sh">INT. <span class="hit">TRAIN</span> PLATFORM - NIGHT</div>
+      <div class="ac">Rain hammers the old station roof. A single bulb flickers above an empty bench.</div>
+      <div class="ac">ARJUN (30s) waits alone. The board clicks over to the last <span class="hit on">train</span> of the night.</div>
+      <div class="ch">MEERA</div>
+      <div class="pa">(quietly)</div>
+      <div class="di">You came back. After everything.</div>
+      <div class="ch">ARJUN</div>
+      <div class="di">I never left. I was waiting for the right <span class="hit">train</span>.</div>
+      <div class="ac">A whistle screams in the dark. Headlights cut through the rain.</div>
+      <div class="tr">CUT TO:</div>
+      <div class="sh">EXT. RAILWAY BRIDGE - CONTINUOUS</div>
+      <div class="ac">The <span class="hit">train</span> thunders across the bridge, sparks flying from the rails.</div>
+      <div class="sh">INT. CARRIAGE - NIGHT</div>
+      <div class="ac">Meera sits by the window as the <span class="hit">train</span> picks up speed.</div>
+      <div class="ch">ARJUN</div>
+      <div class="di">Where does this one go?</div>
+    </div>
+
+    <div class="toolbar">
+      <div class="tbtn"><ion-icon name="film-outline"></ion-icon>Scene Heading</div>
+      <div class="tbtn on"><ion-icon name="play-forward-outline"></ion-icon>Action<i></i></div>
+      <div class="tbtn"><ion-icon name="person-outline"></ion-icon>Character</div>
+      <div class="tbtn"><ion-icon name="chatbubble-outline"></ion-icon>Dialogue</div>
+    </div>
+    <div class="gesture"><span></span></div>
+  </div></div></div>
+</body>
+</html>

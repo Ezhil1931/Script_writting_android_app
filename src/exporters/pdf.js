@@ -3,6 +3,9 @@ import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { getScriptFormat, normalizeScriptFormat } from '../format/scriptFormats';
 import {
+  AV_CELL_PAD_X,
+  AV_CELL_PAD_Y,
+  AV_HEADER_LINE_H,
   avColumnWidth,
   blockIsBold,
   blockIsItalic,
@@ -92,7 +95,7 @@ function renderPage(page, pageNumber, formatId) {
 
 function renderAvCell(block, formatId, width) {
   if (!block) {
-    return `<div style="width:${width}pt; box-sizing:border-box; padding:3pt 7pt;"></div>`;
+    return `<div style="width:${width}pt; box-sizing:border-box; padding:${AV_CELL_PAD_Y}pt ${AV_CELL_PAD_X}pt;"></div>`;
   }
   const bold = blockIsBold(block.type, formatId);
   const italic = blockIsItalic(block.type, formatId);
@@ -100,7 +103,7 @@ function renderAvCell(block, formatId, width) {
   return `<div style="
       width:${width}pt;
       box-sizing:border-box;
-      padding:3pt 7pt;
+      padding:${AV_CELL_PAD_Y}pt ${AV_CELL_PAD_X}pt;
       font-family:${buildCssFont()};
       font-size:${m.fontSize}pt;
       font-weight:${bold ? 'bold' : 'normal'};
@@ -138,11 +141,12 @@ function avHeader(formatId) {
       border-bottom:1pt solid #7a7a7a;
       font-family:${buildCssFont()};
       font-size:9pt;
+      line-height:${AV_HEADER_LINE_H}pt;
       font-weight:bold;
       letter-spacing:0.6pt;
     ">
-    <div style="width:${width}pt; padding:0 7pt;">VIDEO</div>
-    <div style="width:${width}pt; padding:0 7pt;">AUDIO</div>
+    <div style="width:${width}pt; box-sizing:border-box; padding:0 ${AV_CELL_PAD_X}pt;">VIDEO</div>
+    <div style="width:${width}pt; box-sizing:border-box; padding:0 ${AV_CELL_PAD_X}pt;">AUDIO</div>
   </div>`;
 }
 
@@ -252,16 +256,17 @@ export async function exportToPdf(script, blocks, options = null) {
   const formatId = normalizeScriptFormat(script?.format);
   const m = pageMetrics(formatId);
   const html = await buildHtml(script, blocks, formatId, options);
-  // Vector/selectable HTML text -> PDF. base64 lets us write the file ourselves
-  // into app storage so the generated file is always verifiable + shareable.
-  const { base64, uri, numberOfPages } = await Print.printToFileAsync({
+  // Vector/selectable HTML text -> PDF, written straight to a file by the
+  // native printer. The file is then copied natively (exportService) — the
+  // PDF is no longer passed through JavaScript as base64 and decoded byte by
+  // byte, which froze the app and used a lot of memory on long scripts.
+  const { uri, numberOfPages } = await Print.printToFileAsync({
     html,
     width: m.pageW,
     height: m.pageH,
-    base64: true,
   });
-  if (typeof base64 !== 'string' || base64.length === 0) {
+  if (!uri) {
     throw new Error('PDF generation produced an empty document.');
   }
-  return { base64, uri, numberOfPages, filename: null };
+  return { uri, numberOfPages, filename: null };
 }

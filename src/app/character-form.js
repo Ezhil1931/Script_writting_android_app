@@ -15,12 +15,15 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createCharacter, getCharacter, updateCharacter } from '../db/characters';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
 const GENDERS = ['Male', 'Female', 'Other'];
 
 export default function CharacterFormScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const db = useSQLiteContext();
   const { script: scriptId, id } = useLocalSearchParams();
   const editing = !!id;
@@ -193,10 +196,11 @@ export default function CharacterFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
   safe: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
   },
   flex: {
     flex: 1,
@@ -207,7 +211,7 @@ const styles = StyleSheet.create({
   },
   card: {
     alignSelf: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
   },
@@ -217,18 +221,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.inkMuted,
+    color: c.inkMuted,
     marginBottom: spacing.sm,
   },
   input: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
     fontSize: 15,
-    color: colors.ink,
+    color: c.ink,
   },
   multiline: {
     minHeight: 88,
@@ -243,20 +247,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
     paddingVertical: 12,
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
   },
   segmentSelected: {
-    backgroundColor: colors.ink,
-    borderColor: colors.ink,
+    backgroundColor: c.ink,
+    borderColor: c.ink,
   },
   segmentText: {
     fontSize: 15,
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   segmentTextSelected: {
-    color: colors.surface,
+    color: c.surface,
     fontWeight: '600',
   },
   actions: {
@@ -266,7 +270,7 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
@@ -274,11 +278,11 @@ const styles = StyleSheet.create({
   cancelText: {
     fontSize: 15,
     fontWeight: '600',
-    color: colors.ink,
+    color: c.ink,
   },
   saveBtn: {
     flex: 1,
-    backgroundColor: colors.ink,
+    backgroundColor: c.ink,
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
@@ -289,6 +293,10 @@ const styles = StyleSheet.create({
   saveText: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.surface,
+    color: c.surface,
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

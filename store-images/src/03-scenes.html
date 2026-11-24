@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>03 Organise every scene</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<script type="module" src="https://cdn.jsdelivr.net/npm/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
+<style>
+  .count { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 16px 10px; }
+  .count .pill { background: var(--film-bg); color: var(--film-fg); }
+  .hint { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-muted); }
+  .hint ion-icon { font-size: 14px; }
+  .list { flex: 1; position: relative; padding: 0 16px; overflow: hidden; }
+  .scene { position: relative; height: 72px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+  .num { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--film-bg); color: var(--film-fg); font-weight: 800; font-size: 15px; flex: none; }
+  .sb { flex: 1; min-width: 0; margin-left: 4px; }
+  .sb b { display: block; font-size: 15px; font-weight: 700; }
+  .sb span { display: block; font-family: "Courier Prime", monospace; font-weight: 700; font-size: 12px; line-height: 16px; color: var(--ink-muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grip { font-size: 20px; color: var(--ink-faint); flex: none; }
+  .rb, .db { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; flex: none; }
+  .rb { background: var(--muted); } .rb ion-icon { font-size: 16px; color: var(--ink-muted); }
+  .db { background: var(--danger-soft); } .db ion-icon { font-size: 16px; color: var(--danger); }
+  /* the card being dragged */
+  .held { background: var(--accent-soft); border-color: var(--accent); transform: translateY(-26px) scale(1.02); box-shadow: 0 14px 28px rgba(140,29,24,0.22); z-index: 3; }
+  .gap { height: 72px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+  <div class="headline">Organise every <em>scene</em></div>
+
+  <div class="phone"><div class="screen"><div class="ui">
+    <div class="punch"></div>
+    <div class="statusbar"><span>9:41</span><span class="sys"><ion-icon name="wifi"></ion-icon><ion-icon name="cellular"></ion-icon><ion-icon name="battery-full"></ion-icon></span></div>
+
+    <div class="appheader">
+      <div class="hbtn soft"><ion-icon name="chevron-back"></ion-icon></div>
+      <div class="titles"><div class="t">Scene Breakdown</div><div class="s">Last Train</div></div>
+      <div class="hbtn soft"><ion-icon name="trash-outline" style="font-size:18px;color:var(--ink-muted)"></ion-icon></div>
+    </div>
+
+    <div class="count">
+      <span class="pill">82 scenes</span>
+      <span class="hint"><ion-icon name="swap-vertical"></ion-icon>Long-press and drag to reorder</span>
+    </div>
+
+    <div class="list">
+      <div class="scene"><div class="num">1</div><div class="sb"><b>Opening</b><span>EXT. CITY SKYLINE - DAWN</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene"><div class="num">2</div><div class="sb"><b>Scene 2</b><span>INT. ARJUN'S FLAT - MORNING</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene"><div class="num">3</div><div class="sb"><b>The letter</b><span>INT. POST OFFICE - DAY</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene held"><div class="num">4</div><div class="sb"><b>Platform goodbye</b><span>INT. TRAIN PLATFORM - NIGHT</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene"><div class="num">5</div><div class="sb"><b>Scene 5</b><span>EXT. RAILWAY BRIDGE - CONTINUOUS</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene"><div class="num">6</div><div class="sb"><b>Night ride</b><span>INT. CARRIAGE - NIGHT</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene"><div class="num">7</div><div class="sb"><b>Scene 7</b><span>EXT. VILLAGE STATION - DAWN</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene"><div class="num">8</div><div class="sb"><b>Market chase</b><span>EXT. MARKET - DAY</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+      <div class="scene"><div class="num">9</div><div class="sb"><b>Scene 9</b><span>INT. TEMPLE - EVENING</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon><div class="rb"><ion-icon name="pencil"></ion-icon></div><div class="db"><ion-icon name="trash-outline"></ion-icon></div></div>
+    </div>
+    <div class="gesture"><span></span></div>
+  </div></div></div>
+</body>
+</html>

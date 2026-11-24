@@ -1,0 +1,286 @@
+CREATOR SCRIPT APP — BUILD GUIDE
+=================================
+A separate, simple script-writing app for YouTube, Instagram Reels, TikTok,
+Shorts and podcast creators. Written so another developer or AI can build it
+from this file alone.
+
+It is a sister app to "Key Scripts" (the professional screenwriting app in this
+repo). Key Scripts stays a pure industry tool; this app is casual, fast and
+mobile-first. Code from Key Scripts can be reused (see section 10).
+
+
+1. GOAL
+-------
+- Let a creator write a video script on the phone in minutes.
+- One simple column (no two-column layout).
+- Show how long the script takes to say, so Shorts/Reels fit the time limit.
+- Help them film it (teleprompter) and post it (title, description, hashtags).
+
+
+2. TARGET USERS
+---------------
+- YouTubers (long videos and Shorts)
+- Instagram Reels / TikTok creators
+- Podcasters and interview channels
+- Small brands making social videos
+
+
+3. TECH STACK (same as Key Scripts)
+-----------------------------------
+- Expo SDK 57, React Native 0.86, React 19, JavaScript
+- Navigation: expo-router (screens live in src/app/)
+- Storage: expo-sqlite (local, offline, WAL mode)
+- Export: expo-print (PDF), expo-file-system + expo-sharing (TXT/PDF share)
+- Ads: react-native-google-mobile-ads (native + rewarded), same rules as
+  Key Scripts (see section 9)
+- Fonts: system font for UI; a clean readable font for the script
+- Hermes + New Architecture ON
+- Build with EAS (eas build). Never edit android/ or ios/ by hand.
+- IMPORTANT: Expo changes every SDK. Check https://docs.expo.dev/versions/v57.0.0/
+  and https://docs.expo.dev/llms.txt before using any Expo API.
+
+
+4. SCRIPT ELEMENTS (the 10 line types)
+--------------------------------------
+Every script is a list of lines ("blocks"). Each block has one type:
+
+ #  Type             Key           What it is                         Example
+ 1  Section          section       A part of the video (the heading)  HOOK / INTRO / POINT 1 / CTA / OUTRO
+ 2  Say              say           Words spoken on camera / voiceover "I tried this for 30 days…"
+ 3  Show             show          What is on screen / B-roll         Close-up of alarm clock
+ 4  On-screen Text   text          Captions / titles in the video     "30 DAY CHALLENGE"
+ 5  SFX / Music      sfx           Sound effects, music cues          Fast beat starts
+ 6  Timing           timing        Time mark                          0:00–0:05
+ 7  Note             note          Note for self or editor            Zoom in here
+ 8  CTA              cta           Call to action                     "Subscribe for part 2!"
+ 9  Guest / Speaker  speaker       Who is talking (collabs)           RAHUL
+10  Transition       transition    Cut / swipe / jump cut             Jump cut
+
+Default first line of a new script: Section.
+
+Enter key → next element (smart flow):
+  section    → say
+  say        → show        (most common pattern: say a line, show something)
+  show       → say
+  text       → say
+  sfx        → say
+  timing     → say
+  note       → say
+  cta        → section
+  speaker    → say
+  transition → section
+
+Uppercase automatically: section, speaker, transition.
+
+Look of each element (simple, phone friendly):
+  section    bold, uppercase, coloured chip/background, extra space above
+  say        normal text, largest, main reading text
+  show       small grey label "SHOW" + italic text
+  text       small label "TEXT" + text in a highlighted box
+  sfx        small label "SFX" + muted text
+  timing     small monospace pill (e.g. 0:00–0:05)
+  note       yellow sticky-note style, muted
+  cta        accent-coloured bold text
+  speaker    bold uppercase name above the "say" line
+  transition right-aligned, small, uppercase
+
+Element toolbar above the keyboard: one tap to change the current line type
+(icons + short labels). Same idea as Key Scripts' ElementToolbar.
+
+
+5. DATA MODEL (SQLite)
+----------------------
+Table scripts
+  id TEXT PRIMARY KEY
+  title TEXT
+  platform TEXT        -- youtube | short | reel | tiktok | podcast | other
+  targetSeconds INTEGER -- e.g. 60 for a Short; NULL = no limit
+  status TEXT          -- idea | writing | filmed | edited | posted
+  content TEXT         -- JSON array of blocks: [{ id, type, text }]
+  videoTitle TEXT      -- title to post
+  description TEXT     -- description to post
+  hashtags TEXT        -- "#tips #morning"
+  thumbnailNote TEXT   -- thumbnail text / idea
+  createdAt INTEGER
+  updatedAt INTEGER
+  deletedAt INTEGER    -- trash (keep 10 days, like Key Scripts)
+
+Table ideas (idea board)
+  id TEXT PRIMARY KEY, text TEXT, createdAt INTEGER
+
+Use PRAGMA user_version migrations (copy the pattern from
+src/db/database.js in Key Scripts).
+
+
+6. SCREENS
+----------
+1. Home
+   - List of scripts (card: title, platform badge, status tag, read time,
+     updated time). Filter chips by status. Search.
+   - "+ New Script" button.
+   - Native ad at index 2 (only with 2+ scripts; see section 9).
+2. New Script
+   - Pick a template (section 7) or Blank.
+   - Pick platform → sets targetSeconds (Short/Reel 60, TikTok 60, YouTube none).
+3. Editor (main screen)
+   - Script lines, element toolbar above keyboard, undo/redo, autosave.
+   - Top bar: read-time chip "0:48 / 1:00" (turns red when over target).
+   - Menu: Teleprompter, Post details, Shot list, Export, Status.
+4. Teleprompter
+   - Full screen, black background, big white text.
+   - Shows ONLY Section + Say + Speaker lines (hide Show/Note/etc.).
+   - Play/pause, speed slider, text size, mirror mode (for prompter glass).
+   - Keeps screen awake while open (expo-keep-awake).
+5. Post Details
+   - Video title, description, hashtags, thumbnail note.
+   - Copy buttons for each field.
+6. Shot List
+   - All "Show" lines as a checklist (tick when filmed). Read-only from script.
+7. Idea Board
+   - Quick notes. "Turn into script" button.
+8. Trash, Settings (theme light/dark, default platform), About.
+
+
+7. TEMPLATES (ready-made starting scripts)
+------------------------------------------
+Each template = a list of blocks. Keep them short; the user fills in.
+
+Short / Reel (60 sec):
+  SECTION HOOK      · TIMING 0:00–0:03 · SAY "…" · TEXT "…"
+  SECTION POINT     · TIMING 0:03–0:45 · SAY "…" · SHOW "…"
+  SECTION CTA       · TIMING 0:45–0:60 · CTA "Follow for more!"
+
+YouTube Tutorial:
+  HOOK → INTRO → STEP 1 → STEP 2 → STEP 3 → RECAP → CTA → OUTRO
+
+Vlog:
+  HOOK → INTRO → MOMENT 1 → MOMENT 2 → MOMENT 3 → OUTRO
+
+Product Review:
+  HOOK → WHAT IT IS → PROS → CONS → VERDICT → CTA
+
+Podcast / Interview:
+  INTRO → SPEAKER HOST / SAY → SPEAKER GUEST / SAY … → OUTRO
+
+Hook ideas (tap to insert as a Say line), e.g.:
+  "I tried ___ for 30 days. Here's what happened."
+  "Stop doing ___. Do this instead."
+  "Nobody tells you this about ___."
+  "3 things I wish I knew before ___."
+  "This changed how I ___ forever."
+
+CTA ideas: "Subscribe for more", "Follow for part 2", "Comment your answer",
+"Link in bio", "Save this for later", "Share with a friend who needs this".
+
+
+8. KEY FEATURE RULES
+--------------------
+Read-time counter
+  - Count words in Say + CTA lines only (what is actually spoken).
+  - Speed: 150 words per minute (setting: 130 slow / 150 normal / 170 fast).
+  - seconds = round(words / wpm * 60). Show as m:ss.
+  - Per section: show its own time next to the Section line.
+  - Over targetSeconds → chip turns red + small warning.
+  - Recompute after a short pause in typing (≈300 ms), cache per line,
+    so typing never lags on long scripts.
+
+Autosave
+  - Save after ~1 s pause; also save on leaving the screen / app going to
+    background / keyboard closing. Use an edit-version counter so typing
+    during a save is never lost (same fix as Key Scripts editor).
+
+Status tags
+  - idea → writing → filmed → edited → posted. Change from editor menu or by
+    long-pressing a card on Home.
+
+Export / share
+  - TXT (simple readable), PDF (clean one-column), Copy to clipboard.
+  - Optional "Teleprompter text only" export (Say lines only).
+
+Performance (must work on low-end phones)
+  - Memoise each line row; stable callbacks (a keystroke re-renders only the
+    edited line).
+  - Home list loads metadata only; cache parsed content by updatedAt.
+  - No heavy work on every keystroke; debounce whole-script calculations.
+
+
+9. ADS (keep the AdMob account safe — copy Key Scripts' rules)
+--------------------------------------------------------------
+Native ad (Home list)
+  - Only at index 2; only with 2+ scripts; never in search results.
+  - Fetch ONLY on: first app open, pull-to-refresh, returning to Home.
+  - 60-second cooldown after a successful load; 60 s wait after a failure.
+  - Destroy the old ad only after the new one has rendered.
+  - Ad older than 1 hour is never shown again.
+  - Fetch fails / offline → hide the ad cell completely. No placeholders,
+    no house ads.
+  - "Ad" badge, Google AdChoices top-right, media view 134×134 dp,
+    video starts muted. No timers or polling.
+Rewarded ad (optional, e.g. for PDF export)
+  - User must tap a clear "Watch ad to export" button; never auto-play.
+  - If no ad is available (offline / no fill) → export still works.
+Both
+  - Ask consent first (UMP) before initialising the SDK; non-personalised
+    unless consented.
+  - Test ad unit IDs in development (__DEV__), real IDs from app.json in
+    release only. Release with no real ID → no ads at all.
+Reference implementation in Key Scripts:
+  src/services/adMobService.js, src/services/nativeAdService.js,
+  src/components/HomeNativeAd.js, src/components/ExportSheet.js
+
+
+10. REUSE FROM KEY SCRIPTS (this repo)
+--------------------------------------
+Copy and simplify — do not depend on the screenwriting formats:
+  src/theme/*                 colours, light/dark theme provider
+  src/db/database.js          migration pattern
+  src/hooks/useHistory.js     undo/redo
+  src/components/AppHeader.js, ConfirmDialog.js, EmptyState.js
+  src/components/ElementToolbar.js   (change to the 10 creator elements)
+  src/app/editor/[id].js      editor patterns: memoised rows, autosave with
+                              edit-version counter, keyboard handling
+                              (react-native-keyboard-controller)
+  src/services/*Ad*.js, HomeNativeAd.js   ads (section 9)
+Do NOT copy: film/TV/stage formats, scene breakdown, characters, locations,
+props, FDX import/export.
+
+
+11. DESIGN STYLE
+----------------
+- Clean, friendly, modern. Rounded cards, generous spacing, big tap targets.
+- Light + dark theme.
+- One accent colour (e.g. vibrant coral or violet) — different from Key
+  Scripts so the two apps feel distinct.
+- Section lines act as clear visual dividers.
+- Read-time chip always visible in the editor top bar.
+
+
+12. BUILD ORDER (MVP first)
+---------------------------
+Phase 1 — MVP
+  1. Project setup (Expo 57, expo-router, expo-sqlite, theme).
+  2. DB + scripts CRUD + Home list + trash.
+  3. Editor with the 10 elements, toolbar, Enter flow, undo/redo, autosave.
+  4. Read-time counter + platform time limit.
+  5. Templates + hook/CTA ideas.
+  6. Teleprompter.
+  7. Post details (title / description / hashtags / thumbnail note).
+  8. Status tags.
+  9. Export TXT / PDF / copy.
+Phase 2
+  10. Shot list, Idea board.
+  11. Native ad + rewarded ad (section 9).
+Phase 3 (later ideas)
+  12. Content calendar, share-with-editor view, more templates.
+
+
+13. DONE CHECKLIST
+------------------
+[ ] New script from a template in under 3 taps
+[ ] Typing smooth on a 1,000-line script on a low-end phone
+[ ] Read time updates after a pause, turns red over the limit
+[ ] Nothing lost when pressing Back or switching apps right after typing
+[ ] Teleprompter shows only spoken lines, speed + size + mirror work
+[ ] Export TXT/PDF and copy work offline
+[ ] Ads follow section 9 exactly; no ads in release without real IDs
+[ ] `npx expo lint` and `npx tsc --noEmit` pass

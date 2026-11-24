@@ -3,12 +3,13 @@ import { router } from 'expo-router';
 import { File } from 'expo-file-system';
 import { clearSharedPayloads, getResolvedSharedPayloadsAsync } from 'expo-sharing';
 import { useCallback, useEffect, useRef } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { createScript, updateScriptBlocks } from '../db/scripts';
+import { createScriptWithBlocks } from '../db/scripts';
 import { parseFdx } from '../importers/fdx';
 import { importProject, isProjectFileName, parseProject } from '../importers/project';
-import { colors, spacing } from '../theme/colors';
+import { spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 function pickPayload(payloads) {
   if (!Array.isArray(payloads)) return null;
@@ -26,6 +27,8 @@ function titleFromName(name) {
 }
 
 export default function ImportFdxScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const db = useSQLiteContext();
   const ran = useRef(false);
 
@@ -75,13 +78,16 @@ export default function ImportFdxScreen() {
         return;
       }
 
-      const script = await createScript(db, {
-        title: title || titleFromName(payload.originalName),
-        description,
-        author,
-        format: scriptFormat,
-      });
-      await updateScriptBlocks(db, script.id, blocks);
+      const script = await createScriptWithBlocks(
+        db,
+        {
+          title: title || titleFromName(payload.originalName),
+          description,
+          author,
+          format: scriptFormat,
+        },
+        blocks
+      );
       clearSharedPayloads();
       router.replace(`/editor/${script.id}`);
     } catch (_e) {
@@ -105,10 +111,11 @@ export default function ImportFdxScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
   safe: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
   },
   center: {
     flex: 1,
@@ -119,6 +126,10 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 15,
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

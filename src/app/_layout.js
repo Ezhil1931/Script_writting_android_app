@@ -1,25 +1,20 @@
 import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
-import { Suspense, useEffect, useState } from 'react';
-import { Image, StatusBar as NativeStatusBar, Text, View } from 'react-native';
+import { Suspense, useEffect } from 'react';
+import { AppState, StatusBar as NativeStatusBar, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/database';
 import { purgeExpiredTrash } from '../db/scripts';
 import { purgeExpiredSceneTrash } from '../db/scenes';
-import { courierFonts, FONT_REGULAR } from '../theme/fonts';
+import { courierFonts } from '../theme/fonts';
 import { preloadRewardedAd } from '../services/adMobService';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 
-// Keep the native splash up until the JS "splash" (same black background +
-// logo, plus the app name) is painted and the fonts are ready. Without this the
-// OS hides the native splash on its own and the JS splash appears right after,
-// which reads as two separate splash screens. Hiding it in one coordinated
-// place turns the two into a single continuous splash.
+// Keep the native splash up until the database and fonts are ready.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // React Native 0.86 marks InteractionManager deprecated: reading it from the
@@ -86,57 +81,36 @@ function Startup() {
   return null;
 }
 
-// Full-screen splash showing the logo + app name on a black background. Shown
-// until the bundled font is ready, then the app takes over.
-function SplashView({ fontsLoaded }) {
-  return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#000000',
-      }}
-    >
-      <Image
-        source={require('../../assets/splash_icon.png')}
-        style={{ width: 200, height: 200 }}
-        resizeMode="contain"
-      />
-      <Text
-        numberOfLines={1}
-        style={{
-          position: 'absolute',
-          bottom: 60,
-          left: 0,
-          right: 0,
-          textAlign: 'center',
-          color: '#FFFFFF',
-          fontSize: 24,
-          fontFamily: FONT_REGULAR,
-          letterSpacing: 1,
-          // Hidden until Courier Prime is ready so it never flashes in the system font.
-          opacity: fontsLoaded ? 1 : 0,
-        }}
-      >
-        Key Scripts
-      </Text>
-    </View>
-  );
-}
-
 function App() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Status bar icons: dark on the light theme, light (white) on the dark theme.
+  const barStyle = isDark ? 'light-content' : 'dark-content';
+
+  // Android can reset the status bar icon colour when the app returns from the
+  // background. Re-apply it then, so the icons always match the theme.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') NativeStatusBar.setBarStyle(barStyle, false);
+    });
+    return () => sub.remove();
+  }, [barStyle]);
 
   return (
     <>
+      {/* ONE status bar controller: React Native's StatusBar. It makes the bar
+          translucent (the app draws under it; screens pad themselves with the
+          safe area), paints it with the theme background, and sets the icon
+          colour. Expo's StatusBar cannot set translucency or a background
+          colour, and without them the bar turned black on devices that do not
+          draw edge to edge; running both made them overwrite each other's icon
+          colour. (On edge-to-edge devices the bar is transparent anyway and
+          the translucent / colour props are simply ignored.) */}
       <NativeStatusBar
         backgroundColor={colors.background}
-        barStyle="dark-content"
+        barStyle={barStyle}
         translucent
         animated
       />
-      <StatusBar style="dark" />
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <Stack
           screenOptions={{
@@ -161,9 +135,7 @@ export default function RootLayout() {
           so the IME never flashes up on launch. */}
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent preload={false}>
         <SafeAreaProvider>
-          {/* Without a fallback the provider renders nothing while the database
-              opens and migrates, so the JS splash never had a chance to show. */}
-          <Suspense fallback={<SplashView fontsLoaded={false} />}>
+          <Suspense fallback={null}>
             <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded} useSuspense>
               <ThemeProvider>
                 <Shell />
@@ -178,36 +150,22 @@ export default function RootLayout() {
 
 function Shell() {
   const [fontsLoaded] = useFonts(courierFonts);
-  // Bundled fonts normally resolve on the very first frame, so without a
-  // minimum duration the native splash is hidden immediately and never becomes
-  // visible in a fast release build (it reads as "no splash at all"). Keep the
-  // splash up for at least this long, then hide as soon as fonts are ready.
-  const [minElapsed, setMinElapsed] = useState(false);
 
+  // The native (system) splash stays up until the database and fonts are ready.
   useEffect(() => {
-    const t = setTimeout(() => setMinElapsed(true), 1200);
-    return () => clearTimeout(t);
-  }, []);
-
-  const ready = fontsLoaded && minElapsed;
-
-  useEffect(() => {
-    // Dismiss the native splash once the JS splash (logo + app name) and fonts
-    // are ready so the launch reads as a single splash. A fail-safe timer also
-    // hides it after a short delay, so the app can never get stuck behind the
-    // native splash even if fonts take too long.
-    if (!ready) return;
+    if (!fontsLoaded) return;
     SplashScreen.hideAsync().catch(() => {});
-  }, [ready]);
+  }, [fontsLoaded]);
 
   useEffect(() => {
+    // Fail-safe so the app can never get stuck behind the splash.
     const failSafe = setTimeout(() => {
       SplashScreen.hideAsync().catch(() => {});
     }, 5000);
     return () => clearTimeout(failSafe);
   }, []);
 
-  if (!ready) return <SplashView fontsLoaded={fontsLoaded} />;
+  if (!fontsLoaded) return null;
 
   return (
     <>

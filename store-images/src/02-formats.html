@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>02 Five script formats</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<script type="module" src="https://cdn.jsdelivr.net/npm/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
+<style>
+  .body { flex: 1; padding: 4px 16px 0; display: flex; flex-direction: column; }
+  .steps { display: flex; gap: 8px; margin-bottom: 18px; }
+  .step { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--muted); font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+  .step b { width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; background: var(--surface); font-size: 12px; color: var(--ink-muted); }
+  .step.on { background: var(--accent-soft); color: var(--accent-deep); }
+  .step.on b { background: var(--accent); color: #fff; }
+  h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; }
+  .msg { font-size: 14px; line-height: 20px; color: var(--ink-muted); margin: 6px 0 18px; }
+  .fmt { display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .fmt.on { border-color: var(--accent); background: var(--accent-soft); }
+  .fic { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; flex: none; }
+  .fic ion-icon { font-size: 18px; }
+  .ft { flex: 1; min-width: 0; }
+  .ft b { display: block; font-size: 15px; font-weight: 700; }
+  .ft span { display: block; font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chk { width: 20px; height: 20px; border-radius: 10px; border: 1.5px solid var(--line-strong); display: grid; place-items: center; flex: none; }
+  .fmt.on .chk { background: var(--accent); border-color: var(--accent); }
+  .chk ion-icon { font-size: 12px; color: #fff; }
+  .actions { display: flex; gap: 10px; margin-top: auto; padding: 14px 0 12px; }
+  .actions div { flex: 1; text-align: center; padding: 14px 0; border-radius: 12px; font-size: 15px; font-weight: 700; }
+  .cancel { background: var(--muted); }
+  .go { background: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+  <div class="headline">Five script <em>formats</em></div>
+
+  <div class="phone"><div class="screen"><div class="ui">
+    <div class="punch"></div>
+    <div class="statusbar"><span>9:41</span><span class="sys"><ion-icon name="wifi"></ion-icon><ion-icon name="cellular"></ion-icon><ion-icon name="battery-full"></ion-icon></span></div>
+
+    <div class="appheader">
+      <div class="hbtn soft"><ion-icon name="chevron-back"></ion-icon></div>
+      <div class="titles"><div class="t">New Script</div></div>
+    </div>
+
+    <div class="body">
+      <div class="steps">
+        <div class="step on"><b>1</b>Format</div>
+        <div class="step"><b>2</b>Details</div>
+      </div>
+      <h2>Choose a Format</h2>
+      <p class="msg">Every format has its own elements, editor layout and exports. Pick one to continue.</p>
+
+      <div class="fmt on">
+        <div class="fic" style="background:var(--film-bg)"><ion-icon name="document-text-outline" style="color:var(--film-fg)"></ion-icon></div>
+        <div class="ft"><b>Film</b><span>Standard screenplay for movies</span></div>
+        <div class="chk"><ion-icon name="checkmark"></ion-icon></div>
+      </div>
+      <div class="fmt">
+        <div class="fic" style="background:var(--tv-bg)"><ion-icon name="tv-outline" style="color:var(--tv-fg)"></ion-icon></div>
+        <div class="ft"><b>TV Multi-Cam</b><span>Sitcom with acts and sets</span></div>
+        <div class="chk"></div>
+      </div>
+      <div class="fmt">
+        <div class="fic" style="background:var(--av-bg)"><ion-icon name="albums-outline" style="color:var(--av-fg)"></ion-icon></div>
+        <div class="ft"><b>AV Two-Column</b><span>Video and audio side by side</span></div>
+        <div class="chk"></div>
+      </div>
+      <div class="fmt">
+        <div class="fic" style="background:var(--stage-bg)"><ion-icon name="ticket-outline" style="color:var(--stage-fg)"></ion-icon></div>
+        <div class="ft"><b>Stage Play</b><span>Acts, scenes and stage directions</span></div>
+        <div class="chk"></div>
+      </div>
+      <div class="fmt">
+        <div class="fic" style="background:var(--audio-bg)"><ion-icon name="mic-outline" style="color:var(--audio-fg)"></ion-icon></div>
+        <div class="ft"><b>Audio / Podcast</b><span>Speakers, sound and music cues</span></div>
+        <div class="chk"></div>
+      </div>
+
+      <div class="actions"><div class="cancel">Cancel</div><div class="go">Continue</div></div>
+    </div>
+    <div class="gesture"><span></span></div>
+  </div></div></div>
+</body>
+</html>

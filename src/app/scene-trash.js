@@ -1,7 +1,7 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
@@ -10,12 +10,15 @@ import { EmptyState } from '../components/EmptyState';
 import { getScript, TRASH_RETENTION } from '../db/scripts';
 import { getScriptFormat } from '../format/scriptFormats';
 import { deleteSceneFromTrashForever, listSceneTrash, purgeExpiredSceneTrash, restoreSceneFromTrash } from '../db/scenes';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import { daysRemaining, formatDay, relativeTime } from '../utils/datetime';
 
 const CONTENT_MAX_WIDTH = 560;
 
 export default function SceneTrashScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const db = useSQLiteContext();
   const { script } = useLocalSearchParams();
   const scriptId = typeof script === 'string' ? script : '';
@@ -51,8 +54,16 @@ export default function SceneTrashScreen() {
     if (busyId) return;
     setBusyId(id);
     try {
-      await restoreSceneFromTrash(db, id);
+      const restored = await restoreSceneFromTrash(db, id);
+      if (!restored) {
+        Alert.alert(
+          `Could not restore the ${nounLower}`,
+          `Its script no longer exists, or the saved ${nounLower} could not be read.`
+        );
+      }
       await refresh();
+    } catch (e) {
+      Alert.alert(`Could not restore the ${nounLower}`, e?.message || 'Something went wrong.');
     } finally {
       setBusyId(null);
     }
@@ -155,10 +166,11 @@ export default function SceneTrashScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
   safe: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
   },
   list: {
     padding: spacing.md,
@@ -169,7 +181,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
     paddingVertical: spacing.sm + 2,
     paddingHorizontal: spacing.md,
@@ -179,59 +191,59 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     lineHeight: 18,
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.sm + 2,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
   },
   daysChip: {
     alignSelf: 'flex-start',
     marginTop: spacing.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
   daysChipUrgent: {
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: c.dangerSoft,
   },
   kicker: {
     marginBottom: 4,
     fontSize: 11,
     fontWeight: '800',
-    color: colors.inkMuted,
+    color: c.inkMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
   },
   days: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   daysUrgent: {
-    color: colors.danger,
+    color: c.danger,
   },
   cardTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: colors.ink,
+    color: c.ink,
     lineHeight: 22,
   },
   cardHeading: {
     fontFamily: 'CourierPrime-Bold',
     fontSize: 12,
-    color: colors.inkMuted,
+    color: c.inkMuted,
     textTransform: 'uppercase',
     marginTop: 2,
   },
   cardMeta: {
     fontSize: 12,
-    color: colors.inkMuted,
+    color: c.inkMuted,
     marginTop: 6,
   },
   cardActions: {
@@ -240,20 +252,24 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: c.line,
   },
   btn: {
     flex: 1,
     alignItems: 'center',
     borderRadius: radius.md,
     paddingVertical: 10,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   btnPressed: { opacity: 0.7 },
   btnDisabled: { opacity: 0.5 },
   btnText: {
-    color: colors.ink,
+    color: c.ink,
     fontWeight: '700',
     fontSize: 13,
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

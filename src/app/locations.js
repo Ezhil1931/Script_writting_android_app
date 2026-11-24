@@ -24,11 +24,14 @@ import { getScript } from '../db/scripts';
 import { getAllSceneMetadataForScript } from '../db/sceneMetadata';
 import { formatLook } from '../format/formatTheme';
 import { getScriptFormat } from '../format/scriptFormats';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
 
 export default function LocationsScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { script: scriptId } = useLocalSearchParams();
@@ -211,8 +214,9 @@ export default function LocationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
+  safe: { flex: 1, backgroundColor: c.background },
   loading: { marginTop: spacing.xl },
   list: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, paddingTop: spacing.sm },
   // Soft info banner, as wide as the cards below it.
@@ -220,7 +224,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
     paddingVertical: spacing.sm + 2,
     paddingHorizontal: spacing.md,
@@ -230,16 +234,16 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     lineHeight: 18,
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   // Card
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
     marginBottom: spacing.md,
     padding: spacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -251,46 +255,46 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
+    backgroundColor: c.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   titleBlock: { flex: 1, gap: 4 },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: c.ink },
   badgePill: {
     alignSelf: 'flex-start',
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
   },
-  badgePillText: { fontSize: 11, fontWeight: '600', color: colors.inkMuted },
+  badgePillText: { fontSize: 11, fontWeight: '600', color: c.inkMuted },
   actionBtns: { flexDirection: 'row', gap: spacing.xs, alignItems: 'center' },
   circleBtn: {
     width: 34, height: 34,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     alignItems: 'center', justifyContent: 'center',
   },
-  circleBtnDanger: { backgroundColor: colors.dangerSoft },
+  circleBtnDanger: { backgroundColor: c.dangerSoft },
   circleBtnPressed: { opacity: 0.6 },
-  noteText: { fontSize: 14, color: colors.ink, lineHeight: 20, marginBottom: spacing.sm },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: spacing.sm },
-  usageText: { fontSize: 11, fontWeight: '800', color: colors.inkMuted, marginBottom: spacing.sm, textTransform: 'uppercase', letterSpacing: 0.8 },
+  noteText: { fontSize: 14, color: c.ink, lineHeight: 20, marginBottom: spacing.sm },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginVertical: spacing.sm },
+  usageText: { fontSize: 11, fontWeight: '800', color: c.inkMuted, marginBottom: spacing.sm, textTransform: 'uppercase', letterSpacing: 0.8 },
   pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   scenePill: {
-    backgroundColor: colors.accentSoft,
+    backgroundColor: c.accentSoft,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 5,
   },
   scenePillPressed: { opacity: 0.7 },
-  scenePillText: { fontSize: 12, color: colors.accentDeep, fontWeight: '600' },
+  scenePillText: { fontSize: 12, color: c.accentDeep, fontWeight: '600' },
   footer: {
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: c.line,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.md,
     alignItems: 'center',
@@ -301,18 +305,18 @@ const styles = StyleSheet.create({
     minWidth: 220,
   },
   fab: {
-    backgroundColor: colors.ink,
+    backgroundColor: c.ink,
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  fabText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
+  fabText: { color: c.surface, fontSize: 15, fontWeight: '700' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.scrim },
   sheetAnchor: { flex: 1, justifyContent: 'flex-end' },
   formScroll: { flexShrink: 1 },
   formContent: { flexGrow: 1, paddingBottom: spacing.sm },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     paddingTop: spacing.lg,
@@ -325,25 +329,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: spacing.md,
   },
-  sheetTitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  sheetTitle: { fontSize: 18, fontWeight: '700', color: c.ink },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { fontSize: 12, fontWeight: '600', color: colors.inkMuted, marginTop: spacing.md, marginBottom: 6 },
+  label: { fontSize: 12, fontWeight: '600', color: c.inkMuted, marginTop: spacing.md, marginBottom: 6 },
   input: {
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
     fontSize: 15,
-    color: colors.ink,
+    color: c.ink,
   },
   multiline: { minHeight: 72, textAlignVertical: 'top' },
   segmentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -351,30 +355,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
     paddingVertical: 8,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
   },
-  segmentSelected: { backgroundColor: colors.ink, borderColor: colors.ink },
-  segmentText: { fontSize: 13, color: colors.inkMuted },
-  segmentTextSelected: { color: colors.surface, fontWeight: '600' },
+  segmentSelected: { backgroundColor: c.ink, borderColor: c.ink },
+  segmentText: { fontSize: 13, color: c.inkMuted },
+  segmentTextSelected: { color: c.surface, fontWeight: '600' },
   sheetActions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   cancelBtn: {
     flex: 1,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
     paddingVertical: 12,
     alignItems: 'center',
   },
-  cancelText: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  cancelText: { fontSize: 15, fontWeight: '600', color: c.ink },
   saveBtn: {
     flex: 1,
-    backgroundColor: colors.ink,
+    backgroundColor: c.ink,
     borderRadius: radius.pill,
     paddingVertical: 12,
     alignItems: 'center',
   },
   saveBtnDisabled: { opacity: 0.4 },
-  saveText: { fontSize: 15, fontWeight: '700', color: colors.surface },
+  saveText: { fontSize: 15, fontWeight: '700', color: c.surface },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

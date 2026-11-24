@@ -46,12 +46,21 @@ export function moveSceneGroup(blocks, headingId, toIndex, headingKey = ELEMENTS
   return [...rest.slice(0, insertAt), ...group, ...rest.slice(insertAt)];
 }
 
+// Each trash entry gets its own id. (It used to be the scene heading's block
+// id, but a .keyscript copy of a script keeps the same block ids, and the
+// same scene can be deleted again after a restore — so the second delete hit
+// the unique id and failed with "Could not delete the scene".) The heading id
+// itself is kept inside the stored blocks.
+function newTrashId() {
+  return `trash_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e9).toString(36)}`;
+}
+
 export async function addSceneToTrash(db, { scriptId, group, headingId, position, deletedAt = Date.now() }) {
   const headingBlock = group[0] || {};
   await db.runAsync(
     `INSERT INTO scene_trash (id, scriptId, blocks, name, heading, position, deletedAt)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    headingId,
+    newTrashId(),
     scriptId,
     JSON.stringify(serialiseBlocks(group)),
     headingBlock.name || '',
@@ -61,21 +70,46 @@ export async function addSceneToTrash(db, { scriptId, group, headingId, position
   );
 }
 
+// The script's writing format, so trashed blocks are read back with that
+// format's rules (not film's) — Audio sections, AV columns, etc.
+async function scriptFormatOf(db, scriptId) {
+  const row = await db.getFirstAsync(`SELECT format FROM scripts WHERE id = ?`, scriptId);
+  return row?.format;
+}
+
 export async function listSceneTrash(db, scriptId) {
   const rows = await db.getAllAsync(
     `SELECT * FROM scene_trash WHERE scriptId = ? ORDER BY deletedAt DESC`,
     scriptId
   );
-  return rows.map((row) => ({
-    id: row.id,
-    scriptId: row.scriptId,
-    name: row.name,
-    heading: row.heading,
-    position: row.position,
-    deletedAt: row.deletedAt,
-    headingBlockId: row.id,
-    blocks: parseBlocks(JSON.parse(row.blocks || '[]')),
-  }));
+  const format = await scriptFormatOf(db, scriptId);
+  return rows.map((row) => {
+    const blocks = parseBlocks(JSON.parse(row.blocks || '[]'), format);
+    return {
+      id: row.id,
+      scriptId: row.scriptId,
+      name: row.name,
+      heading: row.heading,
+      position: row.position,
+      deletedAt: row.deletedAt,
+      headingBlockId: blocks[0]?.id ?? row.id,
+      blocks,
+    };
+  });
+}
+
+// Move a scene to the trash and remove it from its script as ONE transaction:
+// if either write fails, neither happens, so a scene can never end up both in
+// the trash and still in the script (or gone from both).
+export async function trashScene(db, { scriptId, content, headingId, position, headingKey }) {
+  const r = sceneRange(content, headingId, headingKey);
+  if (!r) return false;
+  const group = content.slice(r.start, r.end);
+  await db.withTransactionAsync(async () => {
+    await addSceneToTrash(db, { scriptId, group, headingId, position });
+    await updateScriptBlocks(db, scriptId, removeSceneRange(content, headingId, headingKey));
+  });
+  return true;
 }
 
 // Bring a trashed scene back into its screenplay at the position it was deleted
@@ -86,7 +120,7 @@ export async function restoreSceneFromTrash(db, id) {
   if (!row) return false;
   const script = await getScript(db, row.scriptId);
   if (!script) return false;
-  const group = parseBlocks(JSON.parse(row.blocks || '[]'));
+  const group = parseBlocks(JSON.parse(row.blocks || '[]'), script.format);
   const headingKey = getScriptFormat(script.format).headingKey;
   if (!group.length || group[0].type !== headingKey) return false;
   const blocks = script.content;
@@ -95,8 +129,12 @@ export async function restoreSceneFromTrash(db, id) {
     return count;
   }, 0);
   const position = Math.max(0, Math.min(Number(row.position) || 0, restHeadings));
-  await updateScriptBlocks(db, row.scriptId, insertSceneGroup(blocks, group, position, headingKey));
-  await db.runAsync(`DELETE FROM scene_trash WHERE id = ?`, id);
+  // One transaction: the scene is either back in the script AND out of the
+  // trash, or nothing changed (no duplicate on a later restore).
+  await db.withTransactionAsync(async () => {
+    await updateScriptBlocks(db, row.scriptId, insertSceneGroup(blocks, group, position, headingKey));
+    await db.runAsync(`DELETE FROM scene_trash WHERE id = ?`, id);
+  });
   return true;
 }
 

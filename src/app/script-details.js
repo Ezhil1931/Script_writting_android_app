@@ -1,10 +1,12 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
+import { ShimmerBar, ShimmerCard } from '../components/Shimmer';
+import { formatDateTime, relativeTimeLong } from '../utils/datetime';
 import { getScript } from '../db/scripts';
 import { castStats, cueList, formatDuration, runningTime } from '../format/formatStats';
 import { formatLook } from '../format/formatTheme';
@@ -86,6 +88,29 @@ export default function ScriptDetailsScreen() {
               />
             </View>
 
+            {/* When the script was created and last edited */}
+            <View style={styles.infoCard}>
+              <InfoRow
+                styles={styles}
+                icon="calendar-outline"
+                color={look.fg}
+                label="Created"
+                value={formatDateTime(script.createdAt) || '—'}
+              />
+              <View style={styles.infoDivider} />
+              <InfoRow
+                styles={styles}
+                icon="create-outline"
+                color={look.fg}
+                label="Last edited"
+                value={
+                  script.updatedAt
+                    ? `${formatDateTime(script.updatedAt)} · ${relativeTimeLong(script.updatedAt)}`
+                    : '—'
+                }
+              />
+            </View>
+
             {/* Running time per scene / section */}
             {data.time ? (
               <Card look={look} styles={styles} icon="time-outline" title="Running time" note="Estimated at 150 words a minute">
@@ -129,10 +154,12 @@ export default function ScriptDetailsScreen() {
                         <View style={[styles.barFill, { backgroundColor: look.fg, width: `${Math.max(3, (c.words / maxWords) * 100)}%` }]} />
                       </View>
                       {c.scenes.length > 0 ? (
-                        <Text style={styles.barSub} numberOfLines={2}>
-                          {data.noun}
-                          {c.scenes.length === 1 ? '' : 's'} {c.scenes.join(', ')}
-                        </Text>
+                        <SceneNumbers
+                          styles={styles}
+                          noun={data.noun}
+                          scenes={c.scenes}
+                          color={look.fg}
+                        />
                       ) : null}
                     </View>
                   ))
@@ -167,9 +194,94 @@ export default function ScriptDetailsScreen() {
               </Card>
             ) : null}
           </View>
-        ) : null}
+        ) : (
+          <DetailsSkeleton styles={styles} />
+        )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// The scenes a character appears in. A long list (big scripts) shows only the
+// first few numbers, with a "Show all" toggle that opens the rest in place.
+const SCENES_SHOWN = 12;
+function SceneNumbers({ styles, noun, scenes, color }) {
+  const [open, setOpen] = useState(false);
+  const long = scenes.length > SCENES_SHOWN;
+  const shown = long && !open ? scenes.slice(0, SCENES_SHOWN) : scenes;
+  const hidden = scenes.length - SCENES_SHOWN;
+  return (
+    <View>
+      <Text style={styles.barSub}>
+        {noun}
+        {scenes.length === 1 ? '' : 's'} {shown.join(', ')}
+        {long && !open ? ' …' : ''}
+      </Text>
+      {long ? (
+        <Pressable
+          onPress={() => setOpen((v) => !v)}
+          hitSlop={8}
+          style={styles.moreBtn}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+        >
+          <Text style={[styles.moreText, { color }]}>
+            {open ? 'Show less' : `Show all ${scenes.length} (${hidden} more)`}
+          </Text>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={color} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function InfoRow({ styles, icon, color, label, value }) {
+  return (
+    <View style={styles.infoRow}>
+      <Ionicons name={icon} size={18} color={color} />
+      <View style={styles.infoBody}>
+        <Text style={styles.infoLabel}>{label}</Text>
+        <Text style={styles.infoValue}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+// Shimmer in the shape of this page (four number tiles, the dates card and a
+// list card) while the script is read and counted.
+function DetailsSkeleton({ styles }) {
+  return (
+    <View style={styles.column} accessibilityRole="progressbar" accessibilityLabel="Loading script details">
+      <View style={styles.tiles}>
+        {[0, 1, 2, 3].map((i) => (
+          <ShimmerCard key={i} style={styles.skeletonTile}>
+            <ShimmerBar width={18} height={18} round />
+            <ShimmerBar width="45%" height={24} style={styles.skeletonGap} />
+            <ShimmerBar width="60%" height={10} style={styles.skeletonGap} />
+          </ShimmerCard>
+        ))}
+      </View>
+      <ShimmerCard style={styles.skeletonCard}>
+        {[0, 1].map((i) => (
+          <View key={i} style={[styles.infoRow, i > 0 && styles.skeletonGapLg]}>
+            <ShimmerBar width={18} height={18} round />
+            <View style={styles.infoBody}>
+              <ShimmerBar width="25%" height={9} />
+              <ShimmerBar width="65%" height={12} style={styles.skeletonGap} />
+            </View>
+          </View>
+        ))}
+      </ShimmerCard>
+      <ShimmerCard style={styles.skeletonCard}>
+        <ShimmerBar width="35%" height={12} />
+        {['80%', '60%', '72%', '50%'].map((w, i) => (
+          <View key={i} style={styles.skeletonGapLg}>
+            <ShimmerBar width={w} height={11} />
+            <ShimmerBar width="100%" height={6} round style={styles.skeletonGap} />
+          </View>
+        ))}
+      </ShimmerCard>
+    </View>
   );
 }
 
@@ -245,5 +357,32 @@ function useStyles() {
     cueTagText: { fontSize: 10, fontWeight: '800', color: c.accentDeep, letterSpacing: 0.4 },
     cueBody: { flex: 1, gap: 2 },
     cueText: { fontSize: 14, color: c.ink, lineHeight: 20 },
+    moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 4 },
+    moreText: { fontSize: 12, fontWeight: '700' },
+    // Created / last edited card.
+    infoCard: {
+      backgroundColor: c.surface,
+      borderRadius: radius.lg,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
+      borderWidth: 1,
+      borderColor: c.line,
+    },
+    infoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    infoBody: { flex: 1, gap: 2 },
+    infoLabel: { fontSize: 12, fontWeight: '600', color: c.inkMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
+    infoValue: { fontSize: 14, fontWeight: '600', color: c.ink },
+    infoDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginVertical: spacing.md },
+    // Shimmer placeholders (same boxes as the real tiles and cards).
+    skeletonTile: {
+      flexGrow: 1,
+      flexBasis: '47%',
+      borderRadius: radius.lg,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
+    },
+    skeletonCard: { borderRadius: radius.lg, padding: spacing.lg },
+    skeletonGap: { marginTop: 8 },
+    skeletonGapLg: { marginTop: spacing.md },
   }));
 }

@@ -8,6 +8,7 @@ import { AndroidSoftInputModes, KeyboardController } from 'react-native-keyboard
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
+import { HomeListSkeleton } from '../components/HomeListSkeleton';
 import { NavDrawer } from '../components/NavDrawer';
 
 import { ScriptCard } from '../components/ScriptCard';
@@ -15,14 +16,20 @@ import { ScriptInfoSheet } from '../components/ScriptInfoSheet';
 import { moveScriptToTrash, updateScriptMeta } from '../db/scripts';
 import { useOnboarding } from '../hooks/useOnboarding';
 import { useScripts } from '../hooks/useScripts';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import { OnboardingFlow } from '../components/OnboardingFlow';
+// HOME NATIVE AD — remove these imports (and the marked lines) to take the ad out.
+import { HOME_AD_INDEX, HomeNativeAd, canShowHomeAd, useHomeNativeAd, withHomeAd } from '../components/HomeNativeAd';
+import { requestHomeNativeAd } from '../services/nativeAdService';
 
 const CONTENT_MAX_WIDTH = 560;
 
 export default function HomeScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const db = useSQLiteContext();
-  const { scripts, loading, search, setSearch, reload } = useScripts();
+  const { scripts, loading, loaded, search, setSearch, reload } = useScripts();
   const [refreshing, setRefreshing] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [trashTarget, setTrashTarget] = useState(null);
@@ -77,6 +84,35 @@ export default function HomeScreen() {
     else KeyboardController.setInputMode(AndroidSoftInputModes.SOFT_INPUT_ADJUST_NOTHING);
   }, [editingScript]);
 
+  // HOME NATIVE AD — ad requests come ONLY from explicit user actions:
+  //   * a Home visit (first app open, or returning from another screen):
+  //     at most ONE request per visit, made once the list can show the ad
+  //     (2+ scripts, so index 2 exists);
+  //   * pull-to-refresh (see onRefresh below).
+  // The service applies the 60-second cooldown, so an early return or refresh
+  // simply keeps the current ad. No timers, no polling.
+  const homeAd = useHomeNativeAd();
+  const adEligible = scripts.length >= HOME_AD_INDEX && canShowHomeAd();
+  const adVisitPendingRef = useRef(false);
+  // A new visit starts on every focus (first open or return) and ends on blur.
+  useFocusEffect(
+    useCallback(() => {
+      adVisitPendingRef.current = true;
+      return () => {
+        adVisitPendingRef.current = false;
+      };
+    }, [])
+  );
+  // Spend this visit's single request as soon as the ad can be shown (on the
+  // first open the script list finishes loading a moment after focus).
+  useFocusEffect(
+    useCallback(() => {
+      if (!adEligible || !adVisitPendingRef.current) return;
+      adVisitPendingRef.current = false;
+      requestHomeNativeAd();
+    }, [adEligible])
+  );
+
   const toggleExpanded =useCallback((id) => {
     setExpandedId((prev) => (prev === id ? null : id));
   }, []);
@@ -130,9 +166,10 @@ export default function HomeScreen() {
         onRequestClose={() => setMenuVisible(false)}
         title="Key Scripts"
         brand
+        showThemeToggle
         subtitle="Screenwriting on the go"
         items={[
-          { key: 'import', icon: 'download-outline', label: 'Import script', onPress: () => router.push('/import-pick') },
+          { key: 'import', icon: 'download-outline', label: 'Import script', hint: '.fdx or .keyscript', onPress: () => router.push('/import-pick') },
           { key: 'trash', icon: 'trash-outline', label: 'Trash', onPress: () => router.push('/trash') },
           { key: 'about', icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },
         ]}
@@ -168,7 +205,14 @@ export default function HomeScreen() {
         </View>
 
         <FlatList
-          data={searchResults()}
+          // HOME NATIVE AD — one ad card, always at index 2 (the 3rd item).
+          // Only once an ad has loaded, only with 2+ scripts, never inside
+          // search results.
+          data={
+            !search.trim() && canShowHomeAd() && homeAd
+              ? withHomeAd(searchResults())
+              : searchResults()
+          }
           keyExtractor={(item) => item.id}
           contentContainerStyle={[
             styles.list,
@@ -180,10 +224,14 @@ export default function HomeScreen() {
             setRefreshing(true);
             await reload();
             setRefreshing(false);
+            // HOME NATIVE AD — pull-to-refresh is an explicit user action
+            // (still subject to the 60-second cooldown).
+            if (adEligible) requestHomeNativeAd();
           }}
           refreshing={refreshing}
           ListEmptyComponent={
-            loading ? null : (
+            // First read of the list: shimmer cards instead of a blank screen.
+            !loaded ? <HomeListSkeleton /> : loading ? null : (
               <EmptyState
                 icon="✎"
                 title={search ? 'No matching scripts' : 'No scripts yet'}
@@ -195,7 +243,7 @@ export default function HomeScreen() {
               />
             )
           }
-          renderItem={({ item }) => (
+          renderItem={({ item }) => item.__homeAd ? <HomeNativeAd /> /* HOME NATIVE AD */ : (
             <ScriptCard
               script={item}
               expanded={expandedId === item.id}
@@ -254,8 +302,9 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
+  safe: { flex: 1, backgroundColor: c.background },
   flex: { flex: 1 },
   menuBtn: {
     width: 40,
@@ -263,7 +312,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   searchWrap: {
     alignSelf: 'center',
@@ -271,15 +320,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   search: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.md,
     paddingLeft: spacing.md,
     paddingRight: 44,
     paddingVertical: 14,
     fontSize: 14,
-    color: colors.ink,
+    color: c.ink,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
   },
   searchClose: {
     position: 'absolute',
@@ -287,7 +336,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -296,9 +345,9 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   footer: {
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: c.line,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.md,
     alignItems: 'center',
@@ -309,10 +358,14 @@ const styles = StyleSheet.create({
     minWidth: 220,
   },
   fab: {
-    backgroundColor: colors.ink,
+    backgroundColor: c.ink,
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  fabText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
+  fabText: { color: c.surface, fontSize: 15, fontWeight: '700' },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

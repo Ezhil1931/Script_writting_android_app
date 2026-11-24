@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>00 Hero</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<script type="module" src="https://cdn.jsdelivr.net/npm/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
+<style>
+  /* Opening image of the store listing (in place of a video): who the app
+     is, one big real screen, and a glimpse of the rest of the app. */
+
+  /* brand block */
+  .brand { position: absolute; top: 84px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; }
+  .brand img { width: 132px; height: 132px; border-radius: 34px; background: #fff; padding: 10px;
+    box-shadow: 0 14px 34px rgba(70,25,15,0.18); }
+  .brand .name { margin-top: 26px; font-size: 92px; font-weight: 900; letter-spacing: -2.5px; line-height: 1; }
+  .brand .tag { margin-top: 14px; font-size: 40px; font-weight: 600; color: var(--ink-muted); letter-spacing: -0.5px; }
+  .brand .tag em { font-style: normal; color: var(--accent); font-weight: 800; }
+
+  /* the phone: same Android frame as the other images, a little more depth */
+  .phone.hero {
+    top: 300px;
+    transform: perspective(2800px) rotateY(-9deg) rotateX(4deg) rotateZ(-1deg) scale(0.8);
+    box-shadow:
+      inset 0 0 0 2px #2d2d2d,
+      30px 40px 70px rgba(70, 25, 15, 0.24),
+      70px 100px 140px rgba(70, 25, 15, 0.20);
+  }
+  .panelwrap { flex: none; padding: 10px 12px 0; }
+  .panel { display: flex; justify-content: space-between; align-items: center; padding: 11px 20px; }
+  .panel b { font-size: 13px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .panel span { color: var(--ink-muted); font-size: 14px; }
+  .savedot { width: 10px; height: 10px; border-radius: 5px; background: var(--success); margin: 0 4px; }
+  .toolbar .tbtn:first-child { margin-left: -128px; }
+
+  /* real app pieces peeking out (scaled from phone size) */
+  .piece { position: absolute; z-index: 5; border-radius: 36px; overflow: hidden;
+    box-shadow: 0 18px 40px rgba(70,25,15,0.20), 0 46px 90px rgba(70,25,15,0.16); }
+  .piece .in { transform-origin: 0 0; }
+
+  /* Scene Breakdown card (being dragged) */
+  .pc-scene { left: 40px; top: 1318px; width: 640px; height: 154px; transform: rotate(-3deg); border-radius: 38px; }
+  .pc-scene .in { width: 320px; transform: scale(2); }
+  .scene { height: 77px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 19px; }
+  .num { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--film-bg); color: var(--film-fg); font-weight: 800; font-size: 15px; flex: none; }
+  .sb { flex: 1; min-width: 0; margin-left: 4px; }
+  .sb b { display: block; font-size: 15px; font-weight: 700; }
+  .sb span { display: block; font-family: "Courier Prime", monospace; font-weight: 700; font-size: 12px; line-height: 16px; color: var(--ink-muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grip { font-size: 20px; color: var(--ink-faint); flex: none; }
+
+  /* Export: PDF option */
+  .pc-export { right: 36px; top: 1490px; width: 600px; height: 136px; transform: rotate(2.5deg); background: var(--surface); }
+  .pc-export .in { width: 300px; transform: scale(2); padding: 6px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 10px 8px; border-radius: 12px; border: 1px solid var(--accent); background: var(--accent-soft); }
+  .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .ic ion-icon { font-size: 17px; color: #fff; }
+  .rb { flex: 1; min-width: 0; }
+  .rb b { display: block; font-size: 13px; font-weight: 700; color: var(--accent-deep); }
+  .rb span { display: block; font-size: 11px; color: var(--ink-muted); margin-top: 1px; white-space: nowrap; }
+  .ext { font-size: 10px; font-weight: 600; color: var(--ink-faint); background: var(--muted); padding: 2px 5px; border-radius: 6px; }
+  .radio { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid var(--accent); display: grid; place-items: center; flex: none; }
+  .radio::after { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); }
+
+  /* the five formats, as the app's own format tags */
+  .formats { position: absolute; left: 0; right: 0; top: 1786px; display: flex; justify-content: center; gap: 14px; }
+  .fpill { display: flex; align-items: center; gap: 10px; border-radius: 999px; padding: 14px 22px; font-size: 27px; font-weight: 800; }
+  .fpill ion-icon { font-size: 30px; }
+</style>
+</head>
+<body>
+  <div class="brand">
+    <img src="../../assets/main_icon.png" alt="" />
+    <div class="name">Key Scripts</div>
+    <div class="tag">Screenwriting made <em>simple</em></div>
+  </div>
+
+  <div class="phone hero"><div class="screen"><div class="ui">
+    <div class="punch"></div>
+    <div class="statusbar"><span>9:41</span><span class="sys"><ion-icon name="wifi"></ion-icon><ion-icon name="cellular"></ion-icon><ion-icon name="battery-full"></ion-icon></span></div>
+
+    <div class="appheader">
+      <div class="hbtn soft"><ion-icon name="menu"></ion-icon></div>
+      <div class="titles"><div class="t">Last Train</div></div>
+      <div class="savedot"></div>
+      <div class="ibtn"><ion-icon name="arrow-undo"></ion-icon></div>
+      <div class="ibtn" style="opacity:.35"><ion-icon name="arrow-redo"></ion-icon></div>
+      <div class="ibtn"><ion-icon name="search"></ion-icon></div>
+      <div class="ibtn"><ion-icon name="share-outline"></ion-icon></div>
+    </div>
+
+    <div class="scenebar">
+      <span class="lbl">Scene 4 / 82</span>
+      <div class="btns">
+        <div class="ibtn"><ion-icon name="chevron-up"></ion-icon></div>
+        <div class="ibtn"><ion-icon name="chevron-down"></ion-icon></div>
+        <div class="div"></div>
+        <div class="ibtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z"/></svg></div>
+      </div>
+    </div>
+
+    <div class="panelwrap"><div class="card panel"><b>Characters</b><span>↓</span></div></div>
+
+    <div class="page">
+      <div class="sh">INT. TRAIN PLATFORM - NIGHT</div>
+      <div class="ac">Rain hammers the old station roof. A single bulb flickers above an empty bench.</div>
+      <div class="ch">MEERA</div>
+      <div class="pa">(quietly)</div>
+      <div class="di">You came back. After everything.</div>
+      <div class="ch">ARJUN</div>
+      <div class="di live">I never left. I was waiting for the right train.<span class="caret"></span></div>
+      <div class="ac">A whistle screams in the dark. Headlights cut through the rain.</div>
+      <div class="tr">CUT TO:</div>
+    </div>
+
+    <div class="toolbar">
+      <div class="tbtn"><ion-icon name="film-outline"></ion-icon>Scene Heading</div>
+      <div class="tbtn"><ion-icon name="play-forward-outline"></ion-icon>Action</div>
+      <div class="tbtn"><ion-icon name="person-outline"></ion-icon>Character</div>
+      <div class="tbtn on"><ion-icon name="chatbubble-outline"></ion-icon>Dialogue<i></i></div>
+      <div class="tbtn"><ion-icon name="chatbox-outline"></ion-icon>Parenthetical</div>
+    </div>
+    <div class="gesture"><span></span></div>
+  </div></div></div>
+
+  <!-- Scene Breakdown: a scene being dragged -->
+  <div class="piece pc-scene"><div class="in">
+    <div class="scene"><div class="num">4</div><div class="sb"><b>Platform goodbye</b><span>INT. TRAIN PLATFORM - NIGHT</span></div><ion-icon class="grip" name="reorder-two-outline"></ion-icon></div>
+  </div></div>
+
+  <!-- Export: PDF selected -->
+  <div class="piece pc-export"><div class="in">
+    <div class="row"><div class="ic"><ion-icon name="document-text"></ion-icon></div><div class="rb"><b>PDF</b><span>Portable Document Format</span></div><span class="ext">.pdf</span><div class="radio"></div></div>
+  </div></div>
+
+  <div class="formats">
+    <span class="fpill" style="background:var(--film-bg);color:var(--film-fg)"><ion-icon name="document-text-outline"></ion-icon>Film</span>
+    <span class="fpill" style="background:var(--tv-bg);color:var(--tv-fg)"><ion-icon name="tv-outline"></ion-icon>TV</span>
+    <span class="fpill" style="background:var(--stage-bg);color:var(--stage-fg)"><ion-icon name="ticket-outline"></ion-icon>Stage</span>
+    <span class="fpill" style="background:var(--av-bg);color:var(--av-fg)"><ion-icon name="albums-outline"></ion-icon>AV</span>
+    <span class="fpill" style="background:var(--audio-bg);color:var(--audio-fg)"><ion-icon name="mic-outline"></ion-icon>Podcast</span>
+  </div>
+</body>
+</html>

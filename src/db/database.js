@@ -4,12 +4,27 @@ export const DATABASE_NAME = 'scriptwriter.db';
 export const TRASH_RETENTION_DAYS = 10;
 export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
-const DATABASE_VERSION = 7;
+const DATABASE_VERSION = 8;
 
+// Each step records its new version as soon as it has finished, so a step
+// that completed is never run again — even if the app is closed or a later
+// step fails part-way. (Before, the version was written only at the very end:
+// an interrupted update re-ran an ALTER TABLE on every launch and failed with
+// "duplicate column", so the database never opened.) Column additions also
+// check first that the column is not there yet.
 export async function migrateDbIfNeeded(db) {
   const result = await db.getFirstAsync(`PRAGMA user_version`);
   let currentDbVersion = result?.user_version ?? 0;
   if (currentDbVersion >= DATABASE_VERSION) return;
+
+  const setVersion = async (version) => {
+    await db.execAsync(`PRAGMA user_version = ${version}`);
+    currentDbVersion = version;
+  };
+  const hasColumn = async (table, column) => {
+    const cols = await db.getAllAsync(`PRAGMA table_info(${table})`);
+    return cols.some((c) => c.name === column);
+  };
 
   if (currentDbVersion === 0) {
     await db.execAsync(`
@@ -27,7 +42,7 @@ CREATE TABLE IF NOT EXISTS scripts (
 CREATE INDEX IF NOT EXISTS idx_scripts_updated ON scripts (updatedAt);
 CREATE INDEX IF NOT EXISTS idx_scripts_deleted ON scripts (deletedAt);
 `);
-    currentDbVersion = 1;
+    await setVersion(1);
   }
 
   if (currentDbVersion === 1) {
@@ -43,7 +58,7 @@ CREATE TABLE IF NOT EXISTS scene_trash (
 );
 CREATE INDEX IF NOT EXISTS idx_scene_trash_script ON scene_trash (scriptId, deletedAt);
 `);
-    currentDbVersion = 2;
+    await setVersion(2);
   }
 
   if (currentDbVersion === 2) {
@@ -62,7 +77,7 @@ CREATE TABLE IF NOT EXISTS characters (
 );
 CREATE INDEX IF NOT EXISTS idx_characters_script ON characters (scriptId);
 `);
-    currentDbVersion = 3;
+    await setVersion(3);
   }
 
   if (currentDbVersion === 3) {
@@ -99,15 +114,15 @@ CREATE TABLE IF NOT EXISTS scene_metadata (
 );
 CREATE INDEX IF NOT EXISTS idx_scene_metadata_script ON scene_metadata (scriptId);
 `);
-    currentDbVersion = 4;
+    await setVersion(4);
   }
 
   if (currentDbVersion === 4) {
     // Add notes column to existing scene_metadata rows safely
-    await db.execAsync(`
-ALTER TABLE scene_metadata ADD COLUMN notes TEXT NOT NULL DEFAULT '';
-`);
-    currentDbVersion = 5;
+    if (!(await hasColumn('scene_metadata', 'notes'))) {
+      await db.execAsync(`ALTER TABLE scene_metadata ADD COLUMN notes TEXT NOT NULL DEFAULT '';`);
+    }
+    await setVersion(5);
   }
 
   if (currentDbVersion === 5) {
@@ -117,19 +132,33 @@ CREATE TABLE IF NOT EXISTS app_state (
   value TEXT NOT NULL DEFAULT ''
 );
 `);
-    currentDbVersion = 6;
+    await setVersion(6);
   }
 
   if (currentDbVersion === 6) {
     // Writing format chosen when the script is created. Existing scripts are
     // all film scripts, which is the column default.
-    await db.execAsync(`
-ALTER TABLE scripts ADD COLUMN format TEXT NOT NULL DEFAULT 'film';
-`);
-    currentDbVersion = 7;
+    if (!(await hasColumn('scripts', 'format'))) {
+      await db.execAsync(`ALTER TABLE scripts ADD COLUMN format TEXT NOT NULL DEFAULT 'film';`);
+    }
+    await setVersion(7);
   }
 
-  await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
+  if (currentDbVersion === 7) {
+    // Word and page counts saved with each script, so the Home list shows
+    // them without reading and parsing every script's full text. `statsAt` is
+    // the script's updatedAt the counts were made for (NULL = not counted yet).
+    if (!(await hasColumn('scripts', 'wordCount'))) {
+      await db.execAsync(`ALTER TABLE scripts ADD COLUMN wordCount INTEGER;`);
+    }
+    if (!(await hasColumn('scripts', 'pageCount'))) {
+      await db.execAsync(`ALTER TABLE scripts ADD COLUMN pageCount INTEGER;`);
+    }
+    if (!(await hasColumn('scripts', 'statsAt'))) {
+      await db.execAsync(`ALTER TABLE scripts ADD COLUMN statsAt INTEGER;`);
+    }
+    await setVersion(8);
+  }
 }
 
 export function openDatabase() {

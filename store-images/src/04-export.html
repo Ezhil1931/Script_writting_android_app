@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>04 Export scripts or scenes</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<script type="module" src="https://cdn.jsdelivr.net/npm/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
+<style>
+  .behind { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+  .scrim { position: absolute; inset: 0; background: rgba(24,22,18,0.5); z-index: 5; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top-left-radius: 20px; border-top-right-radius: 20px; padding: 8px 20px 10px; }
+  .handle { width: 32px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto 8px; }
+  .sh-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .sh-head b { font-size: 16px; font-weight: 700; }
+  .x { width: 30px; height: 30px; border-radius: 15px; background: var(--muted); display: grid; place-items: center; }
+  .x ion-icon { font-size: 18px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 10px 8px; border-radius: 12px; border: 0.6px solid var(--line); margin-bottom: 8px; }
+  .row.tall { padding: 14px 8px; }
+  .row.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); display: grid; place-items: center; flex: none; }
+  .ic ion-icon { font-size: 17px; color: var(--accent-deep); }
+  .row.sel .ic { background: var(--accent); } .row.sel .ic ion-icon { color: #fff; }
+  .rb { flex: 1; min-width: 0; }
+  .rb b { display: block; font-size: 13px; font-weight: 700; }
+  .row.sel .rb b { color: var(--accent-deep); }
+  .rb span { display: block; font-size: 11px; color: var(--ink-muted); margin-top: 1px; }
+  .ext { font-size: 10px; font-weight: 600; color: var(--ink-faint); background: var(--muted); padding: 2px 5px; border-radius: 6px; }
+  .radio { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid var(--line-strong); display: grid; place-items: center; flex: none; }
+  .row.sel .radio { border-color: var(--accent); }
+  .row.sel .radio::after { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); }
+  .divider { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; font-size: 11px; font-weight: 600; color: var(--ink-faint); }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .compact { display: flex; gap: 8px; margin-bottom: 12px; }
+  .compact div { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 12px 0; border-radius: 12px; border: 0.6px solid var(--line); font-size: 13px; font-weight: 600; }
+  .compact ion-icon { font-size: 16px; color: var(--accent-deep); }
+  .acts { display: flex; gap: 10px; }
+  .acts div { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 12px 0; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 700; }
+  .acts ion-icon { font-size: 17px; }
+  .save { background: var(--ink); } .share { background: var(--accent); }
+</style>
+</head>
+<body>
+  <div class="headline" style="font-size:72px;top:104px">Export scripts &amp; <em>scenes</em></div>
+
+  <div class="phone"><div class="screen"><div class="ui">
+    <div class="punch"></div>
+    <div class="statusbar"><span>9:41</span><span class="sys"><ion-icon name="wifi"></ion-icon><ion-icon name="cellular"></ion-icon><ion-icon name="battery-full"></ion-icon></span></div>
+
+    <div class="behind">
+      <div class="appheader">
+        <div class="hbtn soft"><ion-icon name="menu"></ion-icon></div>
+        <div class="titles"><div class="t">Last Train</div></div>
+        <div class="ibtn"><ion-icon name="arrow-undo"></ion-icon></div>
+        <div class="ibtn"><ion-icon name="search"></ion-icon></div>
+        <div class="ibtn"><ion-icon name="share-outline"></ion-icon></div>
+      </div>
+      <div class="page" style="margin-top:4px">
+        <div class="sh">INT. TRAIN PLATFORM - NIGHT</div>
+        <div class="ac">Rain hammers the old station roof. A single bulb flickers above an empty bench.</div>
+        <div class="ch">MEERA</div>
+        <div class="di">You came back. After everything.</div>
+        <div class="ch">ARJUN</div>
+        <div class="di">I never left.</div>
+      </div>
+      <div class="scrim"></div>
+
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="sh-head"><b>Export</b><div class="x"><ion-icon name="close"></ion-icon></div></div>
+        <div class="row sel"><div class="ic"><ion-icon name="document-text"></ion-icon></div><div class="rb"><b>PDF</b><span>Portable Document Format</span></div><span class="ext">.pdf</span><div class="radio"></div></div>
+        <div class="row"><div class="ic"><ion-icon name="code-slash"></ion-icon></div><div class="rb"><b>FDX</b><span>Final Draft XML</span></div><span class="ext">.fdx</span><div class="radio"></div></div>
+        <div class="row tall"><div class="ic"><ion-icon name="archive-outline"></ion-icon></div><div class="rb"><b>KEYSCRIPT</b><span>Include script, characters, locations &amp; props</span></div><span class="ext">.keyscript</span><div class="radio"></div></div>
+        <div class="row"><div class="ic"><ion-icon name="file-tray-full"></ion-icon></div><div class="rb"><b>FOUNTAIN</b><span>Plain-text screenplay format</span></div><span class="ext">.fountain</span><div class="radio"></div></div>
+        <div class="divider">More formats</div>
+        <div class="compact">
+          <div><ion-icon name="document"></ion-icon>DOCX</div>
+          <div><ion-icon name="text"></ion-icon>TXT</div>
+          <div><ion-icon name="globe-outline"></ion-icon>HTML</div>
+        </div>
+        <div class="acts">
+          <div class="save"><ion-icon name="download-outline"></ion-icon>Save</div>
+          <div class="share"><ion-icon name="share-social-outline"></ion-icon>Share</div>
+        </div>
+      </div>
+    </div>
+    <div class="gesture" style="background:var(--surface)"><span></span></div>
+  </div></div></div>
+</body>
+</html>

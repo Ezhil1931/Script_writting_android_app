@@ -303,14 +303,14 @@ function buildDocumentXml(script, blocks, formatId) {
   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   mc:Ignorable="w14 w15 wp14">
 <w:body>
+${titlePara}
+${authorPara}
+${bodyParas}
 <w:sectPr>
   <w:pgSz w:w="12240" w:h="15840"/>
   <w:pgMar w:top="${margins.top}" w:right="${margins.right}" w:bottom="${margins.bottom}" w:left="${margins.left}"
        w:header="720" w:footer="720" w:gutter="0"/>
 </w:sectPr>
-${titlePara}
-${authorPara}
-${bodyParas}
 </w:body>
 </w:document>`;
 }
@@ -332,92 +332,124 @@ function crc32(buf) {
     crc = table[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 }
+// Text -> UTF-8 bytes. Uses the engine's native encoder when available (fast,
+// no big temporary arrays). The fallback joins surrogate pairs into one
+// 4-byte character: encoding each half on its own (as before) turned every
+// emoji into invalid UTF-8, and Word then reported the file as corrupt.
 function str2bytes(s) {
-  const enc = [];
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s);
+  const out = new Uint8Array(s.length * 4);
+  let n = 0;
   for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
+    let c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const lo = s.charCodeAt(i + 1);
+      if (lo >= 0xdc00 && lo <= 0xdfff) {
+        c = 0x10000 + ((c - 0xd800) << 10) + (lo - 0xdc00);
+        i++;
+      }
+    }
     if (c < 0x80) {
-      enc.push(c);
+      out[n++] = c;
     }
     else if (c < 0x800) {
-      enc.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+      out[n++] = 0xc0 | (c >> 6);
+      out[n++] = 0x80 | (c & 0x3f);
+    }
+    else if (c < 0x10000) {
+      out[n++] = 0xe0 | (c >> 12);
+      out[n++] = 0x80 | ((c >> 6) & 0x3f);
+      out[n++] = 0x80 | (c & 0x3f);
     }
     else {
-      enc.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+      out[n++] = 0xf0 | (c >> 18);
+      out[n++] = 0x80 | ((c >> 12) & 0x3f);
+      out[n++] = 0x80 | ((c >> 6) & 0x3f);
+      out[n++] = 0x80 | (c & 0x3f);
     }
   }
-  return new Uint8Array(enc);
+  return out.subarray(0, n);
 }
-function u16le(n) {
-  return [n & 0xff, (n >> 8) & 0xff];
-}
-function u32le(n) {
-  n = n >>> 0;
-  return [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >> 24) & 0xff];
-}
+// Stored (uncompressed) ZIP, written straight into ONE byte buffer. The old
+// version spread every file into plain number arrays and copied them several
+// times ([...nameBytes, ...data], .flat(), [...all]): a long script's
+// document.xml existed ~5 times in memory, which froze or crashed low-end
+// phones. The bytes produced are the same.
 function buildZip(entries) {
-  const localHeaders = [];
-  const centralDirs = [];
-  let offset = 0;
-  for (const entry of entries) {
+  const parts = entries.map((entry) => {
     const nameBytes = str2bytes(entry.name);
-    const data = entry.data;
-    const crc = crc32(data);
-    const local = [
-      0x50, 0x4b, 0x03, 0x04,
-      0x14, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      ...u32le(crc),
-      ...u32le(data.length),
-      ...u32le(data.length),
-      ...u16le(nameBytes.length),
-      0x00, 0x00,
-      ...nameBytes,
-      ...data,
-    ];
-    const central = [
-      0x50, 0x4b, 0x01, 0x02,
-      0x14, 0x00,
-      0x14, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      ...u32le(crc),
-      ...u32le(data.length),
-      ...u32le(data.length),
-      ...u16le(nameBytes.length),
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      0x00, 0x00,
-      ...u32le(offset),
-      ...nameBytes,
-    ];
-    offset += local.length;
-    localHeaders.push(local);
-    centralDirs.push(central);
+    return { nameBytes, data: entry.data, crc: crc32(entry.data) };
+  });
+  const LOCAL = 30;
+  const CENTRAL = 46;
+  const EOCD = 22;
+  let total = EOCD;
+  for (const p of parts) total += LOCAL + p.nameBytes.length + p.data.length + CENTRAL + p.nameBytes.length;
+  const out = new Uint8Array(total);
+  const view = new DataView(out.buffer);
+  let pos = 0;
+  const u16 = (n) => {
+    view.setUint16(pos, n, true);
+    pos += 2;
+  };
+  const u32 = (n) => {
+    view.setUint32(pos, n >>> 0, true);
+    pos += 4;
+  };
+  const bytes = (b) => {
+    out.set(b, pos);
+    pos += b.length;
+  };
+  // Local file headers + data.
+  for (const p of parts) {
+    p.offset = pos;
+    u32(0x04034b50);
+    u16(0x14); // version needed
+    u16(0); // flags
+    u16(0); // method: stored
+    u16(0); // time
+    u16(0); // date
+    u32(p.crc);
+    u32(p.data.length);
+    u32(p.data.length);
+    u16(p.nameBytes.length);
+    u16(0); // extra length
+    bytes(p.nameBytes);
+    bytes(p.data);
   }
-  const centralStart = offset;
-  const centralSize = centralDirs.reduce((s, d) => s + d.length, 0);
-  const eocd = [
-    0x50, 0x4b, 0x05, 0x06,
-    0x00, 0x00,
-    0x00, 0x00,
-    ...u16le(entries.length),
-    ...u16le(entries.length),
-    ...u32le(centralSize),
-    ...u32le(centralStart),
-    0x00, 0x00,
-  ];
-  const all = [...localHeaders.flat(), ...centralDirs.flat(), ...eocd];
-  return new Uint8Array(all);
+  // Central directory.
+  const centralStart = pos;
+  for (const p of parts) {
+    u32(0x02014b50);
+    u16(0x14); // version made by
+    u16(0x14); // version needed
+    u16(0); // flags
+    u16(0); // method
+    u16(0); // time
+    u16(0); // date
+    u32(p.crc);
+    u32(p.data.length);
+    u32(p.data.length);
+    u16(p.nameBytes.length);
+    u16(0); // extra
+    u16(0); // comment
+    u16(0); // disk
+    u16(0); // internal attrs
+    u32(0); // external attrs
+    u32(p.offset);
+    bytes(p.nameBytes);
+  }
+  const centralSize = pos - centralStart;
+  // End of central directory.
+  u32(0x06054b50);
+  u16(0);
+  u16(0);
+  u16(parts.length);
+  u16(parts.length);
+  u32(centralSize);
+  u32(centralStart);
+  u16(0);
+  return out;
 }
 const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">

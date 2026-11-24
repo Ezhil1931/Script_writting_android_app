@@ -3,8 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
-import { relativeTime } from '../utils/datetime';
-import { countWords, estimatePages } from '../models/screenplay';
+import { relativeTimeLong } from '../utils/datetime';
 import { formatShortLabel, getScriptFormat, hasScriptDetails, supportsBreakdown } from '../format/scriptFormats';
 import { formatLook } from '../format/formatTheme';
 
@@ -23,8 +22,11 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
     }).start();
   }, [expanded, progress]);
 
-  const words = countWords(script.content);
-  const pages = estimatePages(script.content, script.format);
+  // Whole-script counts come ready-made with the list (saved in the database
+  // and recounted only after the script is edited), so a card never parses
+  // the script text itself.
+  const words = script.words ?? 0;
+  const pages = script.pages ?? 0;
   const look = formatLook(colors, script.format);
   const hasBreakdown = supportsBreakdown(script.format);
   // Each format lists only the planning pages it actually uses.
@@ -57,7 +59,7 @@ export function ScriptCard({ script, expanded, onToggle, onOpen, onEdit, onChara
             {script.description || 'No description'}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {relativeTime(script.updatedAt)} · {words} words · {pages} page{pages === 1 ? '' : 's'}
+            {relativeTimeLong(script.updatedAt)} · {words} words · {pages} page{pages === 1 ? '' : 's'}
           </Text>
         </View>
         <Animated.View style={{
