@@ -1,6 +1,15 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   Alert,
   Animated,
@@ -14,9 +23,10 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import {
   KeyboardAwareScrollView,
+  KeyboardEvents,
   KeyboardStickyView,
   useKeyboardState,
 } from 'react-native-keyboard-controller';
@@ -35,7 +45,7 @@ import { formatLook } from '../../format/formatTheme';
 import { getScriptFormat, hasScriptDetails } from '../../format/scriptFormats';
 import { useHistory } from '../../hooks/useHistory';
 import { useScript } from '../../hooks/useScripts';
-import { updateScriptBlocks } from '../../db/scripts';
+import { getScript, updateScriptBlocks } from '../../db/scripts';
 import {
   applyCapitalization,
   buildSearchSegments,
@@ -46,51 +56,95 @@ import {
   isUppercaseElement,
   nextElementFor,
 } from '../../models/screenplay';
-import { colors, radius, spacing } from '../../theme/colors';
+import { radius, spacing } from '../../theme/colors';
+import { useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 
-const SAVE_DELAY = 500;
+// Autosave waits for a pause in typing. Saving serialises the whole script, so
+// a slightly longer pause keeps low-end phones from stuttering mid-sentence;
+// leaving the screen, backgrounding the app or closing the keyboard still
+// saves immediately (flushSave).
+const SAVE_DELAY = 1200;
+
+// Save status lives outside React state: the badge subscribes to it on its
+// own, so "saving" → "saved" no longer re-renders the whole editor twice per
+// save.
+function createSaveStatus() {
+  let state = 'idle'; // idle | saving | saved | error
+  const listeners = new Set();
+  return {
+    get: () => state,
+    set: (next) => {
+      if (next === state) return;
+      state = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe: (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+}
+
+const NO_KEYS = [];
+
+// Keeps the previous array when the new one has the same items, so components
+// fed by it do not re-render when nothing visible changed.
+function sameStrings(a, b) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
 const PAGE_MAX_WIDTH = 460;
 // Two-column (Video | Audio) scripts use the full phone width instead.
 const AV_PAGE_MAX_WIDTH = 900;
 const TOOLBAR_HEIGHT = 56;
 
-// Performance tuning for very large scripts. Only a window ("prefix") of the
-// blocks array is actually mounted at once: the editor starts with the first
-// RENDER_CHUNK blocks and mounts more on demand as the user scrolls toward the
-// bottom. PRELOAD_ROWS is how many rows before the end of the mounted window we
-// start loading the next batch, so the next lines are ready before they come
-// into view (no blank wall, no lag).
-const RENDER_CHUNK = 30;
-// Fewer rows are mounted for the very first paint; the rest of the first chunk
-// follows a moment later, so a long script opens without a stall.
+// Performance for very large scripts — the MOVING WINDOW. Only a window of
+// lines around where the writer is looking is mounted (at most WINDOW_MAX
+// rows). Lines above the window are replaced by one empty spacer of the same
+// height, lines below it are simply not drawn yet. Scrolling slides the window
+// WINDOW_STEP rows at a time; Top / End / scene / search jumps move it straight
+// to the target, so a 10,000-line script costs the same as a 300-line one.
+// The script data itself (save, undo, search, export) always stays complete.
+const WINDOW_MAX = 240;
+const WINDOW_STEP = 60;
+// Rows mounted by a far jump, and how many of them sit above the target.
+const JUMP_ROWS = 120;
+const JUMP_LEAD = 40;
+// Slide the window when the view is within this distance of its edge.
+const WINDOW_EDGE_PX = 1200;
+// Rows mounted for the very first paint, then the first full chunk.
 const RENDER_FIRST = 12;
-const PRELOAD_ROWS = 12;
-// Height estimate (px) for one not-yet-measured block, used only to give the
-// custom scrollbar a sensible total length for the parts of the script that
-// have not been laid out yet.
+const RENDER_CHUNK = 60;
+// Pause after typing before the character list is rebuilt from the script.
+const CHARACTERS_DELAY = 400;
+// Height (px) assumed for a line that has never been on screen, until the
+// average of the measured lines is known.
 const EST_ROW_HEIGHT = 30;
 
 // In scene-only mode the editor shows a single scene: its Scene Heading plus
 // everything up to the next Scene Heading. These helpers slice that scene out
 // and re-merge it back into the full screenplay so edits persist in place
 // without creating a separate copy or touching other scenes.
-function sliceScene(blocks, sceneId, headingKey = ELEMENTS.SCENE_HEADING) {
-  const start = blocks.findIndex((b) => b.id === sceneId);
-  if (start < 0) return blocks;
+// The scene starting at `start` (its heading index in the full script).
+function sliceScene(blocks, start, headingKey = ELEMENTS.SCENE_HEADING) {
   const end = blocks.findIndex(
     (b, i) => i > start && b.type === headingKey && b.text.trim()
   );
   return blocks.slice(start, end < 0 ? blocks.length : end);
 }
 
-function mergeScene(full, sceneId, sceneBlocks, headingKey = ELEMENTS.SCENE_HEADING) {
-  const start = full.findIndex((b) => b.id === sceneId);
-  if (start < 0) return full;
-  const end = full.findIndex(
-    (b, i) => i > start && b.type === headingKey && b.text.trim()
-  );
-  const next = end < 0 ? full.length : end;
-  return [...full.slice(0, start), ...sceneBlocks, ...full.slice(next)];
+// Writes the edited scene back over the range it occupied in the full script:
+// `sceneLen` blocks from index `start` (as sliced, then as last merged). The
+// range is tracked by position, not by finding the heading's id again — that
+// silently dropped every edit once the heading id was no longer there.
+// (Finding the end by "next heading" instead broke when the writer added a
+// heading inside the scene, duplicating the old tail.)
+function mergeScene(full, start, sceneBlocks, sceneLen) {
+  const from = Math.max(0, Math.min(start, full.length));
+  const next = Math.min(full.length, from + Math.max(0, sceneLen));
+  return [...full.slice(0, from), ...sceneBlocks, ...full.slice(next)];
 }
 
 export default function EditorScreen() {
@@ -101,6 +155,8 @@ export default function EditorScreen() {
   const { script, loading } = useScript(scriptId, { defer: 80 });
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useStyles();
   // The script's writing format decides the toolbar, Enter flow, typography and
   // which side panels apply. Film is the default until the script has loaded.
   const formatId = script?.format ?? 'film';
@@ -116,28 +172,50 @@ export default function EditorScreen() {
   const history = useHistory([]);
   const blocks = history.value;
 
-  // Per-screenplay unique character list, recomputed whenever blocks change
-  // so add/remove/rename automatically updates the list.
-  const characters = useMemo(() => extractCharacters(blocks), [blocks]);
+  // Per-screenplay unique character list. It scans the whole script, so it is
+  // refreshed shortly after typing pauses (immediately on first load) rather
+  // than on every keystroke, and keeps the same array while the names are
+  // unchanged — so the Characters / Scene Details panels do not re-render
+  // while the writer types.
+  const [characters, setCharacters] = useState([]);
+  const charactersReadyRef = useRef(false);
+  useEffect(() => {
+    const delay = charactersReadyRef.current ? CHARACTERS_DELAY : 0;
+    const t = setTimeout(() => {
+      charactersReadyRef.current = true;
+      const next = extractCharacters(blocks);
+      setCharacters((prev) => (sameStrings(prev, next) ? prev : next));
+    }, delay);
+    return () => clearTimeout(t);
+  }, [blocks]);
   // Bumped to close the Characters / Scene Breakdown cards (each keeps its own
   // open state, so opening one never re-renders the script).
   const [collapseSignal, setCollapseSignal] = useState(0);
 
   const [focusedIndex, setFocusedIndex] = useState(0);
-  // How many blocks are actually mounted in the editor. Starts with the first
-  // chunk and grows as the user scrolls near the bottom, so a huge script is
-  // rendered lazily while every feature that works on the full array (save,
-  // undo, characters, scene navigation, search) still sees all blocks.
-  const [renderCount, setRenderCount] = useState(RENDER_CHUNK);
+  // The moving window: rows [start, end) are mounted, `spacer` is the height
+  // standing in for the rows above `start`. Every feature that works on the
+  // full array (save, undo, characters, scene navigation, search) still sees
+  // all blocks.
+  const [win, setWin] = useState({ start: 0, end: RENDER_FIRST, spacer: 0 });
+  // Light lines: only the line being edited is a real text field; every
+  // other line is drawn as plain text (much lighter) until it is tapped.
+  // `keepInputId` keeps the previous field alive until the new one has the
+  // focus, so the keyboard never closes and re-opens between lines.
+  const [inputId, setInputId] = useState(null);
+  const [keepInputId, setKeepInputId] = useState(null);
+  // Top/End button direction: true = "go to top", false = "go to end".
+  const [showTop, setShowTop] = useState(false);
+  const showTopRef = useRef(false);
   // True once the script's blocks have been loaded from the database and put
   // into the store. Until then the editing area shows a loading state instead
   // of the ("Tap here and start typing…") empty state, which only makes sense
   // for a genuinely empty script.
   const [loaded, setLoaded] = useState(false);
-  // Scene viewed via the Up/Down arrows. Kept separate from focus so jumping
-  // between scenes never moves the cursor; cleared once a block is focused.
-  const [navSceneId, setNavSceneId] = useState(null);
-  const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
+  // Position (in the heading list) of the scene at the top of the screen;
+  // -1 = above the first heading. Drives the scene buttons and their label.
+  const [scenePos, setScenePos] = useState(-1);
+  const [saveStatus] = useState(createSaveStatus);
   const [exporting, setExporting] = useState(null);
   const [exportVisible, setExportVisible] = useState(false);
   const [filenameVisible, setFilenameVisible] = useState(false);
@@ -170,21 +248,9 @@ export default function EditorScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
-  // Geometry for the custom scrollbar (requirement: the scrollbar must reflect
-  // the WHOLE script from the start, not just the mounted window). `track` is
-  // the visible height of the bar, `thumb` the thumb height, and `maxScroll`
-  // the estimated total scrollable range for the full script.
-  const [scrollBar, setScrollBar] = useState({ track: 0, thumb: 0, maxScroll: 1 });
-  // Animated scroll offset that drives the thumb position without re-rendering
-  // the editor on every scroll frame. A stable Animated.Value lives in state so
-  // it is created exactly once and is safe to read during render.
-  const [scrollThumbOffset] = useState(() => new Animated.Value(0));
-  // Ref mirror of the scrollbar geometry so the scroll handler can read it
-  // without being re-created on every geometry change.
-  const scrollBarRef = useRef(scrollBar);
-  useEffect(() => {
-    scrollBarRef.current = scrollBar;
-  }, [scrollBar]);
+  // (The custom scrollbar's geometry state used to live here. The bar itself
+  // is never drawn, but recomputing it re-rendered the whole editor whenever
+  // the content height changed — every wrapped line or Enter — so it is gone.)
   // True while the soft keyboard is on screen, taken straight from Keyboard
   // Controller. Used to re-frame the focused block once the editing area has
   // resized; no keyboard height is read or calculated here.
@@ -214,6 +280,87 @@ export default function EditorScreen() {
   const fullRef = useRef(null);
   const saveTimer = useRef(null);
   const savePending = useRef(false);
+  // Bumped on every edit. A save only clears "pending" if no edit arrived
+  // while it was writing — otherwise those newer edits would be skipped by a
+  // flush on Back / background and lost.
+  const editVersionRef = useRef(0);
+  // Saves run strictly one after another (never two writes racing).
+  const saveChainRef = useRef(Promise.resolve());
+  // `updatedAt` of the version this editor last loaded or wrote. A newer one
+  // in the database means another screen (Scene Breakdown, a scene editor,
+  // scene trash) changed the script while this editor sat underneath it.
+  const lastSyncedAtRef = useRef(0);
+  // Scene-only mode: how many blocks the scene occupies in `fullRef`.
+  const sceneLenRef = useRef(0);
+  // Scene-only mode: where the scene starts in `fullRef`.
+  const sceneStartRef = useRef(0);
+  // Scene-only mode: the scene no longer exists (deleted on another screen).
+  const sceneGoneRef = useRef(false);
+  // Tells the writer the opened scene is gone and leaves the scene editor
+  // (instead of silently showing — or dropping edits to — the wrong text).
+  const leaveMissingScene = useCallback(() => {
+    if (sceneGoneRef.current) return;
+    sceneGoneRef.current = true;
+    savePending.current = false;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    Alert.alert(
+      'Scene not found',
+      'This scene was deleted or moved to Deleted Scenes, so it can no longer be edited here.',
+      [{ text: 'OK', onPress: () => router.back() }],
+      { cancelable: false }
+    );
+  }, []);
+  // Moving window bookkeeping (see the "Moving window" section below).
+  const winRef = useRef(win);
+  const isAvRef = useRef(isAv);
+  // Measured height of each line that has been on screen (by block id), and
+  // their running average for lines never seen yet.
+  const heightByIdRef = useRef(new Map());
+  const heightStatsRef = useRef({ sum: 0, count: 0 });
+  // While true the window is settling after a slide or jump, and scroll
+  // events do not slide it again.
+  const slideBusyRef = useRef(false);
+  const slideTimerRef = useRef(null);
+  const slideRecheckRef = useRef(null);
+  // Row kept in place while lines are added above it (see handleBlockLayout).
+  const anchorRef = useRef(null);
+  const revealBlockRef = useRef(null);
+  // Light lines bookkeeping.
+  const keyboardVisibleRef = useRef(false);
+  const inputIdRef = useRef(null);
+  // A plain-text line that was tapped: focus its field (at this caret
+  // position) as soon as the field exists.
+  const pendingTapRef = useRef(null);
+  // Backspace merge waiting for the line above to take the keyboard.
+  const pendingMergeRef = useRef(null);
+  useEffect(() => {
+    keyboardVisibleRef.current = keyboardVisible;
+    inputIdRef.current = inputId;
+    isAvRef.current = isAv;
+  }, [keyboardVisible, inputId, isAv]);
+  // True from the moment the keyboard starts to open until it starts to
+  // close (Keyboard Controller reports the start of the animation; the
+  // `isVisible` state above only flips once it has finished).
+  const keyboardComingRef = useRef(false);
+  useEffect(() => {
+    const subs = [
+      KeyboardEvents.addListener('keyboardWillShow', () => {
+        keyboardComingRef.current = true;
+      }),
+      KeyboardEvents.addListener('keyboardWillHide', () => {
+        keyboardComingRef.current = false;
+      }),
+      KeyboardEvents.addListener('keyboardDidHide', () => {
+        keyboardComingRef.current = false;
+      }),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+  // Makes this line the text field (light lines).
+  const setEditing = useCallback((blockId) => {
+    inputIdRef.current = blockId;
+    setInputId(blockId);
+  }, []);
   const seqRef = useRef(0);
   const focusBlockRef = useRef(focus ? String(focus) : null);
 
@@ -224,6 +371,7 @@ export default function EditorScreen() {
   }, [blocks]);
 
   const resetHistory = history.reset;
+  const historySetValue = history.setValue;
   const initKeyRef = useRef(null);
 
   useEffect(() => {
@@ -234,7 +382,15 @@ export default function EditorScreen() {
       // as is (parsing a big script a second time only delayed the first paint).
       const parsed = script.content;
       fullRef.current = parsed;
-      const working = sceneId ? sliceScene(parsed, sceneId, profile.headingKey) : parsed;
+      lastSyncedAtRef.current = script.updatedAt ?? 0;
+      const sceneAt = sceneId ? parsed.findIndex((b) => b.id === sceneId) : -1;
+      if (sceneId && sceneAt < 0) {
+        leaveMissingScene();
+        return undefined;
+      }
+      sceneStartRef.current = Math.max(0, sceneAt);
+      const working = sceneId ? sliceScene(parsed, sceneAt, profile.headingKey) : parsed;
+      sceneLenRef.current = working.length;
       // A brand-new project is opened ready to write: its first line is an
       // empty Scene Heading with the cursor already in it. This only happens
       // when the script has no typed content at all, so opening a script that
@@ -253,33 +409,42 @@ export default function EditorScreen() {
       // Mark loading as done and size the initial mounted window. Normally it is
       // the first chunk, but if a deep-linked block (?focus=) lies further down
       // we mount up to and including it so its row exists to be scrolled to.
-      const focusIdx = focusBlockRef.current
-        ? working.findIndex((b) => b.id === focusBlockRef.current)
-        : -1;
-      setRenderCount(
-        focusIdx >= 0 ? Math.min(working.length, focusIdx + RENDER_CHUNK) : RENDER_FIRST
-      );
-      const growTimer =
-        focusIdx >= 0
-          ? null
-          : setTimeout(() => setRenderCount((n) => Math.max(n, Math.min(working.length, RENDER_CHUNK))), 160);
+      // First window: the top of the script (a deep-linked line is reached by
+      // a jump below, which moves the window there).
+      blockYs.current = {};
+      blockHs.current = {};
+      const firstWin = { start: 0, end: Math.min(initial.length, RENDER_FIRST), spacer: 0 };
+      winRef.current = firstWin;
+      // Must be in place before the first rows render for this script.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setWin(firstWin);
+      const growTimer = setTimeout(() => {
+        const w = winRef.current;
+        if (w.start !== 0) return;
+        const next = { ...w, end: Math.max(w.end, Math.min(blocksRef.current.length, RENDER_CHUNK)) };
+        winRef.current = next;
+        setWin(next);
+      }, 160);
       setLoaded(true);
       // Focus the first line once its row lays out, reusing the same deferred
       // focus path used after pressing Enter, so no hardcoded delay is needed.
-      if (blankNew) pendingFocusIdRef.current = initial[0]?.id ?? null;
+      // (The line becomes the text field below, and is focused as soon as
+      // that field exists.)
+      const firstId = initial[0]?.id ?? null;
+      if (blankNew && firstId) pendingTapRef.current = { id: firstId, caret: 0 };
       const initialise = () => {
         setFocusedIndex(0);
-        setSaveState('idle');
-        if (blankNew) return;
+        saveStatus.set('idle');
+        if (blankNew) {
+          setEditing(firstId);
+          return;
+        }
         if (focusBlockRef.current) {
           const idx = working.findIndex((b) => b.id === focusBlockRef.current);
           focusBlockRef.current = null;
           if (idx >= 0) {
             setFocusedIndex(idx);
-            setTimeout(() => {
-              const y = blockYs.current[idx];
-              if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: false });
-            }, 180);
+            revealBlockRef.current?.(idx, 80);
           }
         }
       };
@@ -289,38 +454,121 @@ export default function EditorScreen() {
         if (growTimer) clearTimeout(growTimer);
       };
     }
-  }, [loading, script, resetHistory, sceneId, scriptId, profile.headingKey]);
+  }, [loading, script, resetHistory, sceneId, scriptId, profile.headingKey, saveStatus, setEditing, leaveMissingScene]);
 
-  const persist = useCallback(async () => {
-    savePending.current = true;
-    setSaveState('saving');
-    try {
-      let payload = blocksRef.current;
-      if (sceneId && fullRef.current) {
-        fullRef.current = mergeScene(fullRef.current, sceneId, blocksRef.current, headingKey);
-        payload = fullRef.current;
+  // Takes a newer version of the script that another screen saved (Scene
+  // Breakdown reorder/rename/delete, a scene editor, scene trash) — so this
+  // editor never writes its older copy over it.
+  const adoptScript = useCallback(
+    (fresh) => {
+      if (!fresh) return;
+      lastSyncedAtRef.current = fresh.updatedAt ?? 0;
+      const parsed = fresh.content;
+      fullRef.current = parsed;
+      let working = parsed;
+      if (sceneId) {
+        const at = parsed.findIndex((b) => b.id === sceneId);
+        if (at < 0) {
+          leaveMissingScene();
+          return;
+        }
+        sceneStartRef.current = at;
+        working = sliceScene(parsed, at, headingKey);
       }
-      await updateScriptBlocks(db, scriptId, payload);
-      savePending.current = false;
-      setSaveState('saved');
-    } catch (e) {
-      console.warn('save error', e);
-      savePending.current = false;
-      setSaveState('error');
-    }
-  }, [db, scriptId, sceneId, headingKey]);
+      sceneLenRef.current = working.length;
+      blocksRef.current = working;
+      resetHistory(working);
+      setFocusedIndex((i) => Math.max(0, Math.min(i, working.length - 1)));
+    },
+    [sceneId, headingKey, resetHistory, leaveMissingScene]
+  );
+
+  // Coming back from Scene Breakdown, a scene editor or scene trash: those
+  // screens write the script while this editor stays mounted underneath. When
+  // the reloaded script is newer than what this editor last loaded or saved,
+  // take the new version. (If the writer already typed here, the save below
+  // notices the newer version itself — see persist.)
+  useEffect(() => {
+    if (!loaded || !script || loading) return;
+    if (initKeyRef.current !== `${scriptId}:${sceneId ?? ''}`) return;
+    if ((script.updatedAt ?? 0) <= lastSyncedAtRef.current) return;
+    if (savePending.current) return;
+    adoptScript(script);
+  }, [script, loading, loaded, scriptId, sceneId, adoptScript]);
+
+  const persist = useCallback(() => {
+    const run = async () => {
+      if (sceneGoneRef.current) return;
+      const version = editVersionRef.current;
+      saveStatus.set('saving');
+      try {
+        // Did another screen save a newer version since this editor last
+        // loaded or saved? (e.g. scenes were reordered, and the writer typed
+        // here before the reload arrived.) Then take that version instead of
+        // writing this older copy over it — the reorder / deletion is kept.
+        const row = await db.getFirstAsync(`SELECT updatedAt FROM scripts WHERE id = ?`, scriptId);
+        if (row && (row.updatedAt ?? 0) > lastSyncedAtRef.current) {
+          const fresh = await getScript(db, scriptId);
+          savePending.current = false;
+          adoptScript(fresh);
+          saveStatus.set('saved');
+          return;
+        }
+        let payload = blocksRef.current;
+        if (sceneId && fullRef.current) {
+          fullRef.current = mergeScene(
+            fullRef.current,
+            sceneStartRef.current,
+            blocksRef.current,
+            sceneLenRef.current
+          );
+          sceneLenRef.current = blocksRef.current.length;
+          payload = fullRef.current;
+        }
+        const savedAt = await updateScriptBlocks(db, scriptId, payload);
+        lastSyncedAtRef.current = Math.max(lastSyncedAtRef.current, savedAt ?? 0);
+        // Edits typed while this save was writing are not in it: keep them
+        // pending (their own timer is already running).
+        if (editVersionRef.current === version) {
+          savePending.current = false;
+          saveStatus.set('saved');
+        }
+      } catch (e) {
+        // Keep the edits pending, so the next flush or edit tries again.
+        console.warn('save error', e);
+        saveStatus.set('error');
+      }
+    };
+    const next = saveChainRef.current.then(run, run);
+    saveChainRef.current = next;
+    return next;
+  }, [db, scriptId, sceneId, saveStatus, adoptScript]);
 
   const scheduleSave = useCallback(() => {
-    setSaveState('saving');
+    editVersionRef.current += 1;
     savePending.current = true;
+    saveStatus.set('saving');
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(persist, SAVE_DELAY);
-  }, [persist]);
+  }, [persist, saveStatus]);
 
   const flushSave = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (savePending.current) persist();
+    saveTimer.current = null;
+    if (savePending.current) return persist();
+    return saveChainRef.current;
   }, [persist]);
+
+  // Leaving this screen (Scene Breakdown, Preview, Characters, …) saves right
+  // away, so the next screen reads the latest text and nothing pending can be
+  // written later over that screen's changes.
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        flushSave();
+      };
+    }, [flushSave])
+  );
 
   // Save on app background, navigation leave and keyboard close.
   useEffect(() => {
@@ -339,10 +587,12 @@ export default function EditorScreen() {
     (updater, session) => {
       const next = typeof updater === 'function' ? updater(blocksRef.current) : updater;
       blocksRef.current = next;
-      history.setValue(next, { session });
+      historySetValue(next, { session });
       scheduleSave();
     },
-    [history, scheduleSave]
+    // history.setValue is stable; the `history` object itself is new every
+    // render and made this callback (and everything using it) unstable.
+    [historySetValue, scheduleSave]
   );
 
   const updateBlockText = (index, text) => {
@@ -378,13 +628,6 @@ export default function EditorScreen() {
     );
   };
 
-  const focusInput = (blockId) => {
-    requestAnimationFrame(() => {
-      const ref = inputRefs.current[blockId];
-      ref?.focus?.();
-    });
-  };
-
   const handleEnterAt = (index, rightText = '') => {
     const current = blocks[index];
     if (!current) return;
@@ -401,9 +644,13 @@ export default function EditorScreen() {
       `enter:${index}:${nextSeq()}`
     );
     setFocusedIndex(newIndex);
+    // The new line becomes the text field; the current one stays a field until
+    // the new one has the focus, so the keyboard stays open.
+    if (current.id === inputIdRef.current) setKeepInputId(current.id);
+    setEditing(newBlock.id);
     // Make sure the just-inserted line is inside the mounted window, otherwise
     // it would not render and the caret could not move to it.
-    ensureRendered(newIndex);
+    keepInsertedRowMounted(newIndex);
     // Defer focusing the new line until it has actually been laid out. If we
     // focus right away the native ScrollView can scroll to a stale (wrong)
     // position of the just-mounted input, causing the jump to the top. The
@@ -411,14 +658,39 @@ export default function EditorScreen() {
     pendingFocusIdRef.current = newBlock.id;
   };
 
+  // Backspace on an empty line: the cursor goes to the end of the line above
+  // and the empty line is removed. The empty line's field is kept until the
+  // line above has the keyboard, and only then removed — removing it first
+  // closed the keyboard and opened it again on every merge.
+  const removeMergedLine = (lineId) => {
+    if (pendingMergeRef.current?.id !== lineId) return;
+    clearTimeout(pendingMergeRef.current.timer);
+    pendingMergeRef.current = null;
+    commitBlocks(
+      (prev) => prev.filter((b) => b.id !== lineId),
+      `merge:${lineId}:${nextSeq()}`
+    );
+    setKeepInputId((k) => (k === lineId ? null : k));
+  };
   const handleBackspaceOnEmpty = (index) => {
     if (index === 0) return;
-    commitBlocks((prev) => prev.filter((_, i) => i !== index), `merge:${index}:${nextSeq()}`);
-    const targetIndex = index - 1;
-    const target = blocks[targetIndex];
-    setFocusedIndex(targetIndex);
-    focusInput(target?.id);
-    onFocusBlock(targetIndex);
+    const current = blocks[index];
+    const target = blocks[index - 1];
+    if (!current || !target || pendingMergeRef.current) return;
+    // Fallback: remove it anyway if the focus never arrives.
+    const timer = setTimeout(() => removeMergedLine(current.id), 800);
+    pendingMergeRef.current = { id: current.id, timer };
+    setKeepInputId(current.id);
+    setFocusedIndex(index - 1);
+    const caret = shownLength(target);
+    const field = inputRefs.current[target.id];
+    if (field) {
+      setEditing(target.id);
+      focusField(field, target.id, caret);
+    } else {
+      pendingTapRef.current = { id: target.id, caret };
+      setEditing(target.id);
+    }
   };
 
   // Keep the focused row visible, only scrolling by the smallest amount that
@@ -433,6 +705,8 @@ export default function EditorScreen() {
     // for the whole dismissal as well, so closing a popup cannot scroll the
     // script up and then back down as the popup's keyboard slides away.
     if (dialogOpen || hideToolbar) return;
+    // A line outside the moving window has no current position.
+    if (index < winRef.current.start || index >= winRef.current.end) return;
     const y = blockYs.current[index];
     const vh = viewportHRef.current;
     const sy = scrollYRef.current;
@@ -465,8 +739,15 @@ export default function EditorScreen() {
 
   const onFocusBlock = (index) => {
     setFocusedIndex(index);
-    setNavSceneId(null);
     pendingFocusIdRef.current = null;
+    // This field has the keyboard now: the previous one can go back to
+    // plain text.
+    const id = blocksRef.current[index]?.id;
+    if (id && id !== inputIdRef.current) setEditing(id);
+    setKeepInputId(null);
+    // A Backspace merge was waiting for this focus: remove the empty line now.
+    const merge = pendingMergeRef.current;
+    if (merge && merge.id !== id) removeMergedLine(merge.id);
     // Typing in the script always collapses the Characters / Scene Breakdown
     // cards so the script gets the full height. They can be re-opened from
     // their headers at any time.
@@ -476,55 +757,19 @@ export default function EditorScreen() {
     }, 60);
   };
 
-  // Scene up/down navigation. Lists every Scene Heading in the current
-  // working set and jumps the editor to the previous/next scene. In
-  // scene-only mode only a single scene is loaded, so both buttons disable.
-  const sceneNav = useMemo(() => {
-    const indices = [];
+  // Every scene heading (by index), in script order. The scene buttons and
+  // the "SCENE 12 / 400" label work on this list (see the window section).
+  const headingIdx = useMemo(() => {
+    const out = [];
     blocks.forEach((b, i) => {
-      if (b.type === headingKey && b.text.trim()) indices.push(i);
+      if (b.type === headingKey && b.text.trim()) out.push(i);
     });
-    if (indices.length === 0) {
-      return { hasPrev: false, hasNext: false, prev: null, next: null };
-    }
-    // Anchor on the last scene the arrows landed on; otherwise follow the
-    // currently focused block.
-    const anchor =
-      navSceneId != null ? blocks.findIndex((b) => b.id === navSceneId) : focusedIndex;
-    let cur = -1;
-    for (const i of indices) if (i <= (anchor >= 0 ? anchor : focusedIndex)) cur = i;
-    if (cur < 0) cur = indices[0];
-    const pos = indices.indexOf(cur);
-    return {
-      hasPrev: pos > 0,
-      hasNext: pos < indices.length - 1,
-      prev: pos > 0 ? indices[pos - 1] : null,
-      next: pos < indices.length - 1 ? indices[pos + 1] : null,
-    };
-  }, [blocks, focusedIndex, navSceneId, headingKey]);
-
-  // Scrolls the editor to the given scene heading without moving the cursor.
-  const goToSceneAt = (index) => {
-    if (index == null || index < 0 || index >= blocks.length) return;
-    setNavSceneId(blocks[index]?.id ?? null);
-    // A scene beyond the mounted window must be mounted before we can scroll to
-    // it; defer the scroll until its row has been laid out.
-    if (index >= renderCount) {
-      ensureRendered(index);
-      const attempt = (tries) => {
-        const y = blockYs.current[index];
-        if (y != null) {
-          scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
-        } else if (tries > 0) {
-          setTimeout(() => attempt(tries - 1), 50);
-        }
-      };
-      setTimeout(() => attempt(6), 60);
-      return;
-    }
-    const y = blockYs.current[index];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
-  };
+    return out;
+  }, [blocks, headingKey]);
+  const headingIdxRef = useRef(headingIdx);
+  useEffect(() => {
+    headingIdxRef.current = headingIdx;
+  }, [headingIdx]);
 
   const handleUndo = () => {
     if (!history.canUndo) return;
@@ -544,13 +789,18 @@ export default function EditorScreen() {
   const activeIndex = blocks.length ? Math.min(focusedIndex, blocks.length - 1) : -1;
   const activeElement = activeIndex >= 0 ? blocks[activeIndex].type : profile.elements[0];
 
-  // Only the first `renderCount` blocks are mounted. Because the window is
-  // always a prefix of the array, no gap is ever left in the list and every
-  // existing feature (focus, caret, keepBlockVisible, scene nav, search) uses
-  // the same real indices as before.
+  // -------------------------------------------------------------------------
+  // Moving window
+  // -------------------------------------------------------------------------
+  // Only rows [start, end) are mounted; a spacer of the right height stands in
+  // for the rows above. Indices are always the REAL indices in `blocks`, so
+  // focus, caret, keepBlockVisible, scene nav and search work as before.
+  // Undo / a reload can shorten the script, so the window is clamped here.
+  const winStart = Math.min(win.start, Math.max(0, blocks.length - 1));
+  const winEnd = Math.min(blocks.length, Math.max(win.end, winStart + 1));
   const mountedBlocks = useMemo(
-    () => (renderCount >= blocks.length ? blocks : blocks.slice(0, renderCount)),
-    [blocks, renderCount]
+    () => blocks.slice(winStart, winEnd),
+    [blocks, winStart, winEnd]
   );
 
   // Two-column scripts pair a Video block with the Audio block right after it
@@ -564,7 +814,7 @@ export default function EditorScreen() {
     while (i < mountedBlocks.length) {
       const b = mountedBlocks[i];
       if (b.type !== ELEMENTS.VIDEO && b.type !== ELEMENTS.AUDIO) {
-        rows.push({ kind: 'full', block: b, index: i });
+        rows.push({ kind: 'full', block: b, index: winStart + i });
         i += 1;
         continue;
       }
@@ -573,87 +823,494 @@ export default function EditorScreen() {
         kind: 'row',
         key: `av-${b.id}`,
         video: b.type === ELEMENTS.VIDEO ? b : null,
-        videoIndex: i,
+        videoIndex: winStart + i,
         audio: paired ? mountedBlocks[i + 1] : b.type === ELEMENTS.AUDIO ? b : null,
-        audioIndex: paired ? i + 1 : i,
+        audioIndex: winStart + (paired ? i + 1 : i),
       });
       i += paired ? 2 : 1;
     }
     return rows;
-  }, [isAv, mountedBlocks]);
+  }, [isAv, mountedBlocks, winStart]);
 
-  // Grow the mounted window by one chunk, capped at the total block count.
-  const loadMore = useCallback(() => {
-    setRenderCount((n) => (n >= blocks.length ? n : Math.min(blocks.length, n + RENDER_CHUNK)));
-  }, [blocks.length]);
+  // The stored window, clamped to the current script length.
+  const currentWin = useCallback(() => {
+    const n = blocksRef.current.length;
+    const w = winRef.current;
+    const start = Math.min(w.start, Math.max(0, n - 1));
+    return { start, end: Math.min(n, Math.max(w.end, start + 1)), spacer: w.spacer, n };
+  }, []);
 
-  // Make sure a given block index is mounted (used before jumping/scrolling to
-  // a scene, a search match or a deep-linked block that lies past the current
-  // window), so the target row exists and can be laid out + scrolled to.
-  const ensureRendered = useCallback(
-    (index) => {
-      if (index == null || index < 0) return;
-      setRenderCount((n) => (n > index ? n : Math.min(blocks.length, index + RENDER_CHUNK)));
+  // A window edge never splits a Video | Audio pair of a two-column script.
+  const fixStart = useCallback((s) => {
+    const list = blocksRef.current;
+    if (
+      isAvRef.current &&
+      s > 0 &&
+      list[s]?.type === ELEMENTS.AUDIO &&
+      list[s - 1]?.type === ELEMENTS.VIDEO
+    ) {
+      return s - 1;
+    }
+    return s;
+  }, []);
+  const fixEnd = useCallback((e) => {
+    const list = blocksRef.current;
+    if (
+      isAvRef.current &&
+      e > 0 &&
+      e < list.length &&
+      list[e - 1]?.type === ELEMENTS.VIDEO &&
+      list[e]?.type === ELEMENTS.AUDIO
+    ) {
+      return e + 1;
+    }
+    return e;
+  }, []);
+
+  const avgRowHeight = useCallback(() => {
+    const s = heightStatsRef.current;
+    return s.count > 0 ? s.sum / s.count : EST_ROW_HEIGHT;
+  }, []);
+
+  // Height of one line: measured if it has been on screen, else the average.
+  const heightOf = useCallback(
+    (i) => {
+      const id = blocksRef.current[i]?.id;
+      const h = id ? heightByIdRef.current.get(id) : undefined;
+      return h ?? avgRowHeight();
     },
-    [blocks.length]
+    [avgRowHeight]
   );
 
-  // Geometry of the custom scrollbar. The track is the viewport height; the
-  // thumb height is proportional to how much of the WHOLE script is currently
-  // visible. Because only a prefix of a very large script is mounted, the
-  // measured content height is extended by an estimate for every block that is
-  // not mounted yet, so the bar is sized for the entire script from the start.
-  const recomputeScrollBar = useCallback(() => {
-    const vh = viewportHRef.current;
-    const measured = contentHRef.current;
-    const remaining = Math.max(0, blocks.length - renderCount);
-    const estimatedTotal = measured + remaining * EST_ROW_HEIGHT;
-    const track = vh;
-    if (track <= 0 || estimatedTotal <= 0) {
-      setScrollBar({ track: 0, thumb: 0, maxScroll: 1 });
-      return;
+  // Remember the real height of mounted lines [from, to) before they leave
+  // the window (distance from each line's top to the next line's top, so
+  // margins are included).
+  const recordHeights = useCallback(
+    (from, to) => {
+      const w = currentWin();
+      const list = blocksRef.current;
+      const a = Math.max(from, w.start);
+      const b = Math.min(to, w.end) - 1;
+      const stats = heightStatsRef.current;
+      for (let i = a; i < b; i += 1) {
+        const y0 = blockYs.current[i];
+        const y1 = blockYs.current[i + 1];
+        const id = list[i]?.id;
+        if (y0 == null || y1 == null || y1 < y0 || !id) continue;
+        const h = y1 - y0;
+        if (h > 0 && !heightByIdRef.current.has(id)) {
+          stats.sum += h;
+          stats.count += 1;
+        }
+        heightByIdRef.current.set(id, h);
+      }
+    },
+    [currentWin]
+  );
+
+  // Total height of lines [0, start): the spacer for a window starting there.
+  const spacerFor = useCallback(
+    (start) => {
+      let sum = 0;
+      for (let i = 0; i < start; i += 1) sum += heightOf(i);
+      return Math.round(sum);
+    },
+    [heightOf]
+  );
+
+  // Holds scroll-driven sliding off until the window has settled.
+  const holdSliding = useCallback((ms) => {
+    slideBusyRef.current = true;
+    if (slideTimerRef.current) clearTimeout(slideTimerRef.current);
+    slideTimerRef.current = setTimeout(() => {
+      slideTimerRef.current = null;
+      slideBusyRef.current = false;
+      // Scroll events were ignored during the hold: if a fling stopped in the
+      // meantime (no more events will come), check the window now, so the
+      // view never rests on empty space.
+      slideRecheckRef.current?.();
+    }, ms);
+  }, []);
+
+  // Puts a new window on screen. Lines that just came in have no position
+  // yet: their old one (from an earlier window) is dropped, so nothing reads
+  // a stale position before they lay out.
+  const applyWin = useCallback((next) => {
+    const prev = winRef.current;
+    for (let i = next.start; i < next.end; i += 1) {
+      if (i < prev.start || i >= prev.end) {
+        delete blockYs.current[i];
+        delete blockHs.current[i];
+      }
     }
-    const maxScroll = Math.max(1, estimatedTotal - vh);
-    // Thumb never smaller than a grabbable size and never bigger than the track.
-    const thumb = Math.max(28, Math.min(track, (vh / estimatedTotal) * track));
-    setScrollBar((prev) =>
-      prev.track === track && Math.abs(prev.thumb - thumb) < 0.5 && prev.maxScroll === maxScroll
-        ? prev
-        : { track, thumb, maxScroll }
-    );
-  }, [blocks.length, renderCount]);
+    winRef.current = next;
+    setWin(next);
+  }, []);
 
-  // Keep the scrollbar geometry in sync whenever the mounted window grows, a
-  // script loads, or the viewport/content size changes.
+  // Far jump (Top / End / scene / search / a line far away): the window is
+  // rebuilt around `index` in one step — only JUMP_ROWS lines are mounted, no
+  // matter how far the target is.
+  const moveWindowTo = useCallback(
+    (index) => {
+      const w = currentWin();
+      recordHeights(w.start, w.end);
+      let start = Math.max(0, index - JUMP_LEAD);
+      const end = fixEnd(Math.min(w.n, start + JUMP_ROWS));
+      if (end - start < JUMP_ROWS) start = Math.max(0, end - JUMP_ROWS);
+      start = fixStart(start);
+      holdSliding(400);
+      applyWin({ start, end, spacer: spacerFor(start) });
+    },
+    [currentWin, recordHeights, fixEnd, fixStart, holdSliding, applyWin, spacerFor]
+  );
+
+  // Scrolling down near the end of the window: add WINDOW_STEP lines below,
+  // and drop lines far above (the spacer grows by exactly their height).
+  const slideDown = useCallback(() => {
+    const w = currentWin();
+    let start = w.start;
+    let spacer = w.spacer;
+    const end = fixEnd(Math.min(w.n, w.end + WINDOW_STEP));
+    if (end - start > WINDOW_MAX) {
+      const newStart = fixStart(end - WINDOW_MAX);
+      const y0 = blockYs.current[start];
+      const y1 = blockYs.current[newStart];
+      if (y0 != null && y1 != null && newStart > start) {
+        recordHeights(start, newStart + 1);
+        spacer = w.spacer + (y1 - y0);
+        start = newStart;
+      }
+    }
+    holdSliding(120);
+    applyWin({ start, end, spacer });
+  }, [currentWin, fixEnd, fixStart, recordHeights, holdSliding, applyWin]);
+
+  // Scrolling up near the top of the window: add WINDOW_STEP lines above.
+  // Their height is only estimated until they lay out; the first line that
+  // was already on screen is the anchor, and handleBlockLayout corrects the
+  // spacer by however much it moved, so the view does not jump.
+  const slideUp = useCallback(() => {
+    const w = currentWin();
+    const start = fixStart(Math.max(0, w.start - WINDOW_STEP));
+    if (start >= w.start) return;
+    let est = 0;
+    for (let i = start; i < w.start; i += 1) est += heightOf(i);
+    let end = w.end;
+    if (end - start > WINDOW_MAX) {
+      const newEnd = fixEnd(start + WINDOW_MAX);
+      recordHeights(newEnd - 1, end);
+      end = newEnd;
+    }
+    const anchorY = blockYs.current[w.start];
+    const anchorId = blocksRef.current[w.start]?.id;
+    const anchor = anchorY != null && anchorId ? { id: anchorId, y: anchorY } : null;
+    anchorRef.current = anchor;
+    // If the estimate was exact the anchor row does not move, so its layout
+    // never reports back: drop the anchor shortly after, or a later, real
+    // change of that row (typing a longer line) would be mistaken for an
+    // estimate error and shift the view.
+    if (anchor) {
+      setTimeout(() => {
+        if (anchorRef.current === anchor) anchorRef.current = null;
+      }, 500);
+    }
+    holdSliding(400);
+    applyWin({ start, end, spacer: start === 0 ? 0 : Math.max(0, Math.round(w.spacer - est)) });
+  }, [currentWin, fixStart, fixEnd, heightOf, recordHeights, holdSliding, applyWin]);
+
+  // A fast fling that went past the mounted lines into the spacer: rebuild
+  // the window around the line estimated to be at that scroll position.
+  const rewindowAt = useCallback(
+    (y) => {
+      const w = currentWin();
+      const firstY = blockYs.current[w.start];
+      const base = firstY != null ? firstY - w.spacer : 0;
+      const target = y - base;
+      let acc = 0;
+      let i = 0;
+      while (i < w.n - 1 && acc + heightOf(i) <= target) {
+        acc += heightOf(i);
+        i += 1;
+      }
+      recordHeights(w.start, w.end);
+      const start = fixStart(Math.max(0, i - JUMP_LEAD));
+      const end = fixEnd(Math.min(w.n, start + JUMP_ROWS));
+      holdSliding(300);
+      applyWin({ start, end, spacer: spacerFor(start) });
+    },
+    [currentWin, heightOf, recordHeights, fixStart, fixEnd, holdSliding, applyWin, spacerFor]
+  );
+
+  // Called on every scroll event: slides the window when the view nears one
+  // of its edges. Only reads refs, so scrolling never re-renders by itself.
+  const slideWindowFor = useCallback(
+    (y) => {
+      if (slideBusyRef.current) return;
+      const w = currentWin();
+      const vh = viewportHRef.current;
+      const ch = contentHRef.current;
+      const firstY = blockYs.current[w.start];
+      if (w.start > 0 && firstY != null && y + vh < firstY - vh) {
+        rewindowAt(y);
+        return;
+      }
+      if (w.end < w.n && ch - (y + vh) < WINDOW_EDGE_PX) {
+        slideDown();
+        return;
+      }
+      if (w.start > 0 && firstY != null && y - firstY < WINDOW_EDGE_PX) {
+        slideUp();
+      }
+    },
+    [currentWin, rewindowAt, slideDown, slideUp]
+  );
+
   useEffect(() => {
-    recomputeScrollBar();
-  }, [recomputeScrollBar, loaded, keyboardHeight]);
+    slideRecheckRef.current = () => slideWindowFor(scrollYRef.current);
+  }, [slideWindowFor]);
 
-  // Load the next batch just *before* the user reaches the bottom of the
-  // mounted window, so new lines are ready before they scroll into view.
+  // Enter at the last mounted line: the new line must be mounted too.
+  const keepInsertedRowMounted = useCallback(
+    (index) => {
+      const w = currentWin();
+      // Keeps the window at most WINDOW_MAX lines (writing many new lines at
+      // the end of a script used to grow it without limit). Lines are dropped
+      // from the side farther from the new line: above it (the spacer grows
+      // by their exact measured height) or below it.
+      const bounded = (next) => {
+        if (next.end - next.start <= WINDOW_MAX) return next;
+        if (index - next.start > WINDOW_MAX / 2) {
+          const newStart = fixStart(next.end - WINDOW_MAX);
+          const y0 = blockYs.current[next.start];
+          const y1 = blockYs.current[newStart];
+          if (newStart > next.start && newStart < index && y0 != null && y1 != null) {
+            recordHeights(next.start, newStart + 1);
+            return { ...next, start: newStart, spacer: next.spacer + (y1 - y0) };
+          }
+          return next;
+        }
+        return { ...next, end: fixEnd(next.start + WINDOW_MAX) };
+      };
+      if (index >= w.start && index < w.end) {
+        // Inserted inside the window: grow it by one so its last line stays.
+        applyWin(bounded({ ...w, end: Math.min(w.n, w.end + 1) }));
+        return;
+      }
+      if (index >= w.end && index < w.end + WINDOW_STEP) {
+        applyWin(bounded({ ...w, end: fixEnd(Math.min(w.n, index + 1)) }));
+        return;
+      }
+      moveWindowTo(index);
+    },
+    [currentWin, applyWin, fixEnd, fixStart, recordHeights, moveWindowTo]
+  );
+
+  // Scroll to a block, moving the window there first if needed. Each new jump
+  // cancels the previous one (rapid Up/Down taps or match hops no longer fight
+  // over the scroll position).
+  const jumpSeqRef = useRef(0);
+  const revealBlock = useCallback(
+    (index, topGap) => {
+      if (index == null || index < 0) return;
+      const seq = ++jumpSeqRef.current;
+      const w = currentWin();
+      const moved = index < w.start || index >= w.end;
+      if (moved) moveWindowTo(index);
+      const deadline = Date.now() + 5000;
+      const attempt = () => {
+        if (seq !== jumpSeqRef.current) return; // a newer jump took over
+        const ww = winRef.current;
+        const y = blockYs.current[index];
+        if (y != null && index >= ww.start && index < ww.end) {
+          // A far jump lands instantly (animating across the spacer would
+          // only show blank space); a near one scrolls smoothly. No lines are
+          // loaded or dropped while it travels, so nothing shifts under it
+          // and it lands exactly on the target.
+          holdSliding(moved ? 300 : 600);
+          scrollRef.current?.scrollTo({ y: Math.max(0, y - topGap), animated: !moved });
+          return;
+        }
+        if (Date.now() < deadline) setTimeout(attempt, 40);
+      };
+      if (moved) setTimeout(attempt, 40);
+      else attempt();
+    },
+    [currentWin, moveWindowTo, holdSliding]
+  );
+  useEffect(() => {
+    revealBlockRef.current = revealBlock;
+  }, [revealBlock]);
+
+  // "End": jump to the last line, placed near the bottom of the screen.
+  const goToScriptEnd = useCallback(() => {
+    const last = blocksRef.current.length - 1;
+    if (last < 0) return;
+    const gap = Math.max(80, viewportHRef.current - TOOLBAR_HEIGHT - 80);
+    revealBlock(last, gap);
+  }, [revealBlock]);
+
+  // "Top": jump to the first line with only the first chunk mounted.
+  const goToScriptTop = useCallback(() => {
+    jumpSeqRef.current += 1; // cancel any jump still waiting
+    const w = currentWin();
+    recordHeights(w.start, w.end);
+    holdSliding(300);
+    applyWin({ start: 0, end: fixEnd(Math.min(w.n, RENDER_CHUNK)), spacer: 0 });
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [currentWin, recordHeights, holdSliding, applyWin, fixEnd]);
+
+  useEffect(
+    () => () => {
+      jumpSeqRef.current += 1; // stop any jump still waiting
+      if (slideTimerRef.current) clearTimeout(slideTimerRef.current);
+    },
+    []
+  );
+
+  // -------------------------------------------------------------------------
+  // Scene buttons (⌃ ⌄) and the "SCENE 12 / 400" label
+  // -------------------------------------------------------------------------
+  // They follow the scene at the TOP OF THE SCREEN (not the cursor), so after
+  // scrolling by hand ⌄ goes to the very next scene. Finding it is a binary
+  // search over line positions, and the label only re-renders when the scene
+  // changes — scrolling and typing stay as light as before.
+  const scenePosRef = useRef(-1);
+  // Right after a button jump, the target scene counts as current (the view
+  // is still travelling), so quick repeated taps step one scene each.
+  const sceneLockUntilRef = useRef(0);
+
+  // Last mounted line starting at or above `probe` (content y), or -1.
+  const rowAtY = useCallback(
+    (probe) => {
+      const w = currentWin();
+      let lo = w.start;
+      let hi = w.end - 1;
+      let ans = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const y = blockYs.current[mid];
+        if (y == null) return -1; // window still laying out
+        if (y <= probe) {
+          ans = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      return ans;
+    },
+    [currentWin]
+  );
+
+  // Position in the heading list of the scene that line `row` belongs to.
+  const scenePosForRow = useCallback((row) => {
+    const heads = headingIdxRef.current;
+    let lo = 0;
+    let hi = heads.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (heads[mid] <= row) {
+        ans = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return ans;
+  }, []);
+
+  const setCurrentScene = useCallback((pos) => {
+    if (pos === scenePosRef.current) return;
+    scenePosRef.current = pos;
+    setScenePos(pos);
+  }, []);
+
+  // A jumped-to heading lands 80px below the top; look a bit below that.
+  const SCENE_PROBE = 90;
+  const trackSceneAt = useCallback(
+    (y) => {
+      if (Date.now() < sceneLockUntilRef.current) return;
+      const row = rowAtY(y + SCENE_PROBE);
+      if (row >= 0) setCurrentScene(scenePosForRow(row));
+    },
+    [rowAtY, scenePosForRow, setCurrentScene]
+  );
+
+  // ⌄ (+1): the next scene after the one on screen. ⌃ (-1): back to the top
+  // of the scene on screen if its heading has scrolled away, else the
+  // previous scene.
+  const stepScene = useCallback(
+    (dir) => {
+      const heads = headingIdxRef.current;
+      if (!heads.length) return;
+      let pos;
+      let atHeading;
+      if (Date.now() < sceneLockUntilRef.current) {
+        pos = scenePosRef.current;
+        atHeading = true;
+      } else {
+        const y = scrollYRef.current;
+        const row = rowAtY(y + SCENE_PROBE);
+        pos = row >= 0 ? scenePosForRow(row) : scenePosRef.current;
+        const w = currentWin();
+        const h = pos >= 0 ? heads[pos] : -1;
+        const hy = h >= w.start && h < w.end ? blockYs.current[h] : null;
+        atHeading = pos < 0 || (hy != null && hy >= y - 4);
+      }
+      pos = Math.min(pos, heads.length - 1);
+      const target = dir > 0 ? pos + 1 : atHeading ? pos - 1 : pos;
+      if (target < 0 || target >= heads.length) return;
+      sceneLockUntilRef.current = Date.now() + 800;
+      setCurrentScene(target);
+      revealBlock(heads[target], 80);
+    },
+    [rowAtY, scenePosForRow, currentWin, setCurrentScene, revealBlock]
+  );
+  const goPrevScene = useCallback(() => stepScene(-1), [stepScene]);
+  const goNextScene = useCallback(() => stepScene(1), [stepScene]);
+
   const handleEditorScroll = useCallback(
     (e) => {
       const y = e.nativeEvent.contentOffset.y;
       scrollYRef.current = y;
-      // Move the custom scrollbar thumb. It is positioned against the estimated
-      // full-script length so it always shows how much of the whole script
-      // remains, even while only part of it is mounted.
-      const { track, thumb, maxScroll } = scrollBarRef.current;
-      if (track > 0 && thumb > 0) {
-        const travel = Math.max(0, track - thumb);
-        const offset = Math.min(travel, Math.max(0, (y / maxScroll) * travel));
-        scrollThumbOffset.setValue(offset);
-      }
+      slideWindowFor(y);
+      trackSceneAt(y);
+      // Top/End button: points up once the view is past the middle of the
+      // script (estimated, as lines below the window are not drawn) and more
+      // than a screen down. State changes only when the middle is crossed, so
+      // scrolling does not re-render the editor.
       const vh = viewportHRef.current;
-      const ch = contentHRef.current;
-      // Distance from the bottom of the content, in pixels. When the user is
-      // within roughly PRELOAD_ROWS rows of the end (or the content is shorter
-      // than the viewport), mount the next chunk.
-      const remaining = ch - (y + vh);
-      const trigger = Math.max(200, PRELOAD_ROWS * EST_ROW_HEIGHT);
-      if (remaining <= trigger) loadMore();
+      const w = currentWin();
+      const estTotal = contentHRef.current + Math.max(0, w.n - w.end) * avgRowHeight();
+      const lower = y > vh && y > (estTotal - vh) / 2;
+      if (lower !== showTopRef.current) {
+        showTopRef.current = lower;
+        setShowTop(lower);
+      }
     },
-    [loadMore, scrollThumbOffset]
+    [slideWindowFor, trackSceneAt, currentWin, avgRowHeight]
+  );
+
+  // Scene shown in the label: before any scroll, a script that starts with a
+  // heading is on its first scene; kept inside the list after deletions.
+  const shownScenePos = Math.min(
+    scenePos < 0 && headingIdx[0] === 0 ? 0 : scenePos,
+    headingIdx.length - 1
+  );
+
+  const toggleTopEnd = useCallback(() => {
+    if (showTopRef.current) goToScriptTop();
+    else goToScriptEnd();
+  }, [goToScriptTop, goToScriptEnd]);
+
+  // Scene-only mode: the Scene Heading element is locked while the scene still
+  // has a typed heading. Memoised so the toolbar gets the same array (and can
+  // skip re-rendering) until that actually changes.
+  const sceneHasHeading = !!sceneId && blocks.some((b) => b.type === headingKey && b.text.trim());
+  const toolbarDisabledKeys = useMemo(
+    () => (sceneHasHeading ? [headingKey] : NO_KEYS),
+    [sceneHasHeading, headingKey]
   );
 
   // The Script Elements toolbar element. Rendered in one of two holders below:
@@ -670,11 +1327,7 @@ export default function EditorScreen() {
       // only while the scene still has a typed heading. If the heading was
       // cleared (or never entered), unlock it so it can be made again;
       // once a heading exists, it locks again.
-      disabledKeys={
-        sceneId && blocks.some((b) => b.type === headingKey && b.text.trim())
-          ? [headingKey]
-          : []
-      }
+      disabledKeys={toolbarDisabledKeys}
     />
   );
 
@@ -813,29 +1466,24 @@ export default function EditorScreen() {
     );
   }, [searchMatches.length, safeActiveMatch]);
 
-  // Scroll the editor so the active match is visible.
+  // Scroll the editor so the active match is visible — only when the search
+  // itself changes (new query, next/previous). Typing elsewhere in the script
+  // also produces a new match list, and re-scrolling on that used to yank the
+  // view back to the match on every keystroke.
+  const lastRevealRef = useRef(null);
   useEffect(() => {
-    if (!searchVisible || searchMatches.length === 0) return;
-    const m = searchMatches[safeActiveMatch];
-    if (!m) return;
-    // A match past the mounted window must be mounted before it can be scrolled
-    // to; mount it and retry until its row has been laid out.
-    if (m.blockIndex >= renderCount) {
-      ensureRendered(m.blockIndex);
-      const attempt = (tries) => {
-        const y = blockYs.current[m.blockIndex];
-        if (y != null) {
-          scrollRef.current?.scrollTo({ y: Math.max(0, y - 100), animated: true });
-        } else if (tries > 0) {
-          setTimeout(() => attempt(tries - 1), 50);
-        }
-      };
-      setTimeout(() => attempt(6), 60);
+    if (!searchVisible) {
+      lastRevealRef.current = null;
       return;
     }
-    const y = blockYs.current[m.blockIndex];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 100), animated: true });
-  }, [searchVisible, searchMatches, safeActiveMatch, renderCount, ensureRendered]);
+    if (searchMatches.length === 0) return;
+    const m = searchMatches[safeActiveMatch];
+    if (!m) return;
+    const key = `${searchQ}\u0000${safeActiveMatch}`;
+    if (lastRevealRef.current === key) return;
+    lastRevealRef.current = key;
+    revealBlock(m.blockIndex, 100);
+  }, [searchVisible, searchMatches, safeActiveMatch, searchQ, revealBlock]);
 
   const formatLabelSafe = (format) => {
     switch (format) {
@@ -951,6 +1599,29 @@ export default function EditorScreen() {
     (index, block, y, h) => {
       blockYs.current[index] = y + spacing.md;
       blockHs.current[index] = h;
+      // Lines were just added above this one (window slid up). Their real
+      // height differs from the estimate, so this line moved: shrink/grow the
+      // spacer by the same amount to put it back where it was on screen. At
+      // the very top the spacer must be 0, so the scroll moves instead.
+      const anchor = anchorRef.current;
+      if (anchor && anchor.id === block.id) {
+        anchorRef.current = null;
+        const delta = y + spacing.md - anchor.y;
+        if (Math.abs(delta) > 0.5) {
+          const w = winRef.current;
+          const fixed = w.spacer - delta;
+          const spacer = w.start === 0 ? 0 : Math.max(0, Math.round(fixed));
+          const shift = spacer - fixed;
+          if (spacer !== w.spacer) {
+            const next = { ...w, spacer };
+            winRef.current = next;
+            setWin(next);
+          }
+          if (Math.abs(shift) > 0.5) {
+            scrollRef.current?.scrollTo({ y: Math.max(0, scrollYRef.current + shift), animated: false });
+          }
+        }
+      }
       // This row was just created by pressing Enter. Focus it now that its
       // position is known, so the native ScrollView doesn't jump to the top.
       if (pendingFocusIdRef.current === block.id) {
@@ -966,25 +1637,106 @@ export default function EditorScreen() {
     [activeIndex, keepBlockVisible]
   );
 
+  // Focuses a line's field (caret at `caret`) and makes sure the keyboard
+  // really opens. A tapped plain-text line becomes a brand-new field; when
+  // that line sits low on the screen (the last lines visible), Android can
+  // give the field the cursor before the field is fully on screen, and then
+  // skips opening the keyboard. So if the keyboard is still not up (or
+  // opening) a moment later, the field is asked for the focus once more.
+  const focusField = useCallback((node, id, caret) => {
+    const run = () => {
+      node.focus?.();
+      if (caret != null) requestAnimationFrame(() => node.setSelection?.(caret, caret));
+    };
+    requestAnimationFrame(run);
+    // On Android a field asks for the keyboard at the very moment it takes the
+    // focus. A field that was JUST created is often not yet connected to the
+    // keyboard system then, so that request is silently dropped: cursor, no
+    // keyboard. Asking the (already focused) field again a moment later opens
+    // it. The field is never released in between (that only repeated the same
+    // race and could close a keyboard that was sliding open), and nothing is
+    // asked once the keyboard is up or on its way.
+    [120, 300, 600].forEach((ms) =>
+      setTimeout(() => {
+        if (keyboardVisibleRef.current || keyboardComingRef.current || Keyboard.isVisible()) return;
+        if (inputIdRef.current !== id || inputRefs.current[id] !== node) return;
+        node.focus?.();
+      }, ms)
+    );
+  }, []);
+
   const registerBlockRef = useCallback((id, node) => {
     inputRefs.current[id] = node;
   }, []);
 
+  // A tapped plain-text line has just become a field and that field has been
+  // laid out on screen: focus it now, with the caret where the tap was.
+  // (Focusing as soon as the field was created — before Android had placed
+  // it — gave lines low on the screen, and two-column cells, a cursor but no
+  // keyboard.)
+  const inputReady = useCallback(
+    (id) => {
+      const tap = pendingTapRef.current;
+      const node = inputRefs.current[id];
+      if (!tap || tap.id !== id || !node) return;
+      pendingTapRef.current = null;
+      focusField(node, id, tap.caret);
+    },
+    [focusField]
+  );
+
+  // Light lines: a tap on a plain-text line makes it the text field.
+  const activateBlock = useCallback(
+    (index, caret) => {
+      const b = blocksRef.current[index];
+      if (!b) return;
+      const field = inputRefs.current[b.id];
+      if (b.id === inputIdRef.current && field) {
+        focusField(field, b.id, caret);
+        return;
+      }
+      // Keep the current field until the new one has the focus, so the
+      // keyboard does not close and re-open.
+      if (inputIdRef.current && keyboardVisibleRef.current) setKeepInputId(inputIdRef.current);
+      pendingTapRef.current = { id: b.id, caret };
+      setEditing(b.id);
+    },
+    [setEditing, focusField]
+  );
+
+  // The latest row handlers. Rows call them through the stable `rowCtx`
+  // wrappers below, so a row only re-renders when its own block, position,
+  // focus or search highlight changes — not on every keystroke elsewhere.
+  // (Updated after each render, before any event can call it.)
+  const rowHandlersRef = useRef(null);
+  useLayoutEffect(() => {
+    rowHandlersRef.current = {
+      onFocusBlock,
+      updateBlockText,
+      handleEnterAt,
+      handleBackspaceOnEmpty,
+      handleBlockLayout,
+    };
+  });
+
   // Everything a block row needs from the screen, handed to <EditorBlock>.
-  const rowCtx = {
-    formatId,
-    headingKey,
-    activeIndex,
-    overlays: blockOverlays,
-    onFocusBlock,
-    updateBlockText,
-    handleEnterAt,
-    handleBackspaceOnEmpty,
-    handleBlockLayout,
-    getAvRowY,
-    setAvRowY,
-    registerBlockRef,
-  };
+  // Same object for the editor's whole life (all members are stable).
+  const rowCtx = useMemo(
+    () => ({
+      onFocusBlock: (index) => rowHandlersRef.current?.onFocusBlock(index),
+      updateBlockText: (index, text) => rowHandlersRef.current?.updateBlockText(index, text),
+      handleEnterAt: (index, rightText) => rowHandlersRef.current?.handleEnterAt(index, rightText),
+      handleBackspaceOnEmpty: (index) => rowHandlersRef.current?.handleBackspaceOnEmpty(index),
+      handleBlockLayout: (index, block, y, h) =>
+        rowHandlersRef.current?.handleBlockLayout(index, block, y, h),
+      getAvRowY,
+      setAvRowY,
+      registerBlockRef,
+      activateBlock,
+      inputReady,
+    }),
+    [getAvRowY, setAvRowY, registerBlockRef, activateBlock, inputReady]
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
@@ -1012,7 +1764,7 @@ export default function EditorScreen() {
         right={
           searchVisible ? null : (
             <View style={styles.topRight}>
-              <SaveBadge state={saveState} />
+              <SaveBadge status={saveStatus} />
               <IconBtn name="arrow-undo" onPress={handleUndo} disabled={!history.canUndo} />
               <IconBtn name="arrow-redo" onPress={handleRedo} disabled={!history.canRedo} />
               <IconBtn name="search" onPress={openSearch} />
@@ -1025,10 +1777,32 @@ export default function EditorScreen() {
       {profile.features.sceneNav ? (
         <View style={styles.sceneNavBar}>
           <View style={[styles.sceneNavInner, { width: pageWidth }]}>
-            <Text style={styles.sceneNavLabel}>{profile.panel.headingLabel}</Text>
+            <Text style={styles.sceneNavLabel} numberOfLines={1}>
+              {profile.panel.headingLabel}
+              {headingIdx.length
+                ? ` ${shownScenePos >= 0 ? shownScenePos + 1 : '–'} / ${headingIdx.length}`
+                : ''}
+            </Text>
             <View style={styles.sceneNavBtns}>
-              <IconBtn name="chevron-up" onPress={() => goToSceneAt(sceneNav.prev)} disabled={!sceneNav.hasPrev} />
-              <IconBtn name="chevron-down" onPress={() => goToSceneAt(sceneNav.next)} disabled={!sceneNav.hasNext} />
+              <IconBtn
+                name="chevron-up"
+                onPress={goPrevScene}
+                disabled={shownScenePos <= 0}
+                label={`Previous ${profile.panel.headingLabel.toLowerCase()}`}
+              />
+              <IconBtn
+                name="chevron-down"
+                onPress={goNextScene}
+                disabled={shownScenePos >= headingIdx.length - 1}
+                label={`Next ${profile.panel.headingLabel.toLowerCase()}`}
+              />
+              <View style={styles.sceneNavDivider} />
+              <IconBtn
+                family="material"
+                name={showTop ? 'vertical-align-top' : 'vertical-align-bottom'}
+                onPress={toggleTopEnd}
+                label={showTop ? 'Go to top of script' : 'Go to end of script'}
+              />
             </View>
           </View>
         </View>
@@ -1093,11 +1867,9 @@ export default function EditorScreen() {
           showsVerticalScrollIndicator={false}
           onLayout={(e) => {
             viewportHRef.current = e.nativeEvent.layout.height;
-            recomputeScrollBar();
           }}
           onContentSizeChange={(_w, h) => {
             contentHRef.current = h;
-            recomputeScrollBar();
           }}
           onScroll={handleEditorScroll}
           scrollEventThrottle={16}
@@ -1112,19 +1884,67 @@ export default function EditorScreen() {
                 <Text style={styles.startEmptyText}>Tap here and start typing…</Text>
               </Pressable>
             ) : (
-              !isAv ? (
-                mountedBlocks.map((block, index) => (
-                  <EditorBlock key={block.id} block={block} index={index} widthPx={pageWidth} rowKey={null} ctx={rowCtx} />
-                ))
+              <>
+              {/* Stands in for the lines above the moving window. */}
+              {winStart > 0 && win.spacer > 0 ? <View style={{ height: win.spacer }} /> : null}
+              {!isAv ? (
+                mountedBlocks.map((block, i) => {
+                  const index = winStart + i;
+                  return (
+                    <EditorBlock
+                      key={block.id}
+                      block={block}
+                      index={index}
+                      widthPx={pageWidth}
+                      rowKey={null}
+                      formatId={formatId}
+                      headingKey={headingKey}
+                      focused={index === activeIndex}
+                      live={block.id === inputId || block.id === keepInputId}
+                      overlay={blockOverlays[index] ?? null}
+                      ctx={rowCtx}
+                    />
+                  );
+                })
               ) : (
                 avRows.map((row) =>
                   row.kind === 'full' ? (
-                    <EditorBlock key={row.block.id} block={row.block} index={row.index} widthPx={pageWidth} rowKey={null} ctx={rowCtx} />
+                    <EditorBlock
+                      key={row.block.id}
+                      block={row.block}
+                      index={row.index}
+                      widthPx={pageWidth}
+                      rowKey={null}
+                      formatId={formatId}
+                      headingKey={headingKey}
+                      focused={row.index === activeIndex}
+                      live={row.block.id === inputId || row.block.id === keepInputId}
+                      overlay={blockOverlays[row.index] ?? null}
+                      ctx={rowCtx}
+                    />
                   ) : (
-                    <AvRowView key={row.key} row={row} cellWidth={avCellWidth} ctx={rowCtx} />
+                    <AvRowView
+                      key={row.key}
+                      rowKey={row.key}
+                      video={row.video}
+                      videoIndex={row.videoIndex}
+                      audio={row.audio}
+                      audioIndex={row.audioIndex}
+                      videoFocused={!!row.video && row.videoIndex === activeIndex}
+                      audioFocused={!!row.audio && row.audioIndex === activeIndex}
+                      videoLive={!!row.video && (row.video.id === inputId || row.video.id === keepInputId)}
+                      audioLive={!!row.audio && (row.audio.id === inputId || row.audio.id === keepInputId)}
+                      videoOverlay={row.video ? blockOverlays[row.videoIndex] ?? null : null}
+                      audioOverlay={row.audio ? blockOverlays[row.audioIndex] ?? null : null}
+                      cellWidth={avCellWidth}
+                      formatId={formatId}
+                      headingKey={headingKey}
+                      ctx={rowCtx}
+                    />
                   )
                 )
-              )
+              )}
+              </>
             )}
           </View>
         </KeyboardAwareScrollView>
@@ -1166,8 +1986,10 @@ export default function EditorScreen() {
           // Saves what was just typed first, so the preview shows the latest text.
           { key: 'preview', icon: 'eye-outline', label: 'Preview', onPress: () => { flushSave(); router.push(`/preview?script=${scriptId}`); } },
           { key: 'router', icon: 'map-outline', label: `${profile.panel.headingLabel} Breakdown`, onPress: () => router.push(`/router/${scriptId}`) },
-          ...(profile.panel.characterProfiles && formatId !== 'film'
-            ? [{ key: 'characters', icon: 'people-outline', label: profile.panel.charactersLabel, onPress: () => router.push(`/characters?script=${scriptId}`) }]
+          // Every format with character profiles (Film, Stage Play) — the same
+          // list as the script card on Home.
+          ...(profile.panel.characterProfiles
+            ? [{ key: 'characters', icon: 'people-outline', label: profile.panel.charactersLabel, onPress: () => { flushSave(); router.push(`/characters?script=${scriptId}`); } }]
             : []),
           ...(profile.panel.location
             ? [{ key: 'locations', icon: 'location-outline', label: profile.panel.location === 'Set' ? 'Sets' : 'Locations', onPress: () => router.push(`/locations?script=${scriptId}`) }]
@@ -1228,7 +2050,12 @@ export default function EditorScreen() {
 // (the colour cross-fades), red if saving failed.
 const SAVE_DOT_LEVEL = { saving: 0, saved: 1, idle: 1, error: 2 };
 
-function SaveBadge({ state }) {
+function SaveBadge({ status }) {
+  // Subscribes to the save status itself, so only this dot re-renders when a
+  // save starts or finishes.
+  const state = useSyncExternalStore(status.subscribe, status.get);
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [level] = useState(() => new Animated.Value(SAVE_DOT_LEVEL[state] ?? 1));
   useEffect(() => {
     Animated.timing(level, {
@@ -1249,19 +2076,24 @@ function SaveBadge({ state }) {
   );
 }
 
-function IconBtn({ name, onPress, disabled }) {
+function IconBtn({ name, onPress, disabled, family, label }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const Icon = family === 'material' ? MaterialIcons : Ionicons;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => [
         styles.iconBtn,
         pressed && styles.iconBtnPressed,
         disabled && styles.iconBtnDisabled,
       ]}
     >
-      <Ionicons name={name} size={22} color={disabled ? colors.inkFaint : colors.ink} />
+      <Icon name={name} size={22} color={disabled ? colors.inkFaint : colors.ink} />
     </Pressable>
   );
 }
@@ -1271,6 +2103,40 @@ function IconBtn({ name, onPress, disabled }) {
 // again: the first "(" and the last ")" are the fixed brackets and are dropped
 // wherever the caret put the typed text, so the brackets can never be typed
 // over, duplicated or deleted.
+// Labels shown in front of podcast cue lines (editor only).
+const AUDIO_CUE_TAGS = { sfx: 'SFX', music: 'MUSIC', note: 'NOTE', timecode: 'TIME' };
+
+// Length of the text a line's field shows (a parenthetical wears brackets);
+// used to put the caret at the end of the line, before a closing ")".
+function shownLength(block) {
+  const len = block?.text?.length ?? 0;
+  return block?.type === ELEMENTS.PARENTHETICAL ? len + 1 : len;
+}
+
+// Light lines: turns a tap on a plain-text line into a caret position. The
+// script font is monospaced, so the column is the tap's distance from the
+// line's left edge divided by the character width.
+function caretFromTap(lines, shownText, x, y) {
+  if (!Array.isArray(lines) || lines.length === 0) return shownText.length;
+  let offset = 0;
+  let line = lines[lines.length - 1];
+  let lineOffset = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    const l = lines[i];
+    if (y < l.y + l.height || i === lines.length - 1) {
+      line = l;
+      lineOffset = offset;
+      break;
+    }
+    offset += l.text.length;
+  }
+  const visible = line.text.replace(/\s+$/, '');
+  if (!visible.length) return Math.min(shownText.length, lineOffset);
+  const charW = line.width / visible.length;
+  const col = charW > 0 ? Math.round((x - line.x) / charW) : visible.length;
+  return Math.min(shownText.length, lineOffset + Math.min(visible.length, Math.max(0, col)));
+}
+
 function innerOfParenthetical(shown) {
   let inner = shown.startsWith('(') ? shown.slice(1) : shown;
   const close = inner.lastIndexOf(')');
@@ -1282,6 +2148,8 @@ function innerOfParenthetical(shown) {
 // exactly the same typography so the highlight lines up with the real text,
 // while non-matched text stays invisible (transparent). Never edits the block.
 function SearchOverlay({ segments, inputStyles }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Text
       style={[styles.searchOverlay, inputStyles]}
@@ -1307,41 +2175,103 @@ function SearchOverlay({ segments, inputStyles }) {
 
 // A two-column row: Video on the left, Audio on the right. It reports its own
 // position so each block inside it knows where it sits in the scroll content.
-function AvRowView({ row, cellWidth, ctx }) {
+// Memoised on plain props, so typing in one row leaves the others untouched.
+const AvRowView = memo(function AvRowView({
+  rowKey,
+  video,
+  videoIndex,
+  audio,
+  audioIndex,
+  videoFocused,
+  audioFocused,
+  videoLive,
+  audioLive,
+  videoOverlay,
+  audioOverlay,
+  cellWidth,
+  formatId,
+  headingKey,
+  ctx,
+}) {
+  const styles = useStyles();
   return (
     <View
       style={styles.avRow}
       onLayout={(e) => {
         const { y, height } = e.nativeEvent.layout;
-        ctx.setAvRowY(row.key, y);
-        if (row.video) ctx.handleBlockLayout(row.videoIndex, row.video, y, height);
-        if (row.audio) ctx.handleBlockLayout(row.audioIndex, row.audio, y, height);
+        ctx.setAvRowY(rowKey, y);
+        if (video) ctx.handleBlockLayout(videoIndex, video, y, height);
+        if (audio) ctx.handleBlockLayout(audioIndex, audio, y, height);
       }}
     >
       <View style={[styles.avCell, styles.avCellLeft, { width: cellWidth }]}>
-        {row.video ? (
-          <EditorBlock block={row.video} index={row.videoIndex} widthPx={cellWidth} rowKey={row.key} ctx={ctx} />
+        {video ? (
+          <EditorBlock
+            block={video}
+            index={videoIndex}
+            widthPx={cellWidth}
+            rowKey={rowKey}
+            formatId={formatId}
+            headingKey={headingKey}
+            focused={videoFocused}
+            live={videoLive}
+            overlay={videoOverlay}
+            ctx={ctx}
+          />
         ) : null}
       </View>
       <View style={[styles.avCell, { width: cellWidth }]}>
-        {row.audio ? (
-          <EditorBlock block={row.audio} index={row.audioIndex} widthPx={cellWidth} rowKey={row.key} ctx={ctx} />
+        {audio ? (
+          <EditorBlock
+            block={audio}
+            index={audioIndex}
+            widthPx={cellWidth}
+            rowKey={rowKey}
+            formatId={formatId}
+            headingKey={headingKey}
+            focused={audioFocused}
+            live={audioLive}
+            overlay={audioOverlay}
+            ctx={ctx}
+          />
         ) : null}
       </View>
     </View>
   );
-}
+});
 
 // One script line wired to the editor screen. Kept as its own component so the
 // screen's refs are only ever touched from event callbacks, never while rendering.
-function EditorBlock({ block, index, widthPx, rowKey, ctx }) {
+//
+// Memoised: every prop is either the line's own data (an unchanged block keeps
+// the same object), a primitive, or the stable `ctx`, so a keystroke re-renders
+// only the line being typed in — not every loaded line of the script.
+const EditorBlock = memo(function EditorBlock({
+  block,
+  index,
+  widthPx,
+  rowKey,
+  formatId,
+  headingKey,
+  focused,
+  live,
+  overlay,
+  ctx,
+}) {
+  const blockStyles = useMemo(
+    () => buildBlockStyle(block.type, widthPx, formatId),
+    [block.type, widthPx, formatId]
+  );
   return (
     <BlockRow
       block={block}
-      formatId={ctx.formatId}
-      isHeading={block.type === ctx.headingKey}
-      blockStyles={buildBlockStyle(block.type, widthPx, ctx.formatId)}
-      focused={index === ctx.activeIndex}
+      formatId={formatId}
+      isHeading={block.type === headingKey}
+      blockStyles={blockStyles}
+      focused={focused}
+      live={live}
+      onActivate={(caret) => ctx.activateBlock(index, caret)}
+      onInputReady={() => ctx.inputReady(block.id)}
       onFocus={() => ctx.onFocusBlock(index)}
       onChangeText={(t) => ctx.updateBlockText(index, t)}
       onEnter={(rightText) => ctx.handleEnterAt(index, rightText)}
@@ -1350,10 +2280,10 @@ function EditorBlock({ block, index, widthPx, rowKey, ctx }) {
         ctx.handleBlockLayout(index, block, (rowKey ? ctx.getAvRowY(rowKey) : 0) + y, h)
       }
       registerRef={(node) => ctx.registerBlockRef(block.id, node)}
-      overlay={ctx.overlays[index] ?? null}
+      overlay={overlay}
     />
   );
-}
+});
 
 function BlockRow({
   block,
@@ -1361,6 +2291,9 @@ function BlockRow({
   isHeading,
   blockStyles,
   focused,
+  live,
+  onActivate,
+  onInputReady,
   onFocus,
   onChangeText,
   onEnter,
@@ -1369,6 +2302,8 @@ function BlockRow({
   registerRef,
   overlay,
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   // Scene Headings get a soft light background that fades in smoothly while the
   // row is focused (being typed in) and fades back out on blur. Other element
   // types render exactly as before — no background layer at all.
@@ -1393,6 +2328,8 @@ function BlockRow({
   // What the field shows: parentheticals wear their brackets.
   const shownText = isParenthetical ? `(${block.text})` : block.text;
   const inputRef = useRef(null);
+  // Line boxes of the plain-text (light) version, to place the caret on tap.
+  const linesRef = useRef(null);
   const shownLenRef = useRef(shownText.length);
   useEffect(() => {
     shownLenRef.current = shownText.length;
@@ -1465,6 +2402,11 @@ function BlockRow({
   };
 
   const isDialogue = block.type === ELEMENTS.DIALOGUE;
+  // Podcast scripts: SFX, Music, Note and Timecode lines wear a small label,
+  // matching how the exports mark them ("SFX:", "MUSIC:", "NOTE:",
+  // "[00:45]"), so a cue never looks like a speaker name. Display only — the
+  // saved text is unchanged.
+  const cueTag = formatId === 'audio' ? AUDIO_CUE_TAGS[block.type] ?? null : null;
   const { marginTop, marginBottom, paddingLeft, paddingRight, ...inputStyles } = blockStyles;
   const inputPlaceholder = block.type === ELEMENTS.VIDEO
       ? 'Video'
@@ -1479,7 +2421,42 @@ function BlockRow({
       : overlay;
   const overlayNode = overlaySegments ? <SearchOverlay segments={overlaySegments} inputStyles={inputStyles} /> : null;
 
-  const input = (
+  // Light line: the same text in the same style, drawn as plain text. A tap
+  // turns it into the field with the caret where the finger landed.
+  const handleLightPress = (e) => {
+    const { locationX, locationY } = e.nativeEvent;
+    onActivate(caretFromTap(linesRef.current, shownText, locationX, locationY));
+  };
+  const lightContent = overlaySegments
+    ? overlaySegments.map((seg, i) => (
+        <Text
+          key={i}
+          style={
+            seg.match
+              ? { backgroundColor: seg.active ? colors.searchMatchActive : colors.searchMatch }
+              : null
+          }
+        >
+          {seg.text}
+        </Text>
+      ))
+    : shownText || inputPlaceholder || ' ';
+
+  const input = !live ? (
+    <View style={[styles.inputWrap, isDialogue && { paddingHorizontal: 8 }]}>
+      <Text
+        style={[styles.blockInput, inputStyles, !shownText && { color: colors.editorMuted }]}
+        onPress={handleLightPress}
+        onTextLayout={(e) => {
+          linesRef.current = e.nativeEvent.lines;
+        }}
+        allowFontScaling={false}
+        suppressHighlighting
+      >
+        {lightContent}
+      </Text>
+    </View>
+  ) : (
     <View style={[styles.inputWrap, isDialogue && { paddingHorizontal: 8 }]}>
       <TextInput
         ref={(node) => {
@@ -1490,6 +2467,7 @@ function BlockRow({
         value={shownText}
         multiline
         submitBehavior="submit"
+        onLayout={onInputReady}
         onFocus={onFocus}
         onChangeText={handleChange}
         onSelectionChange={handleSelectionChange}
@@ -1518,14 +2496,29 @@ function BlockRow({
         />
       ) : null}
       <View style={[styles.parentheticalRow, isParenthetical && { paddingLeft, paddingRight }]}>
+        {cueTag ? (
+          // A box exactly one text line tall, with the label centred in it,
+          // so the label lines up with the middle of the line's first row.
+          <View
+            style={[styles.cueTagSlot, { height: inputStyles.lineHeight ?? 16 }]}
+            pointerEvents="none"
+          >
+            <View style={styles.cueTag}>
+              <Text style={styles.cueTagText} allowFontScaling={false}>
+                {cueTag}
+              </Text>
+            </View>
+          </View>
+        ) : null}
         {input}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
+  safe: { flex: 1, backgroundColor: c.background },
   flex: { flex: 1, overflow: 'hidden' },
   // Holds the Script Elements toolbar's slot in the column. It keeps its normal
   // height so the editor viewport is identical whether the keyboard is open or
@@ -1548,9 +2541,11 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   sceneNavLabel: {
+    flexShrink: 1,
+    marginRight: spacing.sm,
     fontSize: 12,
     fontWeight: '600',
-    color: colors.inkMuted,
+    color: c.inkMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -1558,6 +2553,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  sceneNavDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 20,
+    marginHorizontal: 4,
+    backgroundColor: c.line,
   },
   topRight: {
     flexDirection: 'row',
@@ -1570,7 +2571,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   saveDot: { width: 10, height: 10, borderRadius: 5 },
   saveBadge: {
@@ -1586,10 +2587,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     marginLeft: 2,
   },
-  iconBtnPressed: { backgroundColor: colors.surfacePressed },
+  iconBtnPressed: { backgroundColor: c.surfacePressed },
   iconBtnDisabled: { opacity: 0.5 },
   inputWrap: {
     flex: 1,
@@ -1613,12 +2614,12 @@ const styles = StyleSheet.create({
   editorContent: { padding: spacing.md, alignItems: 'center', paddingBottom: spacing.xl + TOOLBAR_HEIGHT },
   page: {
     minHeight: 300,
-    backgroundColor: colors.editorPage,
+    backgroundColor: c.editorPage,
     borderRadius: radius.lg,
     paddingVertical: spacing.lg,
     paddingHorizontal: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: c.line,
   },
   startEmpty: {
     paddingVertical: 40,
@@ -1627,7 +2628,7 @@ const styles = StyleSheet.create({
   startEmptyText: {
     fontFamily: SCREENPLAY_FORMATS[ELEMENTS.ACTION].fontFamily,
     fontSize: 12,
-    color: colors.editorMuted,
+    color: c.editorMuted,
   },
   editorLoading: {
     width: '100%',
@@ -1638,12 +2639,12 @@ const styles = StyleSheet.create({
     right: 2,
     width: 5,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   scrollBarThumb: {
     width: 5,
     borderRadius: radius.pill,
-    backgroundColor: colors.inkMuted,
+    backgroundColor: c.inkMuted,
   },
   blockRow: {
     width: '100%',
@@ -1653,7 +2654,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignSelf: 'center',
     marginHorizontal: spacing.md,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderTopLeftRadius: radius.md,
     borderTopRightRadius: radius.md,
   },
@@ -1663,28 +2664,28 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1,
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   avHeaderLeft: {
     borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: colors.lineStrong,
+    borderRightColor: c.lineStrong,
   },
   avRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: c.line,
   },
   avCell: {
     paddingHorizontal: 4,
   },
   avCellLeft: {
     borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: colors.lineStrong,
+    borderRightColor: c.lineStrong,
   },
   sceneHeadingBg: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.accentSoft,
+    backgroundColor: c.accentSoft,
     borderRadius: radius.md,
   },
   parentheticalRow: {
@@ -1694,12 +2695,33 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     width: '100%',
   },
+  // "SFX" / "MUSIC" label in front of a podcast cue line.
+  cueTagSlot: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    marginRight: 6,
+  },
+  cueTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radius.sm,
+    backgroundColor: c.accentSoft,
+  },
+  cueTagText: {
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: c.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
   blockInput: {
     flex: 1,
     minHeight: 24,
     paddingTop: 0,
     paddingBottom: 0,
-    color: colors.editorInk,
+    color: c.editorInk,
     textAlignVertical: 'top',
   },
   exportOverlay: {
@@ -1708,18 +2730,22 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.scrim,
+    backgroundColor: c.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
   exportText: {
-    color: colors.surface,
+    color: '#fff',
     fontSize: 16,
     fontWeight: '600',
-    backgroundColor: colors.scrim,
+    backgroundColor: c.scrim,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderRadius: radius.md,
     overflow: 'hidden',
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

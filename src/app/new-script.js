@@ -10,8 +10,8 @@ import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createScript } from '../db/scripts';
 import { formatLook } from '../format/formatTheme';
 import { getScriptFormat } from '../format/scriptFormats';
-import { colors, radius, spacing } from '../theme/colors';
-import { useTheme } from '../theme/ThemeProvider';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
 
@@ -23,14 +23,15 @@ export default function NewScriptScreen() {
   // Two steps, like the desktop app: 1) choose a format, 2) enter the details.
   const [step, setStep] = useState('format');
   const [format, setFormat] = useState(null);
-  const { colors: themeColors } = useTheme();
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [saving, setSaving] = useState(false);
   const { width } = useWindowDimensions();
   const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
 
   const canCreate = title.trim().length > 0 && !saving && !!format;
   const profile = format ? getScriptFormat(format) : null;
-  const look = format ? formatLook(themeColors, format) : null;
+  const look = format ? formatLook(colors, format) : null;
 
   // The system back button steps back from Details to Format first.
   useEffect(() => {
@@ -179,6 +180,7 @@ export default function NewScriptScreen() {
 
 // "1 Format  2 Details" progress pills at the top of the card.
 function StepPill({ number, label, active, done }) {
+  const styles = useStyles();
   return (
     <View style={[styles.step, active && styles.stepActive]}>
       <Text style={[styles.stepNum, active && styles.stepNumActive, done && styles.stepNumDone]}>
@@ -189,10 +191,11 @@ function StepPill({ number, label, active, done }) {
   );
 }
 
-const styles = StyleSheet.create({
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
   safe: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
   },
   flex: {
     flex: 1,
@@ -203,7 +206,7 @@ const styles = StyleSheet.create({
   },
   card: {
     alignSelf: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
   },
@@ -219,38 +222,38 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 10,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   stepActive: {
-    backgroundColor: colors.accentSoft,
+    backgroundColor: c.accentSoft,
   },
   stepNum: {
     fontSize: 12,
     fontWeight: '800',
-    color: colors.inkFaint,
+    color: c.inkFaint,
   },
   stepNumActive: {
-    color: colors.accentDeep,
+    color: c.accentDeep,
   },
   stepNumDone: {
-    color: colors.success,
+    color: c.success,
   },
   stepLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   stepLabelActive: {
-    color: colors.accentDeep,
+    color: c.accentDeep,
   },
   heading: {
     fontSize: 18,
     fontWeight: '700',
-    color: colors.ink,
+    color: c.ink,
   },
   message: {
     fontSize: 13,
-    color: colors.inkMuted,
+    color: c.inkMuted,
     marginTop: 4,
     marginBottom: spacing.lg,
   },
@@ -269,7 +272,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   changePill: {
     borderRadius: radius.pill,
@@ -283,7 +286,7 @@ const styles = StyleSheet.create({
   changeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.ink,
+    color: c.ink,
   },
   field: {
     marginBottom: spacing.lg,
@@ -291,18 +294,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.inkMuted,
+    color: c.inkMuted,
     marginBottom: spacing.sm,
   },
   input: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
     fontSize: 15,
-    color: colors.ink,
+    color: c.ink,
   },
   multiline: {
     minHeight: 88,
@@ -315,7 +318,7 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
@@ -323,11 +326,11 @@ const styles = StyleSheet.create({
   cancelText: {
     fontSize: 15,
     fontWeight: '600',
-    color: colors.ink,
+    color: c.ink,
   },
   createBtn: {
     flex: 1,
-    backgroundColor: colors.ink,
+    backgroundColor: c.ink,
     borderRadius: radius.pill,
     paddingVertical: 14,
     alignItems: 'center',
@@ -338,6 +341,10 @@ const styles = StyleSheet.create({
   createText: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.surface,
+    color: c.surface,
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

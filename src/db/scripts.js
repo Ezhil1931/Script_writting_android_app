@@ -1,5 +1,5 @@
 import { TRASH_RETENTION_MS } from './database';
-import { parseBlocks, serialiseBlocks } from '../models/screenplay';
+import { countWords, estimatePages, parseBlocks, serialiseBlocks } from '../models/screenplay';
 import { normalizeScriptFormat } from '../format/scriptFormats';
 
 function toId() {
@@ -23,6 +23,69 @@ function mapRow(row) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Script lists (Home, Trash, Scene Breakdown picker)
+//
+// The list query reads only the small metadata columns plus each script's
+// saved word / page counts. A script's full text is read and parsed only when
+// its counts are missing or older than its last edit (statsAt !== updatedAt);
+// the new counts are then saved with it. So Home no longer parses — or keeps
+// in memory — every script's full text just to show two numbers: after the
+// first count, only scripts edited since are read again.
+// ---------------------------------------------------------------------------
+
+const META_COLUMNS =
+  'id, title, description, author, format, createdAt, updatedAt, deletedAt, wordCount, pageCount, statsAt';
+// SQLite's default limit on bound parameters is well above this.
+const ID_CHUNK = 200;
+
+async function withStats(db, rows) {
+  const stale = rows.filter(
+    (r) => r.statsAt == null || r.statsAt !== r.updatedAt || r.wordCount == null || r.pageCount == null
+  );
+  const fresh = new Map();
+  for (let i = 0; i < stale.length; i += ID_CHUNK) {
+    const chunk = stale.slice(i, i + ID_CHUNK);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const found = await db.getAllAsync(
+      `SELECT id, format, content, updatedAt FROM scripts WHERE id IN (${placeholders})`,
+      ...chunk.map((r) => r.id)
+    );
+    for (const f of found) {
+      const format = normalizeScriptFormat(f.format);
+      const blocks = parseBlocks(JSON.parse(f.content || '[]'), format);
+      const words = countWords(blocks);
+      const pages = estimatePages(blocks, format);
+      fresh.set(f.id, { words, pages });
+      // Saved for next time — only if the script was not edited meanwhile,
+      // and without touching updatedAt (counting is not an edit).
+      await db.runAsync(
+        `UPDATE scripts SET wordCount = ?, pageCount = ?, statsAt = ? WHERE id = ? AND updatedAt = ?`,
+        words,
+        pages,
+        f.updatedAt,
+        f.id,
+        f.updatedAt
+      );
+    }
+  }
+  return rows.map((r) => {
+    const counted = fresh.get(r.id);
+    return {
+      id: r.id,
+      title: r.title,
+      description: r.description,
+      author: r.author,
+      format: normalizeScriptFormat(r.format),
+      words: counted ? counted.words : r.wordCount ?? 0,
+      pages: counted ? counted.pages : r.pageCount ?? 0,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      deletedAt: r.deletedAt,
+    };
+  });
+}
+
 export async function createScript(db, { title, description = '', author = '', format = 'film' }) {
   const now = Date.now();
   const id = toId();
@@ -39,6 +102,17 @@ export async function createScript(db, { title, description = '', author = '', f
     normalizeScriptFormat(format)
   );
   return getScript(db, id);
+}
+
+// Creates a script and writes its content as ONE transaction, so a failed
+// import never leaves an empty "Untitled" script behind.
+export async function createScriptWithBlocks(db, meta, blocks) {
+  let created = null;
+  await db.withTransactionAsync(async () => {
+    created = await createScript(db, meta);
+    if (blocks && blocks.length) await updateScriptBlocks(db, created.id, blocks);
+  });
+  return created;
 }
 
 export async function getScript(db, id) {
@@ -69,24 +143,24 @@ export async function listActiveScripts(db, search = '') {
   const q = search.trim();
   if (!q) {
     const rows = await db.getAllAsync(
-      `SELECT * FROM scripts WHERE deletedAt IS NULL ORDER BY updatedAt DESC`
+      `SELECT ${META_COLUMNS} FROM scripts WHERE deletedAt IS NULL ORDER BY updatedAt DESC`
     );
-    return rows.map(mapRow);
+    return withStats(db, rows);
   }
   const rows = await db.getAllAsync(
-    `SELECT * FROM scripts WHERE deletedAt IS NULL AND (title LIKE ? OR description LIKE ? OR author LIKE ?) ORDER BY updatedAt DESC`,
+    `SELECT ${META_COLUMNS} FROM scripts WHERE deletedAt IS NULL AND (title LIKE ? OR description LIKE ? OR author LIKE ?) ORDER BY updatedAt DESC`,
     `%${q}%`,
     `%${q}%`,
     `%${q}%`
   );
-  return rows.map(mapRow);
+  return withStats(db, rows);
 }
 
 export async function listTrashedScripts(db) {
   const rows = await db.getAllAsync(
-    `SELECT * FROM scripts WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC`
+    `SELECT ${META_COLUMNS} FROM scripts WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC`
   );
-  return rows.map(mapRow);
+  return withStats(db, rows);
 }
 
 export async function moveScriptToTrash(db, id) {

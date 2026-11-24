@@ -32,9 +32,9 @@ const LIGHT = {
 
   // Accent doubles as a text colour on light surfaces *and* as a button fill
   // with `surface` text on top, so it is picked to clear 4.5:1 in both roles.
-  accent:         '#A8471A',
-  accentSoft:     '#F5E7DB',
-  accentDeep:     '#8A3A16',
+  accent:         '#B3261E',
+  accentSoft:     '#F9E3E1',
+  accentDeep:     '#8C1D18',
 
   danger:         '#A8372F',
   dangerSoft:     '#F7E4E2',
@@ -47,12 +47,12 @@ const LIGHT = {
   editorInk:      '#171614',
   editorMuted:    '#6E6B62',
 
-  searchMatch:      'rgba(168,71,26,0.18)',
-  searchMatchActive:'rgba(168,71,26,0.40)',
+  searchMatch:      'rgba(179,38,30,0.18)',
+  searchMatchActive:'rgba(179,38,30,0.40)',
 
   // Text-selection and caret highlight. A translucent accent wash keeps the
   // selected glyphs legible instead of burying them under a solid block.
-  selection:      'rgba(168,71,26,0.22)',
+  selection:      'rgba(179,38,30,0.22)',
 
   scrim:          'rgba(24,22,18,0.5)',
 };
@@ -75,9 +75,9 @@ const DARK = {
   line:           '#2C323B',
   lineStrong:     '#3E4652',
 
-  accent:         '#F0913F',
-  accentSoft:     '#33220F',
-  accentDeep:     '#F8B87A',
+  accent:         '#F2766B',
+  accentSoft:     '#3A1714',
+  accentDeep:     '#FFB4AB',
 
   danger:         '#FF8E86',
   dangerSoft:     '#3B1918',
@@ -88,10 +88,10 @@ const DARK = {
   editorInk:      '#EDEFF3',
   editorMuted:    '#9AA3AF',
 
-  searchMatch:      'rgba(240,145,63,0.26)',
-  searchMatchActive:'rgba(240,145,63,0.52)',
+  searchMatch:      'rgba(242,118,107,0.26)',
+  searchMatchActive:'rgba(242,118,107,0.52)',
 
-  selection:      'rgba(240,145,63,0.30)',
+  selection:      'rgba(242,118,107,0.30)',
 
   scrim:          'rgba(0,0,0,0.72)',
 };
@@ -120,9 +120,9 @@ export const colors = LIGHT || {
   inkFaint: '#6D6A61',
   line: '#D5D2C5',
   lineStrong: '#B4AF9D',
-  accent: '#A8471A',
-  accentSoft: '#F5E7DB',
-  accentDeep: '#8A3A16',
+  accent: '#B3261E',
+  accentSoft: '#F9E3E1',
+  accentDeep: '#8C1D18',
   danger: '#A8372F',
   dangerSoft: '#F7E4E2',
   success: '#3D6A43',
@@ -130,9 +130,9 @@ export const colors = LIGHT || {
   editorPage: '#FDFDFB',
   editorInk: '#171614',
   editorMuted: '#6E6B62',
-  searchMatch: 'rgba(168,71,26,0.18)',
-  searchMatchActive: 'rgba(168,71,26,0.40)',
-  selection: 'rgba(168,71,26,0.22)',
+  searchMatch: 'rgba(179,38,30,0.18)',
+  searchMatchActive: 'rgba(179,38,30,0.40)',
+  selection: 'rgba(179,38,30,0.22)',
   scrim: 'rgba(24,22,18,0.5)',
 };
 

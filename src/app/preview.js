@@ -8,7 +8,11 @@ import { AppHeader } from '../components/AppHeader';
 import { EditorSkeleton } from '../components/EditorSkeleton';
 import { getScript } from '../db/scripts';
 import {
+  AV_CELL_PAD_X,
+  AV_CELL_PAD_Y,
+  AV_HEADER_LINE_H,
   avColumnWidth,
+  avGapBefore,
   blockIsBold,
   blockIsItalic,
   blockIsUnderlined,
@@ -37,6 +41,9 @@ const PAPER_EDGE = '#D5D2C5';
 const PAGE_GAP = spacing.md;
 const ZOOMS = [1, 1.35, 1.8, 2.4];
 const VIEWABILITY = { itemVisiblePercentThreshold: 40 };
+
+// Pages of the last previewed script, by id (see the effect in PreviewScreen).
+const pagesCache = new Map();
 
 function buildPages(script) {
   const formatId = normalizeScriptFormat(script.format);
@@ -86,11 +93,23 @@ export default function PreviewScreen() {
 
   // Page breaks are worked out after the page has opened (a big script takes a
   // moment), with the skeleton showing meanwhile.
+  // An unchanged script reuses the pages worked out last time (the preview
+  // used to lay out every page again each time it was opened).
   useEffect(() => {
     if (!script) return undefined;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const hit = pagesCache.get(script.id);
+    if (hit && hit.updatedAt === script.updatedAt && hit.format === script.format) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setBuilt(hit.built);
+      return undefined;
+    }
     setBuilt(null);
-    const timer = setTimeout(() => setBuilt(buildPages(script)), 40);
+    const timer = setTimeout(() => {
+      const next = buildPages(script);
+      pagesCache.clear(); // keep only the last script's pages in memory
+      pagesCache.set(script.id, { updatedAt: script.updatedAt, format: script.format, built: next });
+      setBuilt(next);
+    }, 40);
     return () => clearTimeout(timer);
   }, [script]);
 
@@ -306,6 +325,8 @@ function AvPage({ page, formatId, k, m }) {
   return (
     <Sheet k={k} m={m} number={page.number} numberBottom={24}>
       {page.items.map((item, i) => {
+        // Same spacing the page breaks were counted with (and the PDF draws).
+        const gapTop = avGapBefore(item, i > 0 ? page.items[i - 1] : null, formatId) * k;
         if (item.kind === 'full') {
           const text = blockText(item.block, formatId);
           if (!text.trim()) return null;
@@ -319,7 +340,7 @@ function AvPage({ page, formatId, k, m }) {
                 {
                   marginLeft: layout.left * k,
                   width: (m.textW - layout.left - layout.right) * k,
-                  marginTop: (printMarginsFor(formatId, item.block.type).top || 0) * k,
+                  marginTop: gapTop,
                 },
               ]}
             >
@@ -329,7 +350,7 @@ function AvPage({ page, formatId, k, m }) {
         }
         const showHeader = i === firstRow;
         return (
-          <View key={item.video?.id ?? item.audio?.id ?? i}>
+          <View key={item.video?.id ?? item.audio?.id ?? i} style={{ marginTop: gapTop }}>
             {showHeader ? (
               <View
                 style={{
@@ -347,10 +368,11 @@ function AvPage({ page, formatId, k, m }) {
                     allowFontScaling={false}
                     style={{
                       width: colW * k,
-                      paddingHorizontal: 7 * k,
+                      paddingHorizontal: AV_CELL_PAD_X * k,
                       color: INK,
                       fontFamily: courierFamilyForStyle({ weight: 700 }),
                       fontSize: 9 * k,
+                      lineHeight: AV_HEADER_LINE_H * k,
                       letterSpacing: 0.6 * k,
                     }}
                   >
@@ -369,7 +391,10 @@ function AvPage({ page, formatId, k, m }) {
               }}
             >
               {[item.video, item.audio].map((cell, c) => (
-                <View key={c} style={{ width: colW * k, paddingHorizontal: 7 * k, paddingVertical: 3 * k }}>
+                <View
+                  key={c}
+                  style={{ width: colW * k, paddingHorizontal: AV_CELL_PAD_X * k, paddingVertical: AV_CELL_PAD_Y * k }}
+                >
                   {cell ? (
                     <Text allowFontScaling={false} style={textStyleFor(cell, formatId, k, m)}>
                       {blockText(cell, formatId)}

@@ -13,6 +13,15 @@ try {
 
 const admobConfig = Constants.expoConfig?.extra?.admob ?? {};
 
+// TEST ADS SWITCH — for internal test builds only.
+// When the build sets EXPO_PUBLIC_USE_TEST_ADS=1 (only the "preview" profile
+// in eas.json does), Google's TEST ad units are used even though the build is
+// in release mode, so a standalone preview APK shows test ads. The value is
+// baked into the app when it is built. The "production" profile never sets
+// it, so store builds keep using only the real ad units.
+// Never publish a build made with this switch on.
+const useTestAds = __DEV__ || process.env.EXPO_PUBLIC_USE_TEST_ADS === '1';
+
 // Google's own test ad unit. It exists for development only - serving test
 // ads from a published build counts as invalid traffic and can get the AdMob
 // account penalised, so release builds use the real rewarded unit from the
@@ -33,9 +42,10 @@ const isUsableAdUnitId =
 const publisherAllowsPersonalizedAds = admobConfig.personalizedAds === true;
 
 // The unit actually used at runtime: the real one in release builds, the
-// Google test unit in development. `null` means "no ad unit configured", in
-// which case ads stay off and the app keeps working without them.
-export const rewardedAdUnitId = __DEV__
+// Google test unit in development (and in preview builds with the test ads
+// switch on). `null` means "no ad unit configured", in which case ads stay off
+// and the app keeps working without them.
+export const rewardedAdUnitId = useTestAds
   ? TEST_REWARDED_AD_UNIT_ID
   : isUsableAdUnitId
     ? configuredAdUnitId
@@ -43,6 +53,26 @@ export const rewardedAdUnitId = __DEV__
 
 // True when ads can be requested at all on this build.
 export const areAdsAvailable = () => Boolean(ads) && Boolean(rewardedAdUnitId);
+
+// Native ad (home list card). Same rule as the rewarded unit: Google's test
+// unit in development, and in release ONLY the real unit from app.json
+// (expo.extra.admob.nativeAdUnitId) — never the test unit, which would count
+// as invalid traffic. While the real id is not filled in, release builds
+// simply show no native ad.
+const TEST_NATIVE_AD_UNIT_ID = ads ? ads.TestIds.NATIVE : null;
+const configuredNativeAdUnitId = String(admobConfig.nativeAdUnitId ?? '').trim();
+const isUsableNativeAdUnitId =
+  Boolean(configuredNativeAdUnitId) &&
+  !configuredNativeAdUnitId.includes('REPLACE') &&
+  configuredNativeAdUnitId !== TEST_NATIVE_AD_UNIT_ID;
+export const nativeAdUnitId = useTestAds
+  ? TEST_NATIVE_AD_UNIT_ID
+  : isUsableNativeAdUnitId
+    ? configuredNativeAdUnitId
+    : null;
+
+// The ads module (null in Expo Go, where its native code is not available).
+export const getAdsModule = () => ads;
 
 let rewardedAd = null;
 let isLoaded = false;
@@ -52,25 +82,42 @@ let canServePersonalizedAds = false;
 
 const ensureInitialized = () => {
   if (!ads) return Promise.resolve(false);
+  // The consent step failed a moment ago: do not ask again on every request.
+  if (!initPromise && Date.now() - consentFailedAt < CONSENT_RETRY_MS) {
+    return Promise.resolve(false);
+  }
   if (!initPromise) {
     initPromise = (async () => {
       // Consent first: Google's EU User Consent Policy requires consent
       // before personal data is used to serve ads in the EEA, UK and
       // Switzerland, and the SDK may preload ads during initialize().
+      // gatherConsent = refresh the consent info + show Google's form when it
+      // is required.
       let consentInfo = null;
       try {
-        consentInfo = await ads.AdsConsent.requestInfoUpdate();
-        if (
-          consentInfo?.isConsentFormAvailable &&
-          consentInfo?.status !== ads.AdsConsentStatus.OBTAINED
-        ) {
-          consentInfo = await ads.AdsConsent.showForm();
-        }
+        consentInfo = await ads.AdsConsent.gatherConsent();
       } catch (_e) {
-        // No UMP consent message is published, or the request failed. Ads
-        // continue with non-personalized requests only - never personalized.
-        consentInfo = null;
+        // Google could not be reached (e.g. offline). Use the choice saved
+        // from an earlier session, if there is one.
+        try {
+          consentInfo = await ads.AdsConsent.getConsentInfo();
+        } catch (_e2) {
+          consentInfo = null;
+        }
       }
+
+      // No ads at all until Google says ads may be requested for this user
+      // (it used to go on and initialise ads even when the consent step had
+      // failed — e.g. an EEA user whose first launch was offline). Asked
+      // again on a later ad request, at most once a minute.
+      if (!consentInfo?.canRequestAds) {
+        consentFailedAt = Date.now();
+        initPromise = null;
+        return false;
+      }
+      privacyOptionsRequired =
+        consentInfo.privacyOptionsRequirementStatus ===
+        (ads.AdsConsentPrivacyOptionsRequirementStatus?.REQUIRED ?? 'REQUIRED');
 
       const consentObtained = consentInfo?.status === ads.AdsConsentStatus.OBTAINED;
       canServePersonalizedAds = publisherAllowsPersonalizedAds && consentObtained;
@@ -90,6 +137,11 @@ const ensureInitialized = () => {
   }
   return initPromise;
 };
+
+// Consent bookkeeping (see ensureInitialized).
+let consentFailedAt = 0;
+let privacyOptionsRequired = false;
+const CONSENT_RETRY_MS = 60000;
 
 const loadAd = async () => {
   if (!ads || !rewardedAdUnitId || isLoaded || loading) return;
@@ -136,7 +188,11 @@ export const preloadRewardedAd = () => {
 export const isRewardedAdReady = () => isLoaded;
 
 // Resolves true once the ad is loaded, false if it cannot load within
-// `timeoutMs`. Used so a fast tap on "Watch Ad & Save" still gets the ad.
+// `timeoutMs`. Used when Export is pressed with no ad preloaded: it makes at
+// most ONE request (loadAd refuses to start a second while one is running)
+// and only watches that request locally — no repeated network calls.
+// It gives up early when that request fails (offline, no fill), so the user
+// does not wait the full time for an ad that is not coming.
 export const waitForRewardedAd = (timeoutMs = 5000) => {
   if (isLoaded) return Promise.resolve(true);
   if (!ads || !rewardedAdUnitId) return Promise.resolve(false);
@@ -146,6 +202,11 @@ export const waitForRewardedAd = (timeoutMs = 5000) => {
     const tick = () => {
       if (isLoaded) {
         resolve(true);
+        return;
+      }
+      // The request has finished without an ad: stop waiting now.
+      if (!loading) {
+        resolve(false);
         return;
       }
       if (Date.now() - startedAt >= timeoutMs) {
@@ -220,4 +281,38 @@ export const showRewardedAd = () => {
       finish(false);
     }
   });
+};
+
+// Shared with the native ad: consent + SDK initialisation run once for every
+// ad format, and every request honours the same personalisation choice.
+export const ensureAdsReady = () => ensureInitialized();
+export const requestNonPersonalizedOnly = () => !canServePersonalizedAds;
+
+// Google requires a way for users to change their ad consent choice later
+// (shown in About when Google says it is needed for this user).
+export const isAdPrivacyOptionsRequired = async () => {
+  if (!ads) return false;
+  if (privacyOptionsRequired) return true;
+  try {
+    const info = await ads.AdsConsent.getConsentInfo();
+    return (
+      info?.privacyOptionsRequirementStatus ===
+      (ads.AdsConsentPrivacyOptionsRequirementStatus?.REQUIRED ?? 'REQUIRED')
+    );
+  } catch (_e) {
+    return false;
+  }
+};
+
+export const showAdPrivacyOptions = async () => {
+  if (!ads) return false;
+  try {
+    const info = await ads.AdsConsent.showPrivacyOptionsForm();
+    // The choice may have changed: ads read it again on their next request.
+    if (info) canServePersonalizedAds = publisherAllowsPersonalizedAds && info.status === ads.AdsConsentStatus.OBTAINED;
+    return true;
+  } catch (e) {
+    if (__DEV__) console.warn('[AdMob] privacy options form failed', e);
+    return false;
+  }
 };

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Modal,
@@ -11,13 +12,22 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { EXPORT_FORMAT_LIST, EXPORT_FORMATS } from '../exporters/exportService';
-import { isRewardedAdReady, preloadRewardedAd, showRewardedAd } from '../services/adMobService';
+import {
+  areAdsAvailable,
+  isRewardedAdReady,
+  preloadRewardedAd,
+  showRewardedAd,
+  waitForRewardedAd,
+} from '../services/adMobService';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 // Rewarded-ad gate for exports. Set to false to re-enable the plain export
 // flow and hide every ad affordance (one-line revert, nothing else to change).
 const REWARDED_AD_ENABLED = true;
+// When no ad is preloaded, how long the Export button waits for its single
+// extra ad request before exporting without an ad.
+const AD_WAIT_MS = 3500;
 
 const ICONS = {
   pdf: 'document-text',
@@ -37,8 +47,9 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
   const styles = useStyles();
   const [selected, setSelected] = useState(null);
   const [mounted, setMounted] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [adReady, setAdReady] = useState(false);
+  // Which button is busy ('save' | 'share' | null): it shows a spinner while
+  // the ad is fetched / shown and the export is prepared.
+  const [exporting, setExporting] = useState(null);
   const [translateY] = useState(() => new Animated.Value(300));
   const [opacity] = useState(() => new Animated.Value(0));
   const insets = useSafeAreaInsets();
@@ -47,10 +58,9 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
     if (!visible) return;
     const raf = requestAnimationFrame(() => {
       setSelected(null);
-      setExporting(false);
+      setExporting(null);
       setMounted(true);
       preloadRewardedAd();
-      setAdReady(isRewardedAdReady());
       translateY.setValue(300);
       opacity.setValue(0);
       Animated.parallel([
@@ -60,16 +70,6 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
     });
     return () => cancelAnimationFrame(raf);
   }, [visible, opacity, translateY]);
-
-  // Keep the button labels in sync with the real ad state, so the label always
-  // describes exactly what pressing the button will do.
-  useEffect(() => {
-    if (!visible || !REWARDED_AD_ENABLED) return undefined;
-    const timer = setInterval(() => {
-      setAdReady(isRewardedAdReady());
-    }, 500);
-    return () => clearInterval(timer);
-  }, [visible]);
 
   useEffect(() => {
     if (visible || !mounted) return;
@@ -84,18 +84,26 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
 
   if (!mounted) return null;
 
+  // Ads are on for this build (module present + ad unit configured).
+  const adsOn = REWARDED_AD_ENABLED && areAdsAvailable();
+  const busy = exporting != null;
+
   const startExport = async (mode) => {
     if (!selected || exporting) return;
     if (!REWARDED_AD_ENABLED) {
       onExport(selected, mode);
       return;
     }
-    setExporting(true);
+    setExporting(mode);
     try {
-      // The ad is only presented when one is actually loaded, and the button
-      // says "Watch Ad" only in that case. If no ad is available the export
-      // simply continues for free - the user is never blocked.
-      if (isRewardedAdReady()) {
+      // The user opted in: the button says "Watch & Save / Share" and the sheet
+      // says an ad comes first. Use the ad preloaded at app start; if there is
+      // none (e.g. the app was opened offline), make ONE more request now and
+      // wait up to AD_WAIT_MS with a spinner on the button. No ad in time (no
+      // internet, no fill) -> the export simply continues for free; the user
+      // is never blocked.
+      const adAvailable = isRewardedAdReady() || (await waitForRewardedAd(AD_WAIT_MS));
+      if (adAvailable) {
         const result = await showRewardedAd();
         if (result.shown && !result.earned) {
           // Closed before the reward was earned - offer the free export
@@ -113,14 +121,12 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
           });
           if (!exportAnyway) return;
         }
-      } else {
-        // No ad available right now - warm one up for the next export.
-        preloadRewardedAd();
       }
+      // (A request that answers after the wait stays cached for the next
+      // export — nothing else is requested here.)
       onExport(selected, mode);
     } finally {
-      setExporting(false);
-      setAdReady(isRewardedAdReady());
+      setExporting(null);
     }
   };
 
@@ -224,36 +230,57 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
             })}
           </View>
 
-          {/* Actions */}
-          <Text style={styles.adHeading}>Watch a short ad to export your file.</Text>
+          {/* Actions. While ads are on, the buttons always say "Watch & …":
+              an ad may play after the tap (preloaded, or fetched right then),
+              so the user agrees to it up front — never a surprise ad. If no
+              ad can load, the export just happens without one. */}
+          {adsOn ? (
+            <Text style={styles.adHeading}>Watch a short ad to export your file.</Text>
+          ) : null}
           <View style={styles.actions}>
             <Pressable
-              style={[styles.saveBtn, (!selected || exporting) && styles.actionBtnOff]}
-              disabled={!selected || exporting}
+              style={[styles.saveBtn, (!selected || busy) && styles.actionBtnOff]}
+              disabled={!selected || busy}
               onPress={() => startExport('save')}
+              accessibilityLabel={adsOn ? 'Watch an ad and save' : 'Save'}
+              accessibilityState={{ busy: exporting === 'save', disabled: !selected || busy }}
             >
-              <Ionicons
-                name="download-outline"
-                size={17}
-                color={selected && !exporting ? colors.surface : colors.inkFaint}
-              />
-              <Text style={[styles.saveText, (!selected || exporting) && styles.actionTextOff]}>
-                {exporting ? 'Preparing…' : adReady ? 'Watch & Save' : 'Save'}
-              </Text>
+              {exporting === 'save' ? (
+                <ActivityIndicator size="small" color={colors.inkFaint} />
+              ) : (
+                <>
+                  <Ionicons
+                    name="download-outline"
+                    size={17}
+                    color={selected && !busy ? colors.surface : colors.inkFaint}
+                  />
+                  <Text style={[styles.saveText, (!selected || busy) && styles.actionTextOff]}>
+                    {adsOn ? 'Watch & Save' : 'Save'}
+                  </Text>
+                </>
+              )}
             </Pressable>
             <Pressable
-              style={[styles.shareBtn, (!selected || exporting) && styles.actionBtnOff]}
-              disabled={!selected || exporting}
+              style={[styles.shareBtn, (!selected || busy) && styles.actionBtnOff]}
+              disabled={!selected || busy}
               onPress={() => startExport('share')}
+              accessibilityLabel={adsOn ? 'Watch an ad and share' : 'Share'}
+              accessibilityState={{ busy: exporting === 'share', disabled: !selected || busy }}
             >
-              <Ionicons
-                name="share-social-outline"
-                size={17}
-                color={selected && !exporting ? colors.surface : colors.inkFaint}
-              />
-              <Text style={[styles.shareText, (!selected || exporting) && styles.actionTextOff]}>
-                {exporting ? 'Preparing…' : adReady ? 'Watch & Share' : 'Share'}
-              </Text>
+              {exporting === 'share' ? (
+                <ActivityIndicator size="small" color={colors.inkFaint} />
+              ) : (
+                <>
+                  <Ionicons
+                    name="share-social-outline"
+                    size={17}
+                    color={selected && !busy ? colors.surface : colors.inkFaint}
+                  />
+                  <Text style={[styles.shareText, (!selected || busy) && styles.actionTextOff]}>
+                    {adsOn ? 'Watch & Share' : 'Share'}
+                  </Text>
+                </>
+              )}
             </Pressable>
           </View>
         </Animated.View>

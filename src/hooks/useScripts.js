@@ -7,19 +7,25 @@ export function useScripts() {
   const db = useSQLiteContext();
   const [scripts, setScripts] = useState([]);
   const [loading, setLoading] = useState(true);
+  // True once the list has been read at least once (Home shows a shimmer
+  // until then, and never again on later reloads).
+  const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState('');
 
+  // Loads every active script; the Home screen filters by `search` itself, so
+  // typing in the search box no longer re-queries the database per keystroke.
   const reload = useCallback(async () => {
     try {
       setLoading(true);
-      const rows = await listActiveScripts(db, search);
+      const rows = await listActiveScripts(db);
       setScripts(rows);
     } catch (e) {
       console.warn(e);
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
-  }, [db, search]);
+  }, [db]);
 
   useFocusEffect(
     useCallback(() => {
@@ -27,7 +33,7 @@ export function useScripts() {
     }, [reload])
   );
 
-  return { scripts, loading, search, setSearch, reload };
+  return { scripts, loading, loaded, search, setSearch, reload };
 }
 
 export function useTrash() {
@@ -59,7 +65,9 @@ export function useTrash() {
 
 // `defer` (ms) postpones the read after the screen has opened, so a heavy
 // script never holds up the page itself (the editor shows a skeleton meanwhile).
-export function useScript(id, { defer = 0 } = {}) {
+// `reloadOnFocus: false` lets a screen run its own focus reload instead (so the
+// script is not read and parsed twice when the screen comes into view).
+export function useScript(id, { defer = 0, reloadOnFocus = true } = {}) {
   const db = useSQLiteContext();
   const [script, setScript] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -77,13 +85,14 @@ export function useScript(id, { defer = 0 } = {}) {
 
   useFocusEffect(
     useCallback(() => {
+      if (!reloadOnFocus) return undefined;
       if (!defer) {
         reload();
         return undefined;
       }
       const timer = setTimeout(reload, defer);
       return () => clearTimeout(timer);
-    }, [reload, defer])
+    }, [reload, defer, reloadOnFocus])
   );
 
   return { script, loading, reload };

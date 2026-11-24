@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { colors, radius, spacing } from '../theme/colors';
+import { Animated, Easing, View } from 'react-native';
+import { radius, spacing } from '../theme/colors';
+import { useThemedStyles } from '../theme/ThemeProvider';
 
 // Placeholder shown in the typing area while the script is being read. It looks
 // like a few screenplay lines (a heading, action, a cue and its dialogue) and
@@ -22,6 +23,7 @@ const LINES = [
 ];
 
 export function EditorSkeleton() {
+  const styles = useStyles();
   const [pulse] = useState(() => new Animated.Value(0.45));
 
   useEffect(() => {
@@ -54,7 +56,8 @@ export function EditorSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
   wrap: {
     paddingTop: spacing.md,
     paddingBottom: spacing.xl,
@@ -62,6 +65,10 @@ const styles = StyleSheet.create({
   bar: {
     height: 12,
     borderRadius: radius.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

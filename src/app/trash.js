@@ -11,12 +11,15 @@ import { deleteScriptForever, restoreScript, TRASH_RETENTION } from '../db/scrip
 import { formatLook } from '../format/formatTheme';
 import { formatShortLabel } from '../format/scriptFormats';
 import { useTrash } from '../hooks/useScripts';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import { daysRemaining, formatDay, relativeTime } from '../utils/datetime';
 
 const CONTENT_MAX_WIDTH = 560;
 
 export default function TrashScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const db = useSQLiteContext();
   const { scripts, loading, reload } = useTrash();
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -129,10 +132,11 @@ export default function TrashScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
   safe: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: c.background,
   },
   list: {
     paddingHorizontal: spacing.md,
@@ -151,7 +155,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
     paddingVertical: spacing.sm + 2,
     paddingHorizontal: spacing.md,
@@ -160,15 +164,15 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     lineHeight: 18,
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.sm + 2,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
   },
   cardTop: {
     flexDirection: 'row',
@@ -194,7 +198,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 16,
     fontWeight: '700',
-    color: colors.ink,
+    color: c.ink,
   },
   formatPill: {
     borderRadius: radius.pill,
@@ -208,7 +212,7 @@ const styles = StyleSheet.create({
   },
   cardMeta: {
     fontSize: 12,
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   daysChip: {
     flexDirection: 'row',
@@ -216,21 +220,21 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 4,
     marginTop: 2,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   daysChipUrgent: {
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: c.dangerSoft,
   },
   daysText: {
     fontSize: 11,
     fontWeight: '600',
-    color: colors.inkMuted,
+    color: c.inkMuted,
   },
   daysTextUrgent: {
-    color: colors.danger,
+    color: c.danger,
   },
   cardActions: {
     flexDirection: 'row',
@@ -238,7 +242,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopColor: c.line,
   },
   btn: {
     flex: 1,
@@ -248,14 +252,18 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: radius.md,
     paddingVertical: 10,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   btnPressed: {
     opacity: 0.7,
   },
   btnText: {
-    color: colors.ink,
+    color: c.ink,
     fontWeight: '700',
     fontSize: 13,
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

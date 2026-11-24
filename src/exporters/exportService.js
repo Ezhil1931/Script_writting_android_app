@@ -96,27 +96,6 @@ const MIME = {
   keyscript: 'application/xml',
 };
 
-// Decode a base64 payload into a Uint8Array without relying on device atob.
-function base64ToBytes(base64) {
-  const clean = String(base64 || '').replace(/\s/g, '');
-  if (!clean) throw new Error('PDF generator produced empty data.');
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  const bytes = [];
-  let buffer = 0;
-  let bits = 0;
-  for (let i = 0; i < clean.length; i += 1) {
-    const code = chars.indexOf(clean[i]);
-    if (code < 0) continue;
-    buffer = (buffer << 6) | code;
-    bits += 6;
-    if (bits >= 8) {
-      bytes.push((buffer >> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  return new Uint8Array(bytes);
-}
-
 // Write a text file to the app cache and confirm it exists + is readable.
 // Returns the File so callers can share it.
 function writeTextFile(filename, content) {
@@ -127,15 +106,20 @@ function writeTextFile(filename, content) {
   return verifyFile(file);
 }
 
-// Write a binary file (PDF) to the app cache from decoded base64 and confirm
-// it exists + is readable. Returns the File so callers can share it.
-function writeBinaryFile(filename, base64) {
-  const bytes = base64ToBytes(base64);
-  if (bytes.length === 0) throw new Error('PDF generator produced an empty document.');
+// Put a file the native side already wrote (the printed PDF) into the app
+// cache under the export's filename. The copy is done natively, so a long PDF
+// never passes through JavaScript.
+function copyIntoCache(sourceUri, filename) {
+  const source = new File(sourceUri);
+  if (!source.exists) throw new Error('PDF generator produced no file.');
   const file = new File(Paths.cache, filename);
   if (file.exists) file.delete();
-  file.create({ overwrite: true, intermediates: true });
-  file.write(bytes);
+  source.copySync(file);
+  try {
+    source.delete();
+  } catch (_e) {
+    // The printer's temporary file; the cache cleans it up anyway.
+  }
   return verifyFile(file);
 }
 
@@ -149,19 +133,15 @@ function writeBinaryFileFromBytes(filename, bytes) {
   return verifyFile(file);
 }
 
-// Ensure the file actually exists, has content, and can be read back.
+// Ensure the file actually exists and has content. (It used to read the whole
+// file back as base64 on the JS thread as well, which froze the app for
+// seconds on a long PDF; the size check already needs read access.)
 function verifyFile(file) {
   if (!file.exists) {
     throw new Error('Export file was not created in app storage.');
   }
   if (!file.size || file.size <= 0) {
     throw new Error('Export file was created but is empty.');
-  }
-  // Read it back to confirm the OS grants the app read access.
-  try {
-    file.base64Sync();
-  } catch (_e) {
-    throw new Error('Export file was created but could not be read back.');
   }
   return file;
 }
@@ -324,8 +304,8 @@ export async function exportScript(script, blocks, format, customName, mode = 's
 
   let file;
   if (format === EXPORT_FORMATS.PDF) {
-    const { base64 } = await exportToPdf(script, blocks, options);
-    file = writeBinaryFile(filename, base64);
+    const { uri } = await exportToPdf(script, blocks, options);
+    file = copyIntoCache(uri, filename);
   } else if (format === EXPORT_FORMATS.FDX) {
     file = writeTextFile(filename, generateFdx(script, blocks, script.format));
   } else if (format === EXPORT_FORMATS.FOUNTAIN) {

@@ -1,0 +1,128 @@
+EXPORT CREDITS — FUTURE FEATURE PLAN
+====================================
+Status: PLANNED (not built yet). This file describes how the export-credits
+system should work so it can be implemented later without guessing.
+
+
+1. IDEA (in one line)
+---------------------
+Users watch a rewarded ad to earn "Export credits". 1 credit = 1 professional
+export. Credits are saved on the phone, so they can be spent later, even
+offline.
+
+
+2. WHAT IS FREE vs WHAT USES A CREDIT
+-------------------------------------
+Always FREE (no credit, no ad, works offline):
+  - PDF export
+  - TXT export
+  - .keyscript project export (full backup of the user's own work — never lock it)
+  - Writing, saving, preview, everything inside the editor
+
+Costs 1 CREDIT per export (professional formats):
+  - Final Draft (.fdx)
+  - Word (.docx)
+  - Fountain (.fountain)
+  - HTML (.html)
+
+Note: replaces today's rule "every export can show a rewarded ad". After this
+feature, PDF / TXT / .keyscript exports show NO ad at all.
+
+
+3. NUMBERS (starting values — can be tuned later)
+-------------------------------------------------
+  - Starter credits for a new install ......... 3
+  - Credits per watched (completed) ad ........ 1
+  - Credits per professional export ........... 1
+  - Maximum credits a user can hold ........... 10
+    (stops people farming hundreds of ads in one sitting, which looks like
+     invalid traffic to AdMob)
+  - Ads a user can watch for credits per day .. 10 (soft limit, same reason)
+
+
+4. USER FLOW
+------------
+Export sheet:
+  - Shows a small line:  "Export credits: 3   [Get more]"
+  - PDF / TXT / KEYSCRIPT buttons work as normal (no credit used).
+  - FDX / DOCX / Fountain / HTML show a small "1 credit" tag.
+
+Exporting a professional format:
+  a) Credits >= 1  -> export runs, balance goes down by 1.
+     Works online AND offline.
+  b) Credits = 0 and ONLINE and an ad is ready
+     -> show:  "You need 1 export credit. Watch a short ad to get 1 credit?"
+        [Watch ad]  [Cancel]
+     -> ad watched to the end -> +1 credit -> export runs right away (uses it).
+     -> ad closed early -> no credit, no export, short message:
+        "Watch the ad to the end to get a credit."
+  c) Credits = 0 and OFFLINE
+     -> message: "No export credits left. Connect to the internet to get more,
+        or export as PDF / TXT (free, works offline)."
+  d) Credits = 0, ONLINE, but NO ad available (no fill / error)
+     -> be fair: give the export for free this time (or after one retry) and
+        say nothing scary. The user must never be stuck because of Google.
+
+"Get more" button (from the Export sheet or a small Credits screen):
+  - Online + ad ready -> watch ad -> +1 credit (up to the maximum).
+  - Offline / no ad -> "Ads are not available right now. Try again later."
+  - At the maximum -> "You have the maximum number of credits (10)."
+
+
+5. STORAGE
+----------
+  - Save in the app's SQLite database (same db as scripts), a small table:
+      credits (id TEXT PRIMARY KEY, balance INTEGER, updatedAt INTEGER,
+               adsToday INTEGER, adsDay TEXT)
+    or one row in an existing settings table. AsyncStorage also works, but
+    SQLite keeps it with the user's other data.
+  - Starter credits are given once, on first launch after the feature ships
+    (existing users get them too).
+  - Credits are local to the phone (not synced). Uninstall = credits gone.
+    That is acceptable for a free reward; mention it nowhere scary.
+  - Do NOT allow buying credits with money unless Google Play Billing is used.
+
+
+6. AD RULES (keep the AdMob account safe)
+-----------------------------------------
+  - Use the existing rewarded ad (services/adMobService.js): consent, test ID
+    in development, real ID in release, preload after each use — all reused.
+  - The ad ONLY plays after the user taps "Watch ad". Never automatically.
+  - The reward is stated BEFORE the ad: "Watch a short ad to get 1 export credit".
+  - Credit is given ONLY on EARNED_REWARD (watched to the end).
+  - No timers, no auto-play, no "watch 5 ads in a row" chains.
+  - Credits have no money value and cannot be transferred.
+  - Respect the daily limit and the maximum balance (section 3).
+
+
+7. WORDING (professional, not game-like)
+----------------------------------------
+  - Say "Export credits", never "coins" or "gems".
+  - Clean small UI: one counter line + one "Get more" button. No animations
+    of coins, no sounds.
+
+
+8. FILES TO CHANGE WHEN BUILDING
+--------------------------------
+  - src/db/database.js        -> migration: credits table (DATABASE_VERSION + 1)
+  - src/db/credits.js (new)   -> getBalance, addCredit, spendCredit, daily limit
+  - src/components/ExportSheet.js -> counter, "1 credit" tags, new export rules
+  - src/services/adMobService.js  -> reuse showRewardedAd(); no change to ad rules
+  - src/app/editor/[id].js     -> export flow (runExport) checks / spends credit
+  - Privacy policy + Play Store "Data safety": no new data leaves the phone
+    (credits stay local), so only a short note if anything.
+
+
+9. TEST CHECKLIST (before release)
+----------------------------------
+  [ ] New install starts with 3 credits
+  [ ] PDF / TXT / KEYSCRIPT export: no credit used, no ad, works offline
+  [ ] FDX with credits: works offline, balance -1
+  [ ] FDX with 0 credits online: offer ad -> watched -> +1 -> exported
+  [ ] Ad closed early: no credit, no export
+  [ ] 0 credits offline: clear message, PDF/TXT still offered
+  [ ] Online but no ad available: export still allowed (fair fallback)
+  [ ] "Get more" stops at the maximum (10) and at the daily limit
+  [ ] Credits survive app restart; not lost on update
+  [ ] Development build uses the TEST rewarded ID; release uses the real ID
+  [ ] Never tap your own real ads while testing a release build

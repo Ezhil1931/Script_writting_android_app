@@ -1,0 +1,133 @@
+/* Shared look for the Play Store screenshots (1080 x 1920).
+   Google Play rules followed: big phone (app fills most of the image), a
+   generic Android frame (punch-hole camera, Android status + gesture bar),
+   only a gentle tilt and soft shadow, a short 2–5 word headline, real app
+   screens, no badges / promo words, flat background (no transparency).
+   App colours and sizes come from src/theme/colors.js and the screens'
+   own styles. The app UI is laid out at phone size (380 px wide) and scaled
+   up to fill the frame, so it keeps the real proportions. */
+
+:root {
+  --paper: #F4F3EF;
+  --surface: #FFFFFF;
+  --muted: #EFEDE7;
+  --pressed: #E4E1D8;
+  --ink: #1A1916;
+  --ink-muted: #5F5D56;
+  --ink-faint: #6D6A61;
+  --line: #D5D2C5;
+  --line-strong: #B4AF9D;
+  --accent: #B3261E;
+  --accent-soft: #F9E3E1;
+  --accent-deep: #8C1D18;
+  --danger: #A8372F;
+  --danger-soft: #F7E4E2;
+  --success: #3D6A43;
+  --editor-page: #FDFDFB;
+  --editor-ink: #171614;
+  --film-bg: #F8E3EC; --film-fg: #A03562;
+  --tv-bg: #E0F0F5;   --tv-fg: #1D6A82;
+  --av-bg: #E4E8F8;   --av-fg: #3B4BA0;
+  --stage-bg: #ECE4F3; --stage-fg: #6A4F86;
+  --audio-bg: #DDF0E4; --audio-fg: #23703F;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; }
+body {
+  font-family: Inter, Roboto, system-ui, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(760px 620px at 88% 4%, #F3D3CD 0%, rgba(243,211,205,0) 62%),
+    radial-gradient(820px 760px at 6% 98%, #EAE1D0 0%, rgba(234,225,208,0) 64%),
+    linear-gradient(180deg, #FBF7F1 0%, #F0EADF 100%);
+  position: relative;
+}
+
+/* ---------- Headline (2–5 words, top, away from the edges) ---------- */
+.headline {
+  position: absolute; left: 90px; right: 90px; top: 92px;
+  text-align: center;
+  font-size: 84px; line-height: 1.04; font-weight: 900; letter-spacing: -2px;
+}
+.headline em { font-style: normal; color: var(--accent); }
+
+/* ---------- Generic Android phone ---------- */
+.phone {
+  position: absolute; left: 150px; top: 262px;
+  width: 780px; height: 1600px;
+  border-radius: 74px;
+  background: #121212;
+  padding: 16px;
+  transform: perspective(3000px) rotateY(-3deg) rotateX(1.5deg);
+  box-shadow:
+    inset 0 0 0 2px #2d2d2d,
+    0 30px 60px rgba(70, 25, 15, 0.22),
+    0 70px 120px rgba(70, 25, 15, 0.18);
+}
+.screen {
+  position: relative; width: 748px; height: 1568px;
+  border-radius: 58px; overflow: hidden; background: var(--paper);
+}
+/* the app UI at phone size, scaled to fill the screen */
+.ui {
+  position: absolute; left: 0; top: 0;
+  width: 380px; height: 796.6px;           /* 1568 / (748 / 380) */
+  transform: scale(1.968421);              /* 748 / 380 */
+  transform-origin: 0 0;
+  display: flex; flex-direction: column;
+  background: var(--paper);
+  font-size: 14px;
+}
+.punch { position: absolute; top: 9px; left: 50%; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #0b0b0b; box-shadow: 0 0 0 1.5px #1e1e1e; z-index: 9; }
+.statusbar { height: 28px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 24px; font-size: 12.5px; font-weight: 600; }
+.statusbar .sys { display: flex; align-items: center; gap: 5px; }
+.statusbar ion-icon { font-size: 13px; }
+.gesture { flex: none; height: 20px; display: flex; align-items: center; justify-content: center; }
+.gesture span { width: 108px; height: 4px; border-radius: 2px; background: #2a2a2a; opacity: 0.75; }
+
+/* ---------- App header (AppHeader) ---------- */
+.appheader { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 16px 12px; }
+.appheader .titles { flex: 1; min-width: 0; }
+.appheader .t { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.appheader .s { font-size: 13px; color: var(--ink-muted); margin-top: 1px; }
+.hbtn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; flex: none; }
+.hbtn.soft { background: var(--muted); }
+.hbtn ion-icon { font-size: 22px; color: var(--ink); }
+.ibtn { width: 34px; height: 34px; display: grid; place-items: center; flex: none; }
+.ibtn ion-icon, .ibtn svg { font-size: 22px; width: 22px; height: 22px; color: var(--ink); }
+
+/* ---------- Editor bits ---------- */
+.scenebar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 20px 2px; }
+.scenebar .lbl { font-size: 12px; font-weight: 600; color: var(--ink-muted); letter-spacing: 1px; text-transform: uppercase; }
+.scenebar .btns { display: flex; align-items: center; gap: 4px; }
+.scenebar .div { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.page {
+  flex: 1; margin: 10px 16px 0; background: var(--editor-page); border: 1px solid var(--line);
+  border-top-left-radius: 20px; border-top-right-radius: 20px; border-bottom: none;
+  padding: 18px 18px 0; overflow: hidden;
+  font-family: "Courier Prime", monospace; font-size: 12px; line-height: 16px; color: var(--editor-ink);
+}
+.sh { font-weight: 700; text-transform: uppercase; background: rgba(179,38,30,0.12); border-radius: 6px; padding: 4px 6px; margin: 4px -6px 10px; }
+.ac { margin-bottom: 10px; }
+.ch { font-weight: 700; text-transform: uppercase; margin: 8px 0 0 112px; }
+.pa { margin-left: 86px; }
+.di { margin: 0 34px 10px 56px; }
+.tr { text-align: right; font-weight: 700; margin: 4px 0 10px; }
+.live { background: rgba(179,38,30,0.06); border-radius: 4px; }
+.caret { display: inline-block; width: 1.5px; height: 14px; background: var(--accent); vertical-align: -3px; margin-left: 1px; }
+.hit { background: rgba(179,38,30,0.18); border-radius: 2px; }
+.hit.on { background: rgba(179,38,30,0.40); }
+
+/* element toolbar (ElementToolbar) */
+.toolbar { flex: none; height: 56px; background: var(--paper); display: flex; align-items: center; gap: 8px; padding: 0 12px; overflow: hidden; border-top: 1px solid var(--line); }
+.tbtn { flex: none; display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-radius: 999px; background: var(--muted); font-size: 13px; font-weight: 600; color: var(--ink); }
+.tbtn ion-icon { font-size: 15px; color: var(--accent-deep); }
+.tbtn.on { background: var(--ink); color: var(--surface); }
+.tbtn.on ion-icon { color: var(--surface); }
+.tbtn.on i { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); display: block; }
+
+/* generic cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+.pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 800; }
+.mono { font-family: "Courier Prime", monospace; }

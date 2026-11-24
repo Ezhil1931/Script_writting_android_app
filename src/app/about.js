@@ -1,18 +1,36 @@
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useState } from 'react';
+import { isAdPrivacyOptionsRequired, showAdPrivacyOptions } from '../services/adMobService';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { addBigTestScripts } from '../dev/bigTestScript';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '../components/AppHeader';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing } from '../theme/colors';
+import { radius, spacing } from '../theme/colors';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
 
 export default function AboutScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
   const version = Constants.expoConfig?.version ?? '1.0.0';
+  // Show "Ad privacy choices" only when Google requires it for this user.
+  const [privacyChoices, setPrivacyChoices] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    isAdPrivacyOptionsRequired().then((required) => {
+      if (alive) setPrivacyChoices(required);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const appName = Constants.expoConfig?.name ?? 'Key Scripts';
 
   return (
@@ -144,16 +162,69 @@ export default function AboutScreen() {
                 <Text style={styles.linkText}>Ad personalisation settings</Text>
                 <Ionicons name="open-outline" size={14} color={colors.inkFaint} />
               </Pressable>
+
+              {/* Google's consent form again, to change the choice made on
+                  first launch (only where Google requires it). */}
+              {privacyChoices ? (
+                <Pressable
+                  style={styles.linkRow}
+                  onPress={() => showAdPrivacyOptions()}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="shield-checkmark-outline" size={16} color={colors.accentDeep} />
+                  <Text style={styles.linkText}>Ad privacy choices</Text>
+                  <Ionicons name="chevron-forward" size={14} color={colors.inkFaint} />
+                </Pressable>
+              ) : null}
             </View>
           </View>
         </View>
+
+        {/* DEVELOPMENT ONLY: never shown in release builds. */}
+        {__DEV__ ? <DevBigScriptButton width={contentWidth} /> : null}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+// DEVELOPMENT ONLY: adds a big film script for performance testing.
+function DevBigScriptButton({ width }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const db = useSQLiteContext();
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const added = await addBigTestScripts(db, 400);
+      const total = added.reduce((sum, a) => sum + a.lines, 0);
+      Alert.alert(
+        'Big test scripts added',
+        `${added.length} scripts (one per format), ${total.toLocaleString()} lines in all. Find them on Home.`
+      );
+    } catch (e) {
+      Alert.alert('Could not add the test script', e?.message || 'Something went wrong.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Pressable
+      style={[styles.linkRow, { width, alignSelf: 'center', marginTop: spacing.lg }]}
+      onPress={add}
+      disabled={busy}
+      accessibilityRole="button"
+    >
+      <Ionicons name="flask-outline" size={16} color={colors.accentDeep} />
+      <Text style={styles.linkText}>{busy ? 'Adding…' : 'Add big test scripts, all formats (dev only)'}</Text>
+    </Pressable>
+  );
+}
+
+// Module-level so `useThemedStyles` gets a stable factory.
+const makeStyles = (c) => ({
+  safe: { flex: 1, backgroundColor: c.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -168,10 +239,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
   },
   headerTitleWrap: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  headerTitle: { fontSize: 16, fontWeight: '600', color: c.ink },
   headerSpacer: { width: 40 },
   body: {
     padding: spacing.lg,
@@ -179,7 +250,7 @@ const styles = StyleSheet.create({
   },
   card: {
     alignSelf: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
     padding: spacing.xl,
     alignItems: 'center',
@@ -188,7 +259,7 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: radius.lg,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
@@ -198,18 +269,18 @@ const styles = StyleSheet.create({
   appName: {
     fontSize: 20,
     fontWeight: '700',
-    color: colors.ink,
+    color: c.ink,
     textAlign: 'center',
   },
   tagline: {
     fontSize: 13,
-    color: colors.inkMuted,
+    color: c.inkMuted,
     textAlign: 'center',
     marginTop: 4,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.line,
+    backgroundColor: c.line,
     alignSelf: 'stretch',
     marginVertical: spacing.lg,
   },
@@ -224,7 +295,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
+    backgroundColor: c.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
@@ -235,12 +306,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-    color: colors.inkMuted,
+    color: c.inkMuted,
     marginBottom: 4,
   },
   infoValue: {
     fontSize: 14,
-    color: colors.ink,
+    color: c.ink,
     lineHeight: 20,
   },
   linkRow: {
@@ -248,7 +319,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     marginTop: spacing.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
@@ -257,6 +328,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: '600',
-    color: colors.accentDeep,
+    color: c.accentDeep,
   },
 });
+
+function useStyles() {
+  return useThemedStyles(makeStyles);
+}

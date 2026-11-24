@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
+import { ThemeToggle } from './ThemeToggle';
 
 const DRAWER_MAX_WIDTH = 320;
 const DRAWER_WIDTH_RATIO = 0.84;
@@ -24,7 +25,7 @@ const DRAWER_WIDTH_RATIO = 0.84;
 // Optional `look` ({ bg, fg }) tints the item icons with a script format's colour,
 // and `badge` (text) shows that format under the title.
 // `brand` shows the app lockup (logo + two-tone name) instead of a plain title.
-export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, look, brand = false, items = [] }) {
+export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, look, brand = false, showThemeToggle = false, items = [] }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -112,9 +113,17 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
         <View style={styles.itemControl}>{item.node}</View>
       ) : (
         <>
-          <Text style={[styles.itemText, item.destructive && styles.itemTextDestructive]} numberOfLines={1}>
-            {item.label}
-          </Text>
+          <View style={styles.itemBody}>
+            <Text style={[styles.itemText, item.destructive && styles.itemTextDestructive]} numberOfLines={1}>
+              {item.label}
+            </Text>
+            {/* Optional gray second line, e.g. the supported import formats. */}
+            {item.hint ? (
+              <Text style={styles.itemHint} numberOfLines={1}>
+                {item.hint}
+              </Text>
+            ) : null}
+          </View>
           <Ionicons name="chevron-forward" size={16} color={colors.inkFaint} />
         </>
       )}
@@ -193,6 +202,12 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
               .filter((item) => !item.destructive)
               .map((item) => renderItem(item))}
           </View>
+
+          {showThemeToggle ? (
+            <View style={[styles.items, { marginTop: spacing.xs }]}>
+              <ThemeToggle />
+            </View>
+          ) : null}
 
           {items.some((item) => item.destructive) ? (
             <View style={styles.dangerZone}>
@@ -302,11 +317,16 @@ function useStyles() {
       justifyContent: 'center',
     },
     itemIconDestructive: { backgroundColor: c.dangerSoft },
+    itemBody: { flex: 1 },
     itemText: {
-      flex: 1,
       fontSize: 15,
       fontWeight: '600',
       color: c.ink,
+    },
+    itemHint: {
+      fontSize: 12,
+      color: c.inkMuted,
+      marginTop: 1,
     },
     itemControl: {
       flex: 1,

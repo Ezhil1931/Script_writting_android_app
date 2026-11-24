@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>05 See printed pages</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<script type="module" src="https://cdn.jsdelivr.net/npm/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
+<style>
+  .stage { flex: 1; overflow: hidden; padding: 16px 16px 0; display: flex; flex-direction: column; gap: 16px; }
+  /* US Letter page drawn like the preview: page points x scale */
+  .sheet { flex: none; width: 348px; height: 450px; background: #fff; border: 0.6px solid #D5D2C5; position: relative;
+    padding: 41px 34px 41px 51px; font-family: "Courier Prime", monospace; font-size: 7.1px; line-height: 7.7px; color: #000; }
+  .sheet p { margin: 0; }
+  .p-sh { font-weight: 700; margin-top: 7.7px !important; }
+  .p-ac { margin-top: 7.7px !important; }
+  .p-ch { margin: 7.7px 0 0 104px !important; }
+  .p-pa { margin-left: 75px !important; }
+  .p-di { margin: 0 70px 0 57px !important; }
+  .p-tr { text-align: right; margin-top: 7.7px !important; }
+  .pnum { position: absolute; left: 0; right: 0; bottom: 21px; text-align: center; }
+  .bar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 6px; background: var(--paper); border-top: 1px solid var(--line); }
+  .bar b { font-size: 13px; font-weight: 700; }
+  .zoom { display: flex; align-items: center; gap: 8px; }
+  .zb { width: 36px; height: 36px; border-radius: 18px; background: var(--muted); display: grid; place-items: center; }
+  .zb.off { opacity: .4; }
+  .zb ion-icon { font-size: 18px; }
+  .zoom span { min-width: 44px; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+  <div class="headline">See real <em>printed pages</em></div>
+
+  <div class="phone"><div class="screen"><div class="ui" style="background:#E9E6DD">
+    <div class="punch"></div>
+    <div class="statusbar" style="background:var(--paper)"><span>9:41</span><span class="sys"><ion-icon name="wifi"></ion-icon><ion-icon name="cellular"></ion-icon><ion-icon name="battery-full"></ion-icon></span></div>
+
+    <div class="appheader" style="background:var(--paper)">
+      <div class="hbtn soft"><ion-icon name="chevron-back"></ion-icon></div>
+      <div class="titles"><div class="t">Preview</div><div class="s">Last Train</div></div>
+    </div>
+
+    <div class="stage">
+      <div class="sheet">
+        <p class="p-sh">INT. TRAIN PLATFORM - NIGHT</p>
+        <p class="p-ac">Rain hammers the old station roof. A single bulb flickers above an empty bench.</p>
+        <p class="p-ac">ARJUN (30s) waits alone, a crumpled ticket in his fist. The departure board clicks over to the last train of the night.</p>
+        <p class="p-ch">MEERA</p>
+        <p class="p-pa">(quietly)</p>
+        <p class="p-di">You came back. After everything.</p>
+        <p class="p-ch">ARJUN</p>
+        <p class="p-di">I never left. I was waiting for the right train.</p>
+        <p class="p-ac">A whistle screams in the dark. Headlights cut through the rain.</p>
+        <p class="p-ch">MEERA</p>
+        <p class="p-di">Then get on it with me. Before I change my mind.</p>
+        <p class="p-ac">She steps past him onto the edge of the platform. He hesitates, then follows.</p>
+        <p class="p-tr">CUT TO:</p>
+        <p class="p-sh">EXT. RAILWAY BRIDGE - CONTINUOUS</p>
+        <p class="p-ac">The train thunders across the bridge, sparks flying from the rails into the black river below.</p>
+        <p class="p-sh">INT. CARRIAGE - NIGHT</p>
+        <p class="p-ac">Meera sits by the window, watching the lights of the city fade. Arjun drops into the seat opposite her.</p>
+        <p class="p-ch">ARJUN</p>
+        <p class="p-di">Where does this one go?</p>
+        <p class="p-ch">MEERA</p>
+        <p class="p-pa">(smiling)</p>
+        <p class="p-di">Somewhere new.</p>
+        <p class="p-ac">The carriage lights flicker. The rain begins to ease.</p>
+        <p class="pnum">12.</p>
+      </div>
+      <div class="sheet" style="height:200px"></div>
+    </div>
+
+    <div class="bar">
+      <b>Page 12 of 108</b>
+      <div class="zoom">
+        <div class="zb off"><ion-icon name="remove"></ion-icon></div>
+        <span>100%</span>
+        <div class="zb"><ion-icon name="add"></ion-icon></div>
+      </div>
+    </div>
+    <div class="gesture" style="background:var(--paper)"><span></span></div>
+  </div></div></div>
+</body>
+</html>

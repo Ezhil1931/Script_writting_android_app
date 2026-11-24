@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Writer Certificate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  /* Key Scripts theme (same tokens as the app: src/theme/colors.js). */
+  :root {
+    --background: #F4F3EF;
+    --surface: #FFFFFF;
+    --surface-muted: #EFEDE7;
+    --ink: #1A1916;
+    --ink-muted: #5F5D56;
+    --ink-faint: #6D6A61;
+    --line: #D5D2C5;
+    --line-strong: #B4AF9D;
+    --accent: #B3261E;
+    --accent-soft: #F9E3E1;
+    --accent-deep: #8C1D18;
+    --success: #3D6A43;
+    --success-soft: #E3EFE1;
+    --paper: #FDFDFB;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --background: #0D0F12;
+      --surface: #171A1F;
+      --surface-muted: #20242B;
+      --ink: #F1F3F6;
+      --ink-muted: #B2BAC5;
+      --ink-faint: #949DA9;
+      --line: #2C323B;
+      --line-strong: #3E4652;
+      --accent: #F2766B;
+      --accent-soft: #3A1714;
+      --accent-deep: #FFB4AB;
+      --success: #8FC79A;
+      --success-soft: #1C2B1F;
+      --paper: #171A1F;
+    }
+  }
+  :root[data-theme="dark"] {
+    --background: #0D0F12;
+    --surface: #171A1F;
+    --surface-muted: #20242B;
+    --ink: #F1F3F6;
+    --ink-muted: #B2BAC5;
+    --ink-faint: #949DA9;
+    --line: #2C323B;
+    --line-strong: #3E4652;
+    --accent: #F2766B;
+    --accent-soft: #3A1714;
+    --accent-deep: #FFB4AB;
+    --success: #8FC79A;
+    --success-soft: #1C2B1F;
+    --paper: #171A1F;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--background);
+    color: var(--ink);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 32px 16px 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .toolbar {
+    max-width: 1100px;
+    margin: 0 auto 16px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .btn {
+    font: 600 14px/1 Inter, system-ui, sans-serif;
+    border-radius: 999px;
+    padding: 10px 16px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  :root[data-theme="dark"] .btn.primary { color: #0D0F12; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #0D0F12; } }
+
+  /* The certificate sheet */
+  /* A real certificate sheet: a landscape rectangle in A4 proportions
+     (297 x 210), square corners. */
+  .cert {
+    position: relative;
+    max-width: 1100px;
+    margin: 0 auto;
+    aspect-ratio: 297 / 210;
+    background: var(--paper);
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    padding: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.06);
+  }
+  .frame {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    border: 2px solid var(--accent);
+    border-radius: 0;
+    padding: 30px 56px 22px;
+    background:
+      radial-gradient(circle at 100% 0%, var(--accent-soft) 0, transparent 34%),
+      radial-gradient(circle at 0% 100%, var(--surface-muted) 0, transparent 40%);
+  }
+  .frame::before {
+    /* thin inner rule, like a printed certificate */
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 0;
+    pointer-events: none;
+  }
+  .watermark {
+    position: absolute;
+    right: -30px;
+    bottom: -40px;
+    font: 700 220px/1 "Courier Prime", monospace;
+    color: var(--ink);
+    opacity: 0.035;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand img { width: 44px; height: 44px; border-radius: 12px; }
+  .brand .name { font-weight: 800; font-size: 18px; letter-spacing: -0.2px; }
+  .brand .sub { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+  .digital {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--success); background: var(--success-soft);
+    padding: 6px 10px; border-radius: 999px;
+  }
+
+  .title-block { text-align: center; margin: 8px 0 0; }
+  .eyebrow {
+    font-size: 12px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 10px 0 0;
+    font-family: "Courier Prime", monospace;
+    font-weight: 700;
+    font-size: 36px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+  .rule { width: 72px; height: 3px; background: var(--accent); border-radius: 3px; margin: 12px auto 0; }
+
+  .presented { text-align: center; color: var(--ink-muted); font-size: 15px; }
+  .writer {
+    text-align: center;
+    font-family: "Courier Prime", monospace;
+    font-weight: 700;
+    font-size: 32px;
+    margin: 6px 0 4px;
+    text-wrap: balance;
+  }
+  .writer-id {
+    text-align: center; font-size: 13px; color: var(--ink-muted);
+  }
+  .writer-id b { color: var(--ink); font-family: "Courier Prime", monospace; letter-spacing: 0.5px; }
+
+  .statement {
+    max-width: 700px; margin: 10px auto 0; text-align: center;
+    font-size: 15px; line-height: 1.65; color: var(--ink-muted);
+  }
+  .statement .reg-date { color: var(--ink); font-weight: 700; }
+  .statement .script {
+    color: var(--ink); font-weight: 700;
+    font-family: "Courier Prime", monospace; text-transform: uppercase;
+  }
+
+  /* One row: small boxes for the numbers, wider ones for the script ID
+     and the date so they stay on a single line. */
+  .details {
+    display: grid;
+    grid-template-columns: 1.3fr 0.7fr 0.85fr 0.7fr 1.6fr 1.5fr;
+    gap: 8px;
+    margin: 0;
+  }
+  .detail {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 12px 14px;
+    min-width: 0;
+  }
+  .detail .k {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .detail .v {
+    margin-top: 4px; font-size: 15px; font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .detail .v.one-line {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal;
+  }
+  .detail .v.mono.one-line { font-size: 14px; letter-spacing: 0.2px; }
+  .detail .v.mono { font-family: "Courier Prime", monospace; }
+
+  .cert-no {
+    margin: 0 auto;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .cert-no .k {
+    font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-muted);
+  }
+  .cert-no .v {
+    font-family: "Courier Prime", monospace; font-weight: 700;
+    font-size: 22px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent-deep);
+    background: var(--accent-soft);
+    border: 1px dashed var(--accent);
+    border-radius: 3px;
+    padding: 8px 16px;
+  }
+
+  .foot {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+    gap: 24px;
+    margin-top: 0;
+  }
+  .sign { text-align: center; }
+  .sign .line { border-top: 1px solid var(--line-strong); margin: 0 12px 8px; }
+  .sign .who { font-weight: 700; font-size: 14px; }
+  .sign .role { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+  .sign .script-sign { font-family: "Courier Prime", monospace; font-style: italic; font-size: 20px; margin-bottom: 6px; }
+
+  .seal {
+    width: 112px; height: 112px;
+    color: var(--accent);
+    transform: rotate(-8deg);
+    overflow: visible;
+  }
+  .seal-rim { font: 800 9.5px Inter, system-ui, sans-serif; fill: currentColor; letter-spacing: 1px; }
+  .seal-ks { font: 700 26px "Courier Prime", monospace; fill: currentColor; }
+  .seal-year { font: 800 9px Inter, system-ui, sans-serif; fill: currentColor; letter-spacing: 2px; }
+  .seal-star { font-size: 9px; fill: currentColor; }
+
+  .verify {
+    margin-top: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px;
+    font-size: 11px; color: var(--ink-faint);
+  }
+  .verify .mono { font-family: "Courier Prime", monospace; color: var(--ink-muted); overflow-wrap: anywhere; }
+
+  /* Phones */
+  @media (max-width: 900px) {
+    .cert { aspect-ratio: auto; }
+    .frame { gap: 22px; }
+    /* Four small boxes on top, the two wide ones below. */
+    .details { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .detail.wide { grid-column: span 2; }
+  }
+  @media (max-width: 640px) {
+    body { padding: 16px 16px 32px; }
+    .frame { padding: 28px 18px 24px; }
+    h1 { font-size: 26px; }
+    .writer { font-size: 26px; }
+    .details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .detail.wide { grid-column: span 2; }
+    .foot { grid-template-columns: 1fr; justify-items: center; }
+    .seal { order: -1; }
+    .cert-no .v { font-size: 16px; letter-spacing: 1px; }
+    .watermark { font-size: 140px; }
+  }
+
+  /* Print / Save as PDF: always the light paper, no buttons. */
+  @media print {
+    :root, :root[data-theme="dark"] {
+      --background: #FFFFFF; --surface: #FFFFFF; --surface-muted: #EFEDE7;
+      --ink: #1A1916; --ink-muted: #5F5D56; --ink-faint: #6D6A61;
+      --line: #D5D2C5; --line-strong: #B4AF9D;
+      --accent: #B3261E; --accent-soft: #F9E3E1; --accent-deep: #8C1D18;
+      --success: #3D6A43; --success-soft: #E3EFE1; --paper: #FFFFFF;
+    }
+    body { padding: 0; background: #fff; }
+    .toolbar { display: none; }
+    /* Fills one A4 landscape page inside its 10mm margins. */
+    .cert { box-shadow: none; max-width: none; width: 100%; height: 188mm; aspect-ratio: auto; }
+    @page { size: A4 landscape; margin: 10mm; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button class="btn" id="themeBtn" type="button">Dark / Light</button>
+  <button class="btn primary" type="button" onclick="window.print()">Print / Save PDF</button>
+</div>
+
+<main class="cert" aria-label="Writer certificate">
+  <div class="frame">
+    <div class="watermark" aria-hidden="true">KS</div>
+
+    <div class="head">
+      <div class="brand">
+        <img src="../assets/main_icon.png" alt="" onerror="this.style.display='none'" />
+        <div>
+          <div class="name">Key Scripts</div>
+          <div class="sub">Screenwriting app</div>
+        </div>
+      </div>
+      <span class="digital">&#10003; Digital Certificate</span>
+    </div>
+
+    <div class="title-block">
+      <div class="eyebrow">Authorship Record</div>
+      <h1>Certificate of Authorship</h1>
+      <div class="rule"></div>
+    </div>
+
+    <div class="presented">This is to certify that</div>
+    <div class="writer" id="writerName"></div>
+    <div class="writer-id">Writer ID: <b id="writerId"></b></div>
+
+    <p class="statement">
+      is recorded as the author of the original script
+      <span class="script">&ldquo;<span id="scriptTitle"></span>&rdquo;</span>,
+      registered with Key Scripts on <b class="reg-date" id="regDate"></b>.
+      The script details and fingerprint below identify the exact version recorded.
+    </p>
+
+    <section class="details" aria-label="Script details">
+      <div class="detail"><div class="k">Script format</div><div class="v" id="format"></div></div>
+      <div class="detail"><div class="k">Pages</div><div class="v" id="pages"></div></div>
+      <div class="detail"><div class="k">Words</div><div class="v" id="words"></div></div>
+      <div class="detail"><div class="k">Scenes</div><div class="v" id="scenes"></div></div>
+      <div class="detail wide"><div class="k">Script ID</div><div class="v mono one-line" id="scriptId"></div></div>
+      <div class="detail wide"><div class="k">Issued on</div><div class="v one-line" id="issued"></div></div>
+    </section>
+
+    <div class="cert-no">
+      <div class="k">Certificate number</div>
+      <div class="v" id="certNo"></div>
+    </div>
+
+    <div class="foot">
+      <div class="sign">
+        <div class="script-sign" id="signName"></div>
+        <div class="line"></div>
+        <div class="who" id="signWho"></div>
+        <div class="role">Script Writer</div>
+      </div>
+      <!-- Round stamp: text around the rim, KS and the year in the middle. -->
+      <svg class="seal" viewBox="0 0 120 120" aria-hidden="true">
+        <defs>
+          <path id="sealRim" d="M 60,60 m -42,0 a 42,42 0 1,1 84,0 a 42,42 0 1,1 -84,0" />
+        </defs>
+        <circle cx="60" cy="60" r="57" fill="var(--accent-soft)" stroke="currentColor" stroke-width="2.5" />
+        <circle cx="60" cy="60" r="51" fill="none" stroke="currentColor" stroke-width="0.8" />
+        <circle cx="60" cy="60" r="33" fill="none" stroke="currentColor" stroke-width="0.8" />
+        <text class="seal-rim">
+          <textPath href="#sealRim" startOffset="0" textLength="258" lengthAdjust="spacing">KEY SCRIPTS &#9733; VERIFIED AUTHOR &#9733;</textPath>
+        </text>
+        <text x="60" y="64" text-anchor="middle" class="seal-ks">KS</text>
+        <text x="60" y="80" text-anchor="middle" class="seal-year" id="sealYear"></text>
+        <text x="60" y="44" text-anchor="middle" class="seal-star">&#9733;</text>
+      </svg>
+      <div class="sign">
+        <div class="script-sign">Key Scripts</div>
+        <div class="line"></div>
+        <div class="who">Key Scripts</div>
+        <div class="role">Issuing platform</div>
+      </div>
+    </div>
+
+    <div class="verify">
+      <span>Script fingerprint (SHA-256): <span class="mono" id="hash"></span></span>
+      <span>Certificate <span class="mono" id="certNoSmall"></span></span>
+    </div>
+  </div>
+</main>
+
+<script>
+  // ---------------------------------------------------------------------
+  // Certificate details — edit these (or pass them in the page URL, e.g.
+  // writer_certificate.html?writer=Vignesh&title=The%20Last%20Train&writerNo=101).
+  // ---------------------------------------------------------------------
+  // Sample data (replace with the real writer and script).
+  const DEFAULTS = {
+    writer: 'Arjun Raman',
+    writerNo: '101',                 // writer number -> "W101"
+    title: 'The Midnight Express',
+    format: 'Feature Film',
+    pages: '108',
+    words: '23,940',
+    scenes: '82',
+    scriptId: 'scr_m7q2xk_51846',
+    issued: '2026-11-19T10:30:00',
+    certNo: 'CERT-2026-W101-7K4M',   // leave empty to create a new unique one
+    scriptText: 'THE MIDNIGHT EXPRESS\nINT. TRAIN PLATFORM - NIGHT\nRain hammers the old station roof...', // used only for the fingerprint
+  };
+  const params = new URLSearchParams(location.search);
+  const data = Object.fromEntries(
+    Object.entries(DEFAULTS).map(([k, v]) => [k, params.get(k) ?? v])
+  );
+
+  // Clear characters only: no 0/O, 1/I/L, so the number is easy to read out.
+  const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  function randomCode(len) {
+    const bytes = new Uint8Array(len);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
+  }
+  // CERT-<year>-W<writer no.>-<4 random characters>, all upper case.
+  function makeCertNo(issued, writerNo) {
+    const year = new Date(issued).getFullYear();
+    return `CERT-${year}-W${String(writerNo).replace(/\D/g, '') || '0'}-${randomCode(4)}`.toUpperCase();
+  }
+
+  async function sha256(text) {
+    if (!crypto.subtle) return 'unavailable';
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  const set = (id, value) => { document.getElementById(id).textContent = value; };
+  const issuedDate = new Date(data.issued);
+  const certNo = (data.certNo || makeCertNo(data.issued, data.writerNo)).toUpperCase();
+
+  set('writerName', data.writer);
+  set('writerId', `W${String(data.writerNo).replace(/\D/g, '')}`);
+  set('scriptTitle', data.title);
+  set('format', data.format);
+  set('pages', data.pages);
+  set('words', data.words);
+  set('scenes', data.scenes);
+  set('scriptId', data.scriptId);
+  set('issued', issuedDate.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
+  set('regDate', issuedDate.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
+  set('certNo', certNo);
+  set('certNoSmall', certNo);
+  set('signName', data.writer);
+  set('signWho', data.writer);
+  set('sealYear', String(issuedDate.getFullYear()));
+  sha256(data.scriptText).then((h) => {
+    // Short form on the page; the full value proves which version was certified.
+    set('hash', h.length > 24 ? `${h.slice(0, 16)}…${h.slice(-8)}` : h);
+    document.getElementById('hash').title = h;
+  });
+
+  // Dark / light toggle (follows the device setting until pressed).
+  document.getElementById('themeBtn').addEventListener('click', () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme
+      ? root.dataset.theme === 'dark'
+      : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  });
+</script>
+</body>
+</html>

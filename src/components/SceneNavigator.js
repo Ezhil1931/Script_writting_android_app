@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -19,13 +19,13 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { getScript, updateScriptBlocks } from '../db/scripts';
-import { addSceneToTrash, removeSceneRange, sceneRange } from '../db/scenes';
+import { trashScene } from '../db/scenes';
 import { useScript, useScripts } from '../hooks/useScripts';
-import { parseBlocks } from '../models/screenplay';
 import { getScriptFormat } from '../format/scriptFormats';
 import { formatLook } from '../format/formatTheme';
 import { AppHeader } from './AppHeader';
 import { ConfirmDialog } from './ConfirmDialog';
+import { SceneListSkeleton } from './SceneListSkeleton';
 import { radius, spacing } from '../theme/colors';
 import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
@@ -39,6 +39,12 @@ const ROW_GAP = spacing.sm;
 const ROW_PITCH = CARD_H + ROW_GAP;
 const LIST_PAD = spacing.md;
 const EDGE_AUTOSCROLL = 70;
+// Only the scene cards near the screen are mounted (a script with hundreds
+// of scenes used to mount every card, each with its own gestures and
+// animations). Cards are mounted in bands of ROW_BAND around the view, with
+// ROW_BUFFER extra cards above and below.
+const ROW_BAND = 10;
+const ROW_BUFFER = 25;
 const AUTOSCROLL_SPEED = 9;
 
 // ---------------------------------------------------------------------------
@@ -146,19 +152,28 @@ function SceneList({ scriptId }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const db = useSQLiteContext();
-  const { script, loading, reload } = useScript(scriptId);
+  // This screen runs its own focus reload below, so the hook does not reload
+  // too (the script used to be read and parsed twice on every open).
+  const { script, loading, reload } = useScript(scriptId, { reloadOnFocus: false });
+  // Only the first read shows the shimmer; later reloads keep the list.
+  const firstLoad = loading && !script;
   // Film/TV/AV/Stage break down by Scene Heading; Audio Drama by Section.
   const profile = getScriptFormat(script?.format ?? 'film');
   const headingKey = profile.headingKey;
   const noun = profile.panel.headingLabel;
   const nounLower = noun.toLowerCase();
-  // Number badges wear the script format's colour.
-  const badge = formatLook(colors, script?.format ?? 'film');
+  // Number badges wear the script format's colour. Memoised so the memoised
+  // rows below are not re-rendered by a new (but equal) badge object.
+  const badgeLook = formatLook(colors, script?.format ?? 'film');
+  const badgeBg = badgeLook.bg;
+  const badgeFg = badgeLook.fg;
+  const badge = useMemo(() => ({ bg: badgeBg, fg: badgeFg }), [badgeBg, badgeFg]);
 
   const [optimisticBlocks, setOptimisticBlocks] = useState(null);
 
   const blocks = useMemo(() => {
-    const loaded = script ? parseBlocks(script.content, script.format) : [];
+    // Already parsed for its format when the script was read.
+    const loaded = script ? script.content : [];
     if (optimisticBlocks && !sameBlockOrder(loaded, optimisticBlocks)) return optimisticBlocks;
     return loaded;
   }, [script, optimisticBlocks]);
@@ -199,13 +214,31 @@ function SceneList({ scriptId }) {
     (orderedHeadingIds) => {
       const newBlocks = applySceneOrder(contentRef.current, orderedHeadingIds, headingKey);
       if (newBlocks.length === 0 || sameBlockOrder(contentRef.current, newBlocks)) return;
+      const previous = contentRef.current;
       contentRef.current = newBlocks;
       setOptimisticBlocks(newBlocks);
-      updateScriptBlocks(db, scriptId, newBlocks).catch((e) => {
+      // The new order is shown at once; the saved order is built on the
+      // LATEST stored script (re-read here), so text the editor saved a moment
+      // ago is never overwritten by the copy this screen read when it opened.
+      getScript(db, scriptId)
+        .then((latest) => {
+          const base = latest ? latest.content : newBlocks;
+          return updateScriptBlocks(db, scriptId, applySceneOrder(base, orderedHeadingIds, headingKey));
+        })
+        .catch((e) => {
+        // The new order could not be saved: put the list back to the order
+        // that is really stored, and say so (it used to fail silently).
         console.warn('scene reorder error', e);
+        contentRef.current = previous;
+        setOptimisticBlocks(null);
+        reload();
+        Alert.alert(
+          `Could not save the new ${nounLower} order`,
+          `${e?.message || 'Something went wrong while saving.'}\n\nThe ${nounLower}s were put back in their last saved order.`
+        );
       });
     },
-    [db, scriptId, headingKey]
+    [db, scriptId, headingKey, reload, nounLower]
   );
 
   // -------------------------------------------------------------------------
@@ -232,19 +265,18 @@ function SceneList({ scriptId }) {
     try {
       const current = await getScript(db, scriptId);
       const content = current ? current.content : contentRef.current;
-      const r = sceneRange(content, target.block.id, headingKey);
-      if (!r) return;
-      const group = content.slice(r.start, r.end);
-      await addSceneToTrash(db, {
+      // Trash + remove from the script happen together, or not at all.
+      await trashScene(db, {
         scriptId,
-        group,
+        content,
         headingId: target.block.id,
         position: target.num - 1,
+        headingKey,
       });
-      await updateScriptBlocks(db, scriptId, removeSceneRange(content, target.block.id, headingKey));
       await reload();
     } catch (e) {
       console.warn('scene trash error', e);
+      Alert.alert(`Could not delete the ${nounLower}`, e?.message || 'Something went wrong.');
     }
   };
 
@@ -261,6 +293,7 @@ function SceneList({ scriptId }) {
       setRenameBlock(null);
     } catch (e) {
       console.warn('rename error', e);
+      Alert.alert(`Could not rename the ${nounLower}`, e?.message || 'Something went wrong.');
     }
   };
 
@@ -286,6 +319,14 @@ function SceneList({ scriptId }) {
         }
       />
 
+      {firstLoad ? (
+        // The script is still being read (a big one takes a moment): shimmer
+        // cards instead of an empty list or "No headings yet".
+        <View style={styles.listArea}>
+          <SceneListSkeleton maxWidth={CONTENT_MAX_WIDTH} />
+        </View>
+      ) : (
+      <>
       <View style={styles.countWrap}>
         <View style={[styles.countPill, { backgroundColor: badge.bg }]}>
           <Text style={[styles.countPillText, { color: badge.fg }]}>
@@ -325,6 +366,8 @@ function SceneList({ scriptId }) {
           />
         )}
       </View>
+      </>
+      )}
 
       <RenameDialog
         visible={renameBlock != null}
@@ -356,7 +399,10 @@ function SceneList({ scriptId }) {
 // row settles into its slot and the new order is saved once.
 // ---------------------------------------------------------------------------
 
-function SortableScenes({ scenes, noun, badge, onOpenScene, onRename, onDelete, onReorder }) {
+// Memoised: the parent re-renders on every keystroke in the Rename dialog and
+// on other dialog state; with stable props the list (and its hundreds of rows)
+// is left alone.
+const SortableScenes = memo(function SortableScenes({ scenes, noun, badge, onOpenScene, onRename, onDelete, onReorder }) {
   const styles = useStyles();
   const ids = useMemo(() => scenes.map(({ b }) => b.id), [scenes]);
   const idsKey = ids.join('|');
@@ -438,6 +484,29 @@ function SortableScenes({ scenes, noun, badge, onOpenScene, onRename, onDelete, 
     scrollY.set(e.contentOffset.y);
   });
 
+  // Which band of cards the view is in. Changes only every ROW_BAND cards,
+  // so scrolling re-renders the list rarely. Also follows the auto-scroll
+  // while a card is dragged near the edge.
+  const [band, setBand] = useState(0);
+  useAnimatedReaction(
+    () => Math.max(0, Math.floor((scrollY.get() - LIST_PAD) / ROW_PITCH / ROW_BAND)),
+    (next, prev) => {
+      if (next !== prev) scheduleOnRN(setBand, next);
+    }
+  );
+  // The card being held stays mounted wherever it is dragged.
+  const [heldId, setHeldId] = useState('');
+  useAnimatedReaction(
+    () => activeId.get(),
+    (next, prev) => {
+      if (next !== prev) scheduleOnRN(setHeldId, next);
+    }
+  );
+  const { height: windowH } = useWindowDimensions();
+  const rowsOnScreen = Math.ceil(windowH / ROW_PITCH);
+  const mountFrom = Math.max(0, band * ROW_BAND - ROW_BUFFER);
+  const mountTo = band * ROW_BAND + rowsOnScreen + ROW_BUFFER;
+
   // The list must not scroll under the finger while a row is held.
   const scrollProps = useAnimatedProps(() => ({ scrollEnabled: activeId.get() === '' }));
 
@@ -449,19 +518,24 @@ function SortableScenes({ scenes, noun, badge, onOpenScene, onRename, onDelete, 
     [onReorder]
   );
 
-  const dnd = {
-    positions,
-    activeId,
-    releasing,
-    releaseY,
-    startTop,
-    startScroll,
-    translationY,
-    grab,
-    scrollY,
-    dragY,
-    finishDrag,
-  };
+  // Shared values are stable for the component's life; memoised so the rows
+  // see the same `dnd` object across renders and can skip re-rendering.
+  const dnd = useMemo(
+    () => ({
+      positions,
+      activeId,
+      releasing,
+      releaseY,
+      startTop,
+      startScroll,
+      translationY,
+      grab,
+      scrollY,
+      dragY,
+      finishDrag,
+    }),
+    [positions, activeId, releasing, releaseY, startTop, startScroll, translationY, grab, scrollY, dragY, finishDrag]
+  );
 
   return (
     <Reanimated.ScrollView
@@ -474,29 +548,33 @@ function SortableScenes({ scenes, noun, badge, onOpenScene, onRename, onDelete, 
       showsVerticalScrollIndicator={false}
     >
       <View style={{ height: ids.length * ROW_PITCH }}>
-        {scenes.map((scene, index) => (
-          <SceneRow
-            key={scene.b.id}
-            scene={scene}
-            index={index}
-            noun={noun}
-            badge={badge}
-            dnd={dnd}
-            onOpenScene={onOpenScene}
-            onRename={onRename}
-            onDelete={onDelete}
-          />
-        ))}
+        {scenes.map((scene, index) =>
+          (index >= mountFrom && index <= mountTo) || scene.b.id === heldId ? (
+            <SceneRow
+              key={scene.b.id}
+              scene={scene}
+              index={index}
+              noun={noun}
+              badge={badge}
+              dnd={dnd}
+              onOpenScene={onOpenScene}
+              onRename={onRename}
+              onDelete={onDelete}
+            />
+          ) : null
+        )}
       </View>
     </Reanimated.ScrollView>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // SceneRow
 // ---------------------------------------------------------------------------
 
-function SceneRow({ scene, index, noun = 'Scene', badge, dnd, onOpenScene, onRename, onDelete }) {
+// Memoised: a row only re-renders when its own scene, position or the shared
+// list props change — not when another row or a dialog updates.
+const SceneRow = memo(function SceneRow({ scene, index, noun = 'Scene', badge, dnd, onOpenScene, onRename, onDelete }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const id = scene.b.id;
@@ -614,7 +692,7 @@ function SceneRow({ scene, index, noun = 'Scene', badge, dnd, onOpenScene, onRen
       </Reanimated.View>
     </GestureDetector>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // RenameDialog

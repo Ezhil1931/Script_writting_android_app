@@ -37,7 +37,6 @@
         "expo-sharing",
         {
           "android": {
-
             "enabled": true,
             "singleShareMimeTypes": [
               "text/xml",
@@ -45,7 +44,6 @@
               "application/octet-stream",
               "application/fdx"
             ]
-            
           }
         }
       ],
@@ -60,14 +58,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash_icon.png",
+          "image": "./assets/splash.png",
           "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#000000",
-          "android": {
-            "image": "./assets/trasnparent.png",
-            "backgroundColor": "#000000"
-          }
+          "backgroundColor": "#000000"
         }
       ],
       [
@@ -86,12 +80,13 @@
       },
       "admob": {
         "rewardedAdUnitId": "ca-app-pub-8103827665029950/REPLACE_WITH_REWARDED_AD_UNIT_ID",
+        "nativeAdUnitId": "ca-app-pub-8103827665029950/REPLACE_WITH_NATIVE_AD_UNIT_ID",
         "personalizedAds": false
       },
       "eas": {
-        "projectId": "5a772cb3-7d5f-4520-89cf-9a2e162fcc38"
+        "projectId": "d7bb2e9b-d5ef-4967-a9c4-7829e4b3a17d"
       }
     },
-    "owner": "ezhil007"
+    "owner": "ezhilbruce007"
   }
 }
