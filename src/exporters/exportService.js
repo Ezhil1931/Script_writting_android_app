@@ -258,8 +258,20 @@ async function shareFile(file, format) {
     ? { mimeType: 'application/octet-stream', UTI: 'public.data', dialogTitle: 'Save or share screenplay' }
     : { mimeType: MIME[format] || 'application/octet-stream', dialogTitle: 'Save or share screenplay' };
 
-  await Sharing.shareAsync(uri, options);
+  // On Android the share call only finishes when the app the file was sent to
+  // hands control back to Key Scripts — which may be much later, or never
+  // (the user stays in that app, or Android recreates this screen). Waiting
+  // for it kept the "Exporting…" popup on screen after the file was already
+  // shared. So: wait only a moment, long enough for an immediate failure to be
+  // reported as before, then treat the export as delivered. The share sheet
+  // itself is not affected.
+  const sharing = Sharing.shareAsync(uri, options);
+  sharing.catch(() => {}); // a late error after we moved on has nobody to tell
+  await Promise.race([sharing, new Promise((resolve) => setTimeout(resolve, SHARE_SETTLE_MS))]);
 }
+
+// How long the export waits for the share sheet before it counts as delivered.
+const SHARE_SETTLE_MS = 1500;
 
 // Deliver a generated cache file to the user's chosen destination. On Android
 // mode 'save' opens a folder picker via SAF; mode 'share' and every other

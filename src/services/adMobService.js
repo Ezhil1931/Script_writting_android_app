@@ -268,8 +268,9 @@ export const showRewardedAd = () => {
 
     // Watchdog: a rewarded ad is at most a minute long, so if CLOSED never
     // arrives (the app was backgrounded, the activity was recreated, ...) the
-    // promise must still settle so the export is never stuck.
-    watchdog = setTimeout(() => finish(false), 180000);
+    // promise must still settle so the export is never stuck. (Was 3 minutes;
+    // 90 seconds covers any ad and frees the button much sooner.)
+    watchdog = setTimeout(() => finish(false), 90000);
 
     try {
       ad.show().catch((e) => {

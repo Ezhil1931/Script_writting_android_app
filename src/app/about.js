@@ -80,6 +80,18 @@ export default function AboutScreen() {
               <Text style={styles.infoLabel}>Developer</Text>
               <Text style={styles.infoValue}>Ezhil</Text>
 
+              {/* Contact / privacy point of contact (same address as the
+                  privacy policy and the Google Play listing). */}
+              <Pressable
+                style={styles.linkRow}
+                onPress={() => Linking.openURL('mailto:indie.craft.app@gmail.com')}
+                accessibilityRole="link"
+              >
+                <Ionicons name="mail-outline" size={16} color={colors.accentDeep} />
+                <Text style={styles.linkText}>indie.craft.app@gmail.com</Text>
+                <Ionicons name="open-outline" size={14} color={colors.inkFaint} />
+              </Pressable>
+
               <Pressable
                 style={styles.linkRow}
                 onPress={() => Linking.openURL('https://github.com/Ezhil1931')}
@@ -148,9 +160,10 @@ export default function AboutScreen() {
             <View style={styles.infoBody}>
               <Text style={styles.infoLabel}>Advertising</Text>
               <Text style={styles.infoValue}>
-                Key Scripts contains ads. A short video ad from Google AdMob can play before you
-                export a file - it is optional, and you can always export for free. Your scripts are
-                never shared with advertisers.
+                Key Scripts contains ads from Google AdMob: an ad card in the Home script list, marked
+                &quot;Ad&quot;, and a short video ad you can choose to watch before you export a file - it is
+                optional, and you can always export for free. Your scripts are never shared with
+                advertisers.
               </Text>
 
               <Pressable
