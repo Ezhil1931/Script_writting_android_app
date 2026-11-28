@@ -5,8 +5,8 @@ const SECTIONS = [
     heading: 'Summary',
     paragraphs: [
       'Key Scripts is an offline screenplay writing application. Your scripts, scenes, locations, props and notes stay on your own device — the developer never receives them.',
-      'Key Scripts is supported by advertising. The app includes the Google Mobile Ads SDK (Google AdMob), which lets a short video ad play before an export. That SDK collects a limited amount of device information so Google can serve and measure ads. This policy explains exactly what is collected, what is not, and how to control it.',
-      'This is a privacy policy for Key Scripts, published by the developer (Ezhil).',
+      'Key Scripts is supported by advertising. The app includes the Google Mobile Ads SDK (Google AdMob), which shows two kinds of ads: an ad card in the Home script list, marked "Ad", and an optional short video ad you can choose to watch before an export. That SDK collects a limited amount of device information so Google can serve and measure ads. This policy explains exactly what is collected, what is not, and how to control it.',
+      'This is a privacy policy for Key Scripts, published by the developer (Ezhil, indie craft). Privacy questions: indie.craft.app@gmail.com.',
     ],
   },
   {
@@ -133,7 +133,7 @@ const SECTIONS = [
   {
     heading: 'Contact',
     paragraphs: [
-      'Key Scripts is developed by Ezhil. For questions about this policy, or to raise a privacy concern, you can reach the developer through the links on the About screen inside the app.',
+      'Key Scripts is developed by Ezhil (indie craft). For questions about this policy, to raise a privacy concern, or to make a data request, email the developer at indie.craft.app@gmail.com. The same address is shown on the About screen inside the app and on the Google Play listing.',
     ],
   },
 ];

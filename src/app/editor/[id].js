@@ -16,6 +16,7 @@ import {
   AppState,
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -25,7 +26,6 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import {
-  KeyboardAwareScrollView,
   KeyboardEvents,
   KeyboardStickyView,
   useKeyboardState,
@@ -260,6 +260,10 @@ export default function EditorScreen() {
   // keyboard covers, so the focused block can be framed in the screen area that
   // is still visible above it.
   const keyboardHeight = useKeyboardState((state) => state.height);
+  // Space added under the script while the script keyboard is open (the same
+  // amount the keyboard-aware scroll view used to add: keyboard + toolbar).
+  const editorKeyboardSpace =
+    keyboardVisible && !dialogOpen && !hideToolbar ? keyboardHeight + TOOLBAR_HEIGHT : 0;
 
   const inputRefs = useRef({});
   // Top of each two-column row (relative to the page), so a cell can report
@@ -1854,14 +1858,17 @@ export default function EditorScreen() {
               <Text style={[styles.avHeaderLabel, { width: avCellWidth + pagePadH }]}>AUDIO</Text>
             </View>
           ) : null}
-          <KeyboardAwareScrollView
+          {/* A plain ScrollView: only keepBlockVisible() moves the script for
+              the keyboard. (A keyboard-aware scroll view also auto-scrolled to
+              the focused line; on Android 15+ edge-to-edge both scrolled at
+              once and fought, so the line ended up under the keyboard and
+              manual scrolling glitched.) */}
+          <ScrollView
           ref={scrollRef}
-          enabled={!dialogOpen && !hideToolbar}
           style={styles.editorScroll}
           contentContainerStyle={styles.editorContent}
-          extraKeyboardSpace={TOOLBAR_HEIGHT}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
+          keyboardDismissMode="none"
           contentInset={{ bottom: TOOLBAR_HEIGHT }}
           scrollIndicatorInsets={{ bottom: TOOLBAR_HEIGHT }}
           showsVerticalScrollIndicator={false}
@@ -1947,7 +1954,10 @@ export default function EditorScreen() {
               </>
             )}
           </View>
-        </KeyboardAwareScrollView>
+          {/* Room under the last line so it can scroll above the keyboard and
+              toolbar (the window is not resized for the keyboard). */}
+          <View style={{ height: editorKeyboardSpace }} />
+        </ScrollView>
 
 
 
