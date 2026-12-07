@@ -5,9 +5,10 @@
 // is supported here, but the relationship itself is controlled from the scene.
 import { useSQLiteContext } from 'expo-sqlite';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -17,6 +18,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
+import { ProPassAddButton } from '../components/ProPassAddButton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { getLocations, deleteLocation } from '../db/locations';
@@ -42,7 +44,17 @@ export default function LocationsScreen() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   // The script's format colour tints the small parts; text stays black.
   const look = formatLook(colors, script?.format ?? 'film');
-  const noun = getScriptFormat(script?.format ?? 'film').panel.headingLabel;
+  const panel = getScriptFormat(script?.format).panel;
+  const noun = panel.headingLabel;
+  const label = panel.location === 'Set' ? 'Set' : 'Location';
+  const term = label.toLowerCase();
+
+  const openForm = (id) => router.push({
+    pathname: '/location-form',
+    params: { script: scriptId, format: script?.format ?? 'film', ...(id ? { id } : {}) },
+  });
+
+  const reloadRef = useRef(null);
 
   const reload = useCallback(async () => {
     if (!scriptId) return;
@@ -78,10 +90,18 @@ export default function LocationsScreen() {
       }
       setItems(result);
     } catch (_e) {
+      Alert.alert('Could not load locations', 'Please try again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Retry', onPress: () => reloadRef.current?.() },
+      ]);
     } finally {
       setLoading(false);
     }
   }, [db, scriptId]);
+
+  useEffect(() => {
+    reloadRef.current = reload;
+  }, [reload]);
 
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
@@ -94,7 +114,7 @@ export default function LocationsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <AppHeader title="Locations" subtitle={script?.title} onBack={() => router.back()} />
+      <AppHeader title={`${label}s`} subtitle={script?.title} onBack={() => router.back()} />
 
       <FlatList
         data={items}
@@ -107,9 +127,9 @@ export default function LocationsScreen() {
         ListHeaderComponent={
           items.length > 0 ? (
             <View style={styles.hint}>
-              <Ionicons name="information-circle-outline" size={18} color={look.fg} />
-              <Text style={styles.hintText}>
-                Locations are set from inside each {noun.toLowerCase()}. Tap a {noun.toLowerCase()} to open it.
+              <Ionicons name="information-circle-outline" size={16} color={look.fg} />
+              <Text style={styles.hintText} numberOfLines={1}>
+                Choose a {term} per {noun.toLowerCase()} — tap a {noun.toLowerCase()}.
               </Text>
             </View>
           ) : null
@@ -120,14 +140,14 @@ export default function LocationsScreen() {
           ) : (
             <EmptyState
               icon="📍"
-              title="No locations in use"
-              message="Open a scene from the Scene Navigator and set its location from Scene Details."
+              title={`No ${term}s in use`}
+              message={`Open a scene from the Scene Navigator and choose its ${term} in Scene Details.`}
             />
           )
         }
         renderItem={({ item }) => {
           const { location, scenes } = item;
-          const badge = [location.intExt, location.dayNight].filter(Boolean).join(' · ');
+          const hasTags = !!(location.intExt || location.dayNight);
           const usageText = scenes.length === 0
             ? `Not used in any ${noun.toLowerCase()}`
             : `Used in ${scenes.length} ${noun.toLowerCase()}${scenes.length === 1 ? '' : 's'}`;
@@ -140,15 +160,10 @@ export default function LocationsScreen() {
                 </View>
                 <View style={styles.titleBlock}>
                   <Text style={styles.cardTitle} numberOfLines={1}>{location.name}</Text>
-                  {badge ? (
-                    <View style={styles.badgePill}>
-                      <Text style={styles.badgePillText}>{badge}</Text>
-                    </View>
-                  ) : null}
                 </View>
                 <View style={styles.actionBtns}>
                   <Pressable
-                    onPress={() => router.push(`/location-form?script=${scriptId}&id=${location.id}`)}
+                    onPress={() => openForm(location.id)}
                     hitSlop={8}
                     style={({ pressed }) => [styles.circleBtn, pressed && styles.circleBtnPressed]}
                   >
@@ -165,13 +180,29 @@ export default function LocationsScreen() {
               </View>
 
               {/* Note */}
+              {hasTags ? (
+                <View style={styles.tagRow}>
+                  {location.intExt ? (
+                    <View style={styles.tagPill}>
+                      <Text style={styles.tagPillText}>{location.intExt}</Text>
+                    </View>
+                  ) : null}
+                  {location.dayNight ? (
+                    <View style={styles.tagPill}>
+                      <Text style={styles.tagPillText}>{location.dayNight}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
               {location.note ? (
                 <Text style={styles.noteText} numberOfLines={3}>{location.note}</Text>
               ) : null}
 
               {/* Divider + scenes */}
               <View style={styles.divider} />
-              <Text style={[styles.usageText, { color: look.fg }]}>{usageText}</Text>
+              <View style={styles.usageRow}>
+                <Text style={[styles.usageText, { color: look.fg }]}>{usageText}</Text>
+              </View>
               {scenes.length > 0 ? (
                 <View style={styles.pillsRow}>
                   {scenes.map((sc) => (
@@ -192,8 +223,8 @@ export default function LocationsScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Remove location?"
-        message={`"${deleteTarget?.name}" will be removed and scenes using it will have no location set.`}
+        title={`Remove ${term}?`}
+        message={`"${deleteTarget?.name}" will be removed and scenes using it will have no ${term} assigned.`}
         icon="location-outline"
         cancelLabel="Cancel"
         confirmLabel="Remove"
@@ -205,9 +236,11 @@ export default function LocationsScreen() {
           cards scroll up to the bar and never slide behind the button. */}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <View style={styles.fabStack}>
-          <Pressable style={styles.fab} onPress={() => router.push(`/location-form?script=${scriptId}`)}>
-            <Text style={styles.fabText}>+ Add Location</Text>
-          </Pressable>
+          {!loading && items.length === 0 ? (
+            <Text style={styles.freeHint}>First one free — more with Pro Pass</Text>
+          ) : null}
+          <ProPassAddButton label={`+ Add ${label}`} style={styles.fab} textStyle={styles.fabText}
+            free={items.length === 0} disabled={!script} onAdd={() => openForm()} />
         </View>
       </View>
     </SafeAreaView>
@@ -226,14 +259,14 @@ const makeStyles = (c) => ({
     gap: spacing.sm,
     backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.md,
   },
   hintText: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
     color: c.inkMuted,
   },
   // Card
@@ -262,14 +295,14 @@ const makeStyles = (c) => ({
   },
   titleBlock: { flex: 1, gap: 4 },
   cardTitle: { fontSize: 15, fontWeight: '700', color: c.ink },
-  badgePill: {
-    alignSelf: 'flex-start',
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.sm },
+  tagPill: {
     backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
   },
-  badgePillText: { fontSize: 11, fontWeight: '600', color: c.inkMuted },
+  tagPillText: { fontSize: 13, fontWeight: '700', color: c.inkMuted, letterSpacing: 0.3 },
   actionBtns: { flexDirection: 'row', gap: spacing.xs, alignItems: 'center' },
   circleBtn: {
     width: 34, height: 34,
@@ -281,7 +314,8 @@ const makeStyles = (c) => ({
   circleBtnPressed: { opacity: 0.6 },
   noteText: { fontSize: 14, color: c.ink, lineHeight: 20, marginBottom: spacing.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginVertical: spacing.sm },
-  usageText: { fontSize: 11, fontWeight: '800', color: c.inkMuted, marginBottom: spacing.sm, textTransform: 'uppercase', letterSpacing: 0.8 },
+  usageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.sm },
+  usageText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: c.inkMuted, textTransform: 'uppercase', letterSpacing: 0.8 },
   pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   scenePill: {
     backgroundColor: c.accentSoft,
@@ -303,6 +337,13 @@ const makeStyles = (c) => ({
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH - spacing.md * 2,
     minWidth: 220,
+  },
+  freeHint: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: c.inkMuted,
+    textAlign: 'center',
+    marginBottom: spacing.xs,
   },
   fab: {
     backgroundColor: c.ink,

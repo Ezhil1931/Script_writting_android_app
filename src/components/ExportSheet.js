@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Modal,
   Pressable,
@@ -11,23 +10,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { EXPORT_FORMAT_LIST, EXPORT_FORMATS } from '../exporters/exportService';
-import {
-  areAdsAvailable,
-  isRewardedAdReady,
-  preloadRewardedAd,
-  showRewardedAd,
-  waitForRewardedAd,
-} from '../services/adMobService';
+import { hasActiveProPass } from '../services/proPassStorage';
+import { ConfirmDialog } from './ConfirmDialog';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
-
-// Rewarded-ad gate for exports. Set to false to re-enable the plain export
-// flow and hide every ad affordance (one-line revert, nothing else to change).
-const REWARDED_AD_ENABLED = true;
-// When no ad is preloaded, how long the Export button waits for its single
-// extra ad request before exporting without an ad.
-const AD_WAIT_MS = 3500;
 
 const ICONS = {
   pdf: 'document-text',
@@ -42,17 +30,30 @@ const ICONS = {
 // Formats a writing format cannot export: the two-column AV script has no plain-text export.
 const UNAVAILABLE = { av: ['txt'] };
 
+const isProExport = f => f.id === EXPORT_FORMATS.FDX || f.id === EXPORT_FORMATS.PROJECT;
+const standardFormats = EXPORT_FORMAT_LIST.filter(f => !isProExport(f));
+const proFormats = EXPORT_FORMAT_LIST.filter(isProExport);
+
 export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [selected, setSelected] = useState(null);
   const [mounted, setMounted] = useState(false);
-  // Which button is busy ('save' | 'share' | null): it shows a spinner while
-  // the ad is fetched / shown and the export is prepared.
+  // Which button is busy ('save' | 'share' | null): shows a spinner while the
+  // file is prepared.
   const [exporting, setExporting] = useState(null);
+  const [proActive, setProActive] = useState(null);
+  const [proGate, setProGate] = useState(false);
   const [translateY] = useState(() => new Animated.Value(300));
   const [opacity] = useState(() => new Animated.Value(0));
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    hasActiveProPass().then(on => { if (!cancelled) setProActive(on); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -60,7 +61,6 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
       setSelected(null);
       setExporting(null);
       setMounted(true);
-      preloadRewardedAd();
       translateY.setValue(300);
       opacity.setValue(0);
       Animated.parallel([
@@ -84,50 +84,29 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
 
   if (!mounted) return null;
 
-  // Ads are on for this build (module present + ad unit configured).
-  const adsOn = REWARDED_AD_ENABLED && areAdsAvailable();
   const busy = exporting != null;
 
   const startExport = async (mode) => {
     if (!selected || exporting) return;
-    if (!REWARDED_AD_ENABLED) {
-      onExport(selected, mode);
+    // Standard formats are always free. Only .fdx / .keyscript need a pass.
+    if (isProExport({ id: selected }) && !(await hasActiveProPass())) {
+      setProGate(true);
       return;
     }
     setExporting(mode);
     try {
-      // The user opted in: the button says "Watch & Save / Share" and the sheet
-      // says an ad comes first. Use the ad preloaded at app start; if there is
-      // none (e.g. the app was opened offline), make ONE more request now and
-      // wait up to AD_WAIT_MS with a spinner on the button. No ad in time (no
-      // internet, no fill) -> the export simply continues for free; the user
-      // is never blocked.
-      const adAvailable = isRewardedAdReady() || (await waitForRewardedAd(AD_WAIT_MS));
-      if (adAvailable) {
-        const result = await showRewardedAd();
-        if (result.shown && !result.earned) {
-          // Closed before the reward was earned - offer the free export
-          // instead of silently doing something the button did not promise.
-          const exportAnyway = await new Promise((resolve) => {
-            Alert.alert(
-              'Ad not completed',
-              'Watch the video to the end to unlock the export, or export without watching an ad.',
-              [
-                { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-                { text: 'Export without ad', onPress: () => resolve(true) },
-              ],
-              { cancelable: true, onDismiss: () => resolve(false) },
-            );
-          });
-          if (!exportAnyway) return;
-        }
-      }
-      // (A request that answers after the wait stays cached for the next
-      // export — nothing else is requested here.)
       onExport(selected, mode);
     } finally {
       setExporting(null);
     }
+  };
+
+  const chooseFormat = async (format) => {
+    if (isProExport(format) && proActive === false) {
+      setProGate(true);
+      return;
+    }
+    setSelected(format.id);
   };
 
   return (
@@ -159,14 +138,30 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
             </Pressable>
           </View>
 
-          {/* Main formats — full rows */}
+          <Text accessibilityRole="header" style={styles.dividerLabel}>Standard exports</Text>
+          <View style={styles.compactGrid}>
+            {standardFormats.filter(f => !(UNAVAILABLE[formatId] ?? []).includes(f.id)).map(f => {
+              const sel = selected === f.id;
+              return (
+                <Pressable key={f.id} accessibilityRole="radio" accessibilityState={{ selected: sel }}
+                  accessibilityLabel={`${f.title}, ${f.subtitle}, ${f.extension}`}
+                  onPress={() => setSelected(f.id)}
+                  style={({ pressed }) => [styles.compactItem, sel && styles.compactItemSel, pressed && styles.compactItemPressed]}>
+                  <Ionicons name={ICONS[f.id]} size={16} color={sel ? colors.accent : colors.accentDeep} />
+                  <Text style={[styles.compactText, sel && styles.compactTextSel]}>{f.id === EXPORT_FORMATS.DOCX ? 'Word' : f.title}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <View style={styles.list}>
-            {EXPORT_FORMAT_LIST.filter((f) => !f.compact).map((f) => {
+            <Text accessibilityRole="header" style={[styles.dividerLabel, styles.proLabel]}>Pro exports</Text>
+            {proFormats.map((f) => {
               const sel = selected === f.id;
               return (
                 <Pressable
                   key={f.id}
-                  onPress={() => setSelected(f.id)}
+                  onPress={() => chooseFormat(f)}
                   style={({ pressed }) => [
                     styles.row,
                     f.id === EXPORT_FORMATS.PROJECT && styles.rowProject,
@@ -174,20 +169,22 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
                     pressed && styles.rowPressed,
                   ]}
                   accessibilityRole="radio"
+                  accessibilityLabel={`${f.title}, ${f.subtitle}, ${f.extension}, Pro export`}
                   accessibilityState={{ selected: sel }}
                 >
-                  <View style={[styles.icon, sel && styles.iconSel]}>
+                  <View style={styles.icon}>
                     <Ionicons
                       name={ICONS[f.id]}
                       size={17}
-                      color={sel ? colors.surface : colors.accentDeep}
+                      color={colors.proGold}
                     />
                   </View>
                   <View style={styles.rowBody}>
                     <Text style={[styles.rowTitle, sel && styles.rowTitleSel]}>{f.title}</Text>
                     <Text style={styles.rowSub} numberOfLines={f.id === EXPORT_FORMATS.PROJECT ? 2 : 1}>{f.subtitle}</Text>
                   </View>
-                  <Text style={styles.ext}>{f.extension}</Text>
+                  <Ionicons name={proActive === false ? 'lock-closed-outline' : 'diamond-outline'} size={14} color={colors.proGold} accessible={false} />
+                  <Text style={[styles.ext, styles.proExt]}>{f.extension}</Text>
                   <View style={[styles.radio, sel && styles.radioSel]}>
                     {sel && <View style={styles.radioDot} />}
                   </View>
@@ -196,53 +193,12 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
             })}
           </View>
 
-          {/* More formats — name-only row */}
-          <View style={styles.dividerWrap}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerLabel}>More formats</Text>
-            <View style={styles.dividerLine} />
-          </View>
-          <View style={styles.compactRow}>
-            {EXPORT_FORMAT_LIST.filter((f) => f.compact && !(UNAVAILABLE[formatId] ?? []).includes(f.id)).map((f) => {
-              const sel = selected === f.id;
-              return (
-                <Pressable
-                  key={f.id}
-                  onPress={() => setSelected(f.id)}
-                  style={({ pressed }) => [
-                    styles.compactItem,
-                    sel && styles.compactItemSel,
-                    pressed && styles.compactItemPressed,
-                  ]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: sel }}
-                >
-                  <Ionicons
-                    name={ICONS[f.id]}
-                    size={16}
-                    color={sel ? colors.accent : colors.accentDeep}
-                  />
-                  <Text style={[styles.compactText, sel && styles.compactTextSel]} numberOfLines={1}>
-                    {f.title}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Actions. While ads are on, the buttons always say "Watch & …":
-              an ad may play after the tap (preloaded, or fetched right then),
-              so the user agrees to it up front — never a surprise ad. If no
-              ad can load, the export just happens without one. */}
-          {adsOn ? (
-            <Text style={styles.adHeading}>Watch a short ad to export your file.</Text>
-          ) : null}
           <View style={styles.actions}>
             <Pressable
               style={[styles.saveBtn, (!selected || busy) && styles.actionBtnOff]}
               disabled={!selected || busy}
               onPress={() => startExport('save')}
-              accessibilityLabel={adsOn ? 'Watch an ad and save' : 'Save'}
+              accessibilityLabel="Save"
               accessibilityState={{ busy: exporting === 'save', disabled: !selected || busy }}
             >
               {exporting === 'save' ? (
@@ -255,7 +211,7 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
                     color={selected && !busy ? colors.surface : colors.inkFaint}
                   />
                   <Text style={[styles.saveText, (!selected || busy) && styles.actionTextOff]}>
-                    {adsOn ? 'Watch & Save' : 'Save'}
+                    Save
                   </Text>
                 </>
               )}
@@ -264,7 +220,7 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
               style={[styles.shareBtn, (!selected || busy) && styles.actionBtnOff]}
               disabled={!selected || busy}
               onPress={() => startExport('share')}
-              accessibilityLabel={adsOn ? 'Watch an ad and share' : 'Share'}
+              accessibilityLabel="Share"
               accessibilityState={{ busy: exporting === 'share', disabled: !selected || busy }}
             >
               {exporting === 'share' ? (
@@ -277,7 +233,7 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
                     color={selected && !busy ? colors.surface : colors.inkFaint}
                   />
                   <Text style={[styles.shareText, (!selected || busy) && styles.actionTextOff]}>
-                    {adsOn ? 'Watch & Share' : 'Share'}
+                    Share
                   </Text>
                 </>
               )}
@@ -285,6 +241,21 @@ export function ExportSheet({ visible, onClose, onExport, formatId = 'film' }) {
           </View>
         </Animated.View>
       </Animated.View>
+      <ConfirmDialog
+        visible={proGate}
+        icon="diamond-outline"
+        tone="pro"
+        title="Pro Pass required"
+        message="Activate Pro Pass to export .fdx and .keyscript files. Standard exports are always available."
+        cancelLabel="Cancel"
+        confirmLabel="Activate Pro Pass"
+        onCancel={() => setProGate(false)}
+        onConfirm={() => {
+          setProGate(false);
+          onClose();
+          router.push('/pro-pass');
+        }}
+      />
     </Modal>
   );
 }
@@ -323,9 +294,11 @@ function useStyles() {
       justifyContent: 'center',
     },
     list: { gap: spacing.xs },
-    compactRow: { flexDirection: 'row', gap: spacing.sm },
+    proLabel: { color: c.proGold, marginTop: spacing.xs },
+    proExt: { color: c.proGold, backgroundColor: c.proTint },
+    compactGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.xs, marginTop: spacing.xs, marginBottom: spacing.sm },
     compactItem: {
-      flex: 1,
+      width: '49%',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
@@ -339,13 +312,6 @@ function useStyles() {
     compactItemPressed: { opacity: 0.7 },
     compactText: { fontSize: 13, fontWeight: '600', color: c.ink },
     compactTextSel: { color: c.accentDeep, fontWeight: '700' },
-    dividerWrap: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginVertical: spacing.sm,
-    },
-    dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line },
     dividerLabel: { fontSize: 11, color: c.inkFaint, fontWeight: '600' },
     row: {
       flexDirection: 'row',
@@ -358,8 +324,8 @@ function useStyles() {
       borderColor: c.line,
     },
     rowSelected: {
-      borderColor: c.accent,
-      backgroundColor: c.accentSoft,
+      borderColor: c.proGold,
+      backgroundColor: c.proTint,
     },
     rowProject: { paddingVertical: 14 },
     rowPressed: { opacity: 0.8 },
@@ -367,15 +333,14 @@ function useStyles() {
       width: 32,
       height: 32,
       borderRadius: radius.sm,
-      backgroundColor: c.accentSoft,
+      backgroundColor: c.proTint,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
     },
-    iconSel: { backgroundColor: c.accent },
     rowBody: { flex: 1 },
     rowTitle: { fontSize: 13, fontWeight: '700', color: c.ink },
-    rowTitleSel: { color: c.accentDeep },
+    rowTitleSel: { color: c.proGold },
     rowSub: { fontSize: 11, color: c.inkMuted, marginTop: 1 },
     ext: {
       fontSize: 10,
@@ -397,21 +362,14 @@ function useStyles() {
       justifyContent: 'center',
       flexShrink: 0,
     },
-    radioSel: { borderColor: c.accent },
+    radioSel: { borderColor: c.proGold },
     radioDot: {
       width: 8,
       height: 8,
       borderRadius: 4,
-      backgroundColor: c.accent,
+      backgroundColor: c.proGold,
     },
-    adHeading: {
-      fontSize: 12,
-      color: c.inkMuted,
-      textAlign: 'center',
-      marginTop: spacing.md,
-      marginBottom: spacing.xs,
-    },
-    actions: { gap: spacing.sm, marginTop: spacing.sm },
+    actions: { gap: spacing.sm, marginTop: spacing.md },
     saveBtn: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -14,7 +14,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
-import { createCharacter, getCharacter, updateCharacter } from '../db/characters';
+import { createCharacter, getCharacter, getCharacters, updateCharacter } from '../db/characters';
+import { hasActiveProPass } from '../services/proPassStorage';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
@@ -36,6 +37,7 @@ export default function CharacterFormScreen() {
   const [relationship, setRelationship] = useState('');
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
@@ -53,14 +55,26 @@ export default function CharacterFormScreen() {
         setDetails(c.details);
         setRelationship(c.relationship);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (cancelled) return;
+        Alert.alert('Could not load character', 'Please try again.', [
+          { text: 'Cancel', style: 'cancel', onPress: () => router.back() },
+          {
+            text: 'Retry',
+            onPress: () => {
+              setLoading(true);
+              setReloadKey((k) => k + 1);
+            },
+          },
+        ]);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [db, id, editing]);
+  }, [db, id, editing, reloadKey]);
 
   const canSave = name.trim().length > 0 && !saving && !loading;
 
@@ -72,6 +86,11 @@ export default function CharacterFormScreen() {
       if (editing) {
         await updateCharacter(db, id, fields);
       } else {
+        if (!(await hasActiveProPass()) && (await getCharacters(db, scriptId)).length > 0) {
+          setSaving(false);
+          router.push('/pro-pass');
+          return;
+        }
         await createCharacter(db, scriptId, fields);
       }
       router.back();

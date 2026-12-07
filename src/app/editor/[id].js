@@ -1649,6 +1649,7 @@ export default function EditorScreen() {
   // opening) a moment later, the field is asked for the focus once more.
   const focusField = useCallback((node, id, caret) => {
     const run = () => {
+      if (inputIdRef.current !== id || inputRefs.current[id] !== node) return;
       node.focus?.();
       if (caret != null) requestAnimationFrame(() => node.setSelection?.(caret, caret));
     };
@@ -1699,9 +1700,10 @@ export default function EditorScreen() {
         focusField(field, b.id, caret);
         return;
       }
-      // Keep the current field until the new one has the focus, so the
-      // keyboard does not close and re-open.
-      if (inputIdRef.current && keyboardVisibleRef.current) setKeepInputId(inputIdRef.current);
+      // Keyboard visibility events can lag behind focus. Keep the original
+      // field mounted across rapid taps until onFocusBlock confirms the handoff.
+      const previousId = inputIdRef.current;
+      if (previousId) setKeepInputId(kept => kept ?? previousId);
       pendingTapRef.current = { id: b.id, caret };
       setEditing(b.id);
     },

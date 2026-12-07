@@ -1,10 +1,11 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
+import { ProPassAddButton } from '../components/ProPassAddButton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { deleteCharacter, getCharacters } from '../db/characters';
@@ -14,13 +15,6 @@ import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 const CONTENT_MAX_WIDTH = 560;
-
-function metaParts(char) {
-  const parts = [];
-  if (char.gender) parts.push(char.gender);
-  if (char.age) parts.push(`Age: ${char.age}`);
-  return parts;
-}
 
 export default function CharactersScreen() {
   const { colors } = useTheme();
@@ -34,6 +28,8 @@ export default function CharactersScreen() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const reloadRef = useRef(null);
+
   const reload = useCallback(async () => {
     if (!scriptId) return;
     try {
@@ -42,11 +38,18 @@ export default function CharactersScreen() {
       setScript(s);
       setCharacters(rows);
     } catch (_e) {
-      // Keep last known state; list will retry on next focus.
+      Alert.alert('Could not load characters', 'Please try again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Retry', onPress: () => reloadRef.current?.() },
+      ]);
     } finally {
       setLoading(false);
     }
   }, [db, scriptId]);
+
+  useEffect(() => {
+    reloadRef.current = reload;
+  }, [reload]);
 
   useFocusEffect(
     useCallback(() => {
@@ -86,15 +89,15 @@ export default function CharactersScreen() {
             <EmptyState
               icon="🧑‍🎤"
               title={script ? `No characters in ${script.title}` : 'No characters yet'}
-              message={'Tap "+ New Character" to start building the cast.'}
+              message="Add character profiles to build your cast."
             />
           )
         }
         renderItem={({ item }) => {
-          const meta = metaParts(item);
           const look = formatLook(colors, script?.format ?? 'film');
           const rows = [
             ['Role', item.role],
+            ['Age', item.age],
             ['Relationship', item.relationship],
             ['Personality', item.details],
           ].filter(([, value]) => value);
@@ -110,15 +113,6 @@ export default function CharactersScreen() {
                   <Text style={styles.name} numberOfLines={1}>
                     {item.name}
                   </Text>
-                  {meta.length > 0 ? (
-                    <View style={styles.chips}>
-                      {meta.map((m) => (
-                        <View key={m} style={styles.chip}>
-                          <Text style={styles.chipText}>{m}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
                 </View>
                 <Pressable
                   onPress={() => router.push(`/character-form?script=${scriptId}&id=${item.id}`)}
@@ -159,12 +153,12 @@ export default function CharactersScreen() {
           cards scroll up to the bar and never slide behind the button. */}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <View style={styles.fabStack}>
-          <Pressable
-            style={styles.fab}
-            onPress={() => scriptId && router.push(`/character-form?script=${scriptId}`)}
-          >
-            <Text style={styles.fabText}>+ New Character</Text>
-          </Pressable>
+          {!loading && characters.length === 0 ? (
+            <Text style={styles.freeHint}>First one free — more with Pro Pass</Text>
+          ) : null}
+          <ProPassAddButton label="+ Add Character" style={styles.fab} textStyle={styles.fabText}
+            free={characters.length === 0} disabled={!scriptId}
+            onAdd={() => router.push(`/character-form?script=${scriptId}`)} />
         </View>
       </View>
 
@@ -302,6 +296,13 @@ const makeStyles = (c) => ({
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH - spacing.md * 2,
     minWidth: 220,
+  },
+  freeHint: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: c.inkMuted,
+    textAlign: 'center',
+    marginBottom: spacing.xs,
   },
   fab: {
     backgroundColor: c.ink,

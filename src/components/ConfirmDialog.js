@@ -17,8 +17,10 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
   confirmBusy = false,
+  tone = 'danger',
 }) {
   const { colors } = useTheme();
+  const pro = tone === 'pro';
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
@@ -53,8 +55,8 @@ export function ConfirmDialog({
       <Animated.View style={[styles.backdrop, { opacity: fade }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
-          <View style={styles.iconWrap}>
-            <Ionicons name={icon} size={26} color={colors.danger} />
+          <View style={[styles.iconWrap, pro && styles.iconWrapPro]}>
+            <Ionicons name={icon} size={26} color={pro ? colors.proGold : colors.danger} />
           </View>
           {title ? <Text style={styles.title}>{title}</Text> : null}
           {message ? <Text style={styles.message}>{message}</Text> : null}
@@ -68,12 +70,12 @@ export function ConfirmDialog({
               <Text style={styles.cancelText}>{cancelLabel}</Text>
             </Pressable>
             <Pressable
-              style={({ pressed }) => [styles.btn, styles.confirmBtn, pressed && styles.btnPressed]}
+              style={({ pressed }) => [styles.btn, pro ? styles.confirmBtnPro : styles.confirmBtn, pressed && styles.btnPressed]}
               onPress={onConfirm}
               disabled={confirmBusy}
               accessibilityRole="button"
             >
-              <Text style={styles.confirmText}>{confirmLabel}</Text>
+              <Text style={[styles.confirmText, pro && styles.confirmTextPro]}>{confirmLabel}</Text>
             </Pressable>
           </View>
         </Animated.View>
@@ -112,6 +114,7 @@ function useStyles() {
       justifyContent: 'center',
       marginBottom: spacing.md,
     },
+    iconWrapPro: { backgroundColor: c.proTint },
     title: {
       fontSize: 18,
       fontWeight: '700',
@@ -149,10 +152,16 @@ function useStyles() {
     confirmBtn: {
       backgroundColor: c.danger,
     },
+    confirmBtnPro: {
+      backgroundColor: c.proTint,
+      borderWidth: 1,
+      borderColor: c.proGold,
+    },
     confirmText: {
       fontSize: 15,
       fontWeight: '700',
       color: c.surface,
     },
+    confirmTextPro: { color: c.proGold },
   }));
 }

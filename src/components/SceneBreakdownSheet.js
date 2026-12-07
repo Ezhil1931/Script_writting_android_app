@@ -6,6 +6,7 @@
 // All data changes happen in-place — no page navigation needed.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Animated,
   Modal,
   Pressable,
@@ -63,6 +64,7 @@ export function SceneBreakdownSheet({
   const [locationId, setLocationId] = useState(null);
   const [propIds, setPropIds] = useState([]);
   const [notes, setNotes] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
   const mountedRef = useRef(true);
 
   // Sub-picker state
@@ -116,7 +118,12 @@ export function SceneBreakdownSheet({
       setLocationId(meta.locationId);
       setPropIds(meta.propIds);
       setNotes(meta.notes);
-    } catch (_e) {}
+    } catch (_e) {
+      Alert.alert('Could not load scene details', 'Please try again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Retry', onPress: () => setRetryKey((k) => k + 1) },
+      ]);
+    }
   }, [db, sceneId, scriptId]);
 
   useEffect(() => {
@@ -124,7 +131,7 @@ export function SceneBreakdownSheet({
     // synchronously during render; the compiler lint cannot see through it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (visible && sceneId) loadData();
-  }, [visible, sceneId, loadData]);
+  }, [visible, sceneId, loadData, retryKey]);
 
   // Handlers
   const handleTempLocationSelect = (id) => {
@@ -163,6 +170,7 @@ export function SceneBreakdownSheet({
     try {
       await setPropStatus(db, id, status);
     } catch (_e) {
+      Alert.alert('Could not update prop status', 'Please try again.');
       loadData();
     }
   };
@@ -471,7 +479,12 @@ function PickerSheet({
       }
       setNewName('');
       onCreated?.(isLoc ? 'location' : 'prop', created.id);
-    } catch (_e) {}
+    } catch (_e) {
+      Alert.alert(
+        isLoc ? 'Could not add location' : 'Could not add prop',
+        'Please try again.'
+      );
+    }
     setAdding(false);
   };
 

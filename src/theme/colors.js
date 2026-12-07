@@ -35,6 +35,8 @@ const LIGHT = {
   accent:         '#B3261E',
   accentSoft:     '#F9E3E1',
   accentDeep:     '#8C1D18',
+  proGold:        '#805F23',
+  proTint:        '#F6EEDC',
 
   danger:         '#A8372F',
   dangerSoft:     '#F7E4E2',
@@ -78,6 +80,8 @@ const DARK = {
   accent:         '#F2766B',
   accentSoft:     '#3A1714',
   accentDeep:     '#FFB4AB',
+  proGold:        '#E6BF68',
+  proTint:        '#322918',
 
   danger:         '#FF8E86',
   dangerSoft:     '#3B1918',

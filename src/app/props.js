@@ -4,9 +4,10 @@
 // Props are added from inside scenes; editing details is done here.
 import { useSQLiteContext } from 'expo-sqlite';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -16,6 +17,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
+import { ProPassAddButton } from '../components/ProPassAddButton';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { getProps, deleteProp } from '../db/props';
@@ -46,6 +48,8 @@ export default function PropsScreen() {
   // The script's format colour tints the small parts; text stays black.
   const look = formatLook(colors, script?.format ?? 'film');
   const noun = getScriptFormat(script?.format ?? 'film').panel.headingLabel;
+
+  const reloadRef = useRef(null);
 
   const reload = useCallback(async () => {
     if (!scriptId) return;
@@ -80,10 +84,18 @@ export default function PropsScreen() {
       }
       setItems(result);
     } catch (_e) {
+      Alert.alert('Could not load props', 'Please try again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Retry', onPress: () => reloadRef.current?.() },
+      ]);
     } finally {
       setLoading(false);
     }
   }, [db, scriptId]);
+
+  useEffect(() => {
+    reloadRef.current = reload;
+  }, [reload]);
 
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
@@ -109,9 +121,9 @@ export default function PropsScreen() {
         ListHeaderComponent={
           items.length > 0 ? (
             <View style={styles.hint}>
-              <Ionicons name="information-circle-outline" size={18} color={look.fg} />
-              <Text style={styles.hintText}>
-                Props are added from inside each {noun.toLowerCase()}. Tap a {noun.toLowerCase()} to open it.
+              <Ionicons name="information-circle-outline" size={16} color={look.fg} />
+              <Text style={styles.hintText} numberOfLines={1}>
+                Props are added inside scenes — tap a scene.
               </Text>
             </View>
           ) : null
@@ -218,9 +230,12 @@ export default function PropsScreen() {
           cards scroll up to the bar and never slide behind the button. */}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <View style={styles.fabStack}>
-          <Pressable style={styles.fab} onPress={() => router.push(`/prop-form?script=${scriptId}`)}>
-            <Text style={styles.fabText}>+ Add Prop</Text>
-          </Pressable>
+          {!loading && items.length === 0 ? (
+            <Text style={styles.freeHint}>First one free — more with Pro Pass</Text>
+          ) : null}
+          <ProPassAddButton label="+ Add Prop" style={styles.fab} textStyle={styles.fabText}
+            free={items.length === 0} disabled={!scriptId}
+            onAdd={() => router.push(`/prop-form?script=${scriptId}`)} />
         </View>
       </View>
     </SafeAreaView>
@@ -239,14 +254,14 @@ const makeStyles = (c) => ({
     gap: spacing.sm,
     backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.md,
   },
   hintText: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
     color: c.inkMuted,
   },
   card: {
@@ -317,6 +332,13 @@ const makeStyles = (c) => ({
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH - spacing.md * 2,
     minWidth: 220,
+  },
+  freeHint: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: c.inkMuted,
+    textAlign: 'center',
+    marginBottom: spacing.xs,
   },
   fab: {
     backgroundColor: c.ink,

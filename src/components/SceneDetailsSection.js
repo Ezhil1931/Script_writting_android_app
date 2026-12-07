@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Reanimated from 'react-native-reanimated';
 import { useCollapseStyle } from './useCollapse';
 import {
+  Alert,
   Animated,
   Modal,
   Pressable,
@@ -15,8 +16,15 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+
 import { Ionicons } from '@expo/vector-icons';
 import { PropStatusPill } from './PropStatusPill';
+import { ProPassAdPopup } from './ProPassAdPopup';
+import { ProPassUnlockedModal } from './ProPassUnlockedModal';
+import { useProPassActive } from '../hooks/useProPassActive';
+import { useRewardedProPass } from '../hooks/useRewardedProPass';
+
+
 import { getLocations, createLocation } from '../db/locations';
 import { getProps, createProp, setPropStatus } from '../db/props';
 import { getSceneMetadata, setSceneLocation, setSceneProps, setSceneNotes } from '../db/sceneMetadata';
@@ -41,6 +49,9 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
   const { colors } = useTheme();
   const styles = useStyles();
   const db = useSQLiteContext();
+  // Adding new locations/props is a Pro feature everywhere in the app: the
+  // popups share this one pass check so they stay in sync with the list pages.
+  const proActive = useProPassActive();
   // Open/closed lives here so toggling never re-renders the whole script; the
   // editor bumps `collapseSignal` to close it when you start typing.
   const [expanded, setExpanded] = useState(false);
@@ -57,6 +68,7 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
   const [locationId, setLocationId] = useState(null);
   const [propIds, setPropIds] = useState([]);
   const [notes, setNotes] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -78,7 +90,12 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
       setLocationId(meta.locationId);
       setPropIds(meta.propIds);
       setNotes(meta.notes);
-    } catch (_e) {}
+    } catch (_e) {
+      Alert.alert('Could not load scene details', 'Please try again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Retry', onPress: () => setRetryKey((k) => k + 1) },
+      ]);
+    }
   }, [db, sceneId, scriptId]);
 
   useEffect(() => {
@@ -86,7 +103,7 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
     // render; the compiler lint cannot see through the async callback.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
-  }, [loadData]);
+  }, [loadData, retryKey]);
 
   // Popup state
   const [locationPopupVisible, setLocationPopupVisible] = useState(false);
@@ -122,6 +139,7 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
     try {
       await setPropStatus(db, id, status);
     } catch (_e) {
+      Alert.alert('Could not update prop status', 'Please try again.');
       loadData();
     }
   };
@@ -246,6 +264,8 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
         selectedId={locationId}
         scriptId={scriptId}
         db={db}
+        noun={panel.location}
+        proActive={proActive}
         onSelect={handleSetLocation}
         onCreated={handleCreatedLocation}
         onClose={() => setLocationPopupVisible(false)}
@@ -260,6 +280,7 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
         selectedIds={propIds}
         scriptId={scriptId}
         db={db}
+        proActive={proActive}
         onToggle={handleToggleProp}
         onSetPropStatus={handleSetPropStatus}
         onCreated={handleCreatedProp}
@@ -282,7 +303,7 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
 // Location popup — centered modal, same style as CharacterRenameDialog
 // ---------------------------------------------------------------------------
 
-function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect, onCreated, onClose }) {
+function LocationPopup({ visible, locations, selectedId, scriptId, db, noun, proActive, onSelect, onCreated, onClose }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
@@ -296,6 +317,14 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
   const [pendingId, setPendingId] = useState(null);
   const { height: screenHeight } = useWindowDimensions();
   const [backdropH, setBackdropH] = useState(0);
+  const flow = useRewardedProPass();
+  const [justUnlocked, setJustUnlocked] = useState(false);
+  const free = locations.length === 0;
+  const canCreate = free || proActive === true || justUnlocked;
+  const unlockPass = async () => {
+    const granted = await flow.run();
+    if (granted) setJustUnlocked(true);
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -325,14 +354,16 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
 
   const handleCreate = async () => {
     const n = newName.trim();
-    if (!n || adding) return;
+    if (!n || adding || !canCreate) return;
     setAdding(true);
     try {
       const created = await createLocation(db, scriptId, { name: n });
       setNewName('');
       setPendingId(created.id);
       onCreated?.();
-    } catch (_e) {}
+    } catch (_e) {
+      Alert.alert('Could not add location', 'Please try again.');
+    }
     setAdding(false);
   };
 
@@ -358,9 +389,9 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
         >
           <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
             <View style={styles.popupIconWrap}>
-              <Ionicons name="location-outline" size={24} color={colors.accent} />
+              <Ionicons name={noun === 'Set' ? 'albums-outline' : 'location-outline'} size={24} color={colors.accent} />
             </View>
-            <Text style={styles.popupTitle}>Set Location</Text>
+            <Text style={styles.popupTitle}>Select {noun}</Text>
 
             <ScrollView style={styles.popupList} contentContainerStyle={{ paddingBottom: spacing.sm }} nestedScrollEnabled>
               <Pressable
@@ -388,26 +419,33 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
               })}
             </ScrollView>
 
-            {/* Quick create */}
-            <View style={styles.popupCreateRow}>
-              <TextInput
-                style={styles.popupCreateInput}
-                value={newName}
-                onChangeText={setNewName}
-                placeholder="New location name…"
-                placeholderTextColor={colors.inkFaint}
-                returnKeyType="done"
-                onSubmitEditing={handleCreate}
-              />
-              <Pressable
-                onPress={handleCreate}
-                disabled={!newName.trim() || adding}
-                style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="add" size={18} color={colors.surface} />
+            {/* Quick create — first one is free, the rest need a Pro Pass */}
+            {canCreate ? (
+              <View style={styles.popupCreateRow}>
+                <TextInput
+                  style={styles.popupCreateInput}
+                  value={newName}
+                  onChangeText={setNewName}
+                  placeholder={`New ${noun.toLowerCase()} name…`}
+                  placeholderTextColor={colors.inkFaint}
+                  returnKeyType="done"
+                  onSubmitEditing={handleCreate}
+                />
+                <Pressable
+                  onPress={handleCreate}
+                  disabled={!newName.trim() || adding}
+                  style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="add" size={18} color={colors.surface} />
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable style={styles.popupUnlockBtn} onPress={unlockPass} disabled={flow.busy} accessibilityRole="button" accessibilityHint="Activates Pro Pass">
+                <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
+                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : 'Activate Pro Pass to Add'}</Text>
               </Pressable>
-            </View>
+            )}
 
             <Pressable style={styles.popupDoneBtn} onPress={() => onSelect(pendingId)} accessibilityRole="button">
               <Text style={styles.popupDoneText}>Done</Text>
@@ -415,6 +453,24 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
           </Animated.View>
         </KeyboardAvoidingView>
       </Animated.View>
+      <ProPassAdPopup
+        visible={flow.popup === 'offline'}
+        variant="offline"
+        onClose={flow.closePopup}
+      />
+      <ProPassAdPopup
+        visible={flow.popup === 'noAd'}
+        variant="noAd"
+        onClose={flow.closePopup}
+        onRetry={flow.retry}
+      />
+      {flow.reward ? (
+        <ProPassUnlockedModal
+          seconds={flow.reward.afterSeconds}
+          reward={flow.reward}
+          onClose={flow.closeReward}
+        />
+      ) : null}
     </Modal>
   );
 }
@@ -423,7 +479,7 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, onSelect,
 // Props popup
 // ---------------------------------------------------------------------------
 
-function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, onSetPropStatus, onCreated, onClose }) {
+function PropsPopup({ visible, allProps, selectedIds, scriptId, db, proActive, onToggle, onSetPropStatus, onCreated, onClose }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
@@ -434,6 +490,14 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
   const [mounted, setMounted] = useState(false);
   const { height: screenHeight } = useWindowDimensions();
   const [backdropH, setBackdropH] = useState(0);
+  const flow = useRewardedProPass();
+  const [justUnlocked, setJustUnlocked] = useState(false);
+  const free = allProps.length === 0;
+  const canCreate = free || proActive === true || justUnlocked;
+  const unlockPass = async () => {
+    const granted = await flow.run();
+    if (granted) setJustUnlocked(true);
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -463,13 +527,15 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
 
   const handleCreate = async () => {
     const n = newName.trim();
-    if (!n || adding) return;
+    if (!n || adding || !canCreate) return;
     setAdding(true);
     try {
       const created = await createProp(db, scriptId, { name: n, status: newStatus });
       setNewName('');
       onCreated?.(created.id);
-    } catch (_e) {}
+    } catch (_e) {
+      Alert.alert('Could not add prop', 'Please try again.');
+    }
     setAdding(false);
   };
 
@@ -529,49 +595,57 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
               })}
             </ScrollView>
 
-            {/* Status for the prop about to be created */}
-            <View style={styles.statusBlock}>
-              <Text style={styles.statusBlockLabel}>New prop status</Text>
-              <View style={styles.segmentRow}>
-                {PROP_STATUSES.map((st) => {
-                  const sel = newStatus === st;
-                  return (
-                    <Pressable
-                      key={st}
-                      onPress={() => setNewStatus(st)}
-                      style={[styles.segment, sel && styles.segmentSelected]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: sel }}
-                    >
-                      <Text style={[styles.segmentText, sel && styles.segmentTextSelected]}>
-                        {PROP_STATUS_LABELS[st]}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
+            {/* New-prop controls — first one is free, the rest need a Pro Pass */}
+            {canCreate ? (
+              <>
+                <View style={styles.statusBlock}>
+                  <Text style={styles.statusBlockLabel}>New prop status</Text>
+                  <View style={styles.segmentRow}>
+                    {PROP_STATUSES.map((st) => {
+                      const sel = newStatus === st;
+                      return (
+                        <Pressable
+                          key={st}
+                          onPress={() => setNewStatus(st)}
+                          style={[styles.segment, sel && styles.segmentSelected]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: sel }}
+                        >
+                          <Text style={[styles.segmentText, sel && styles.segmentTextSelected]}>
+                            {PROP_STATUS_LABELS[st]}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
 
-            {/* Quick create */}
-            <View style={styles.popupCreateRow}>
-              <TextInput
-                style={styles.popupCreateInput}
-                value={newName}
-                onChangeText={setNewName}
-                placeholder="New prop name…"
-                placeholderTextColor={colors.inkFaint}
-                returnKeyType="done"
-                onSubmitEditing={handleCreate}
-              />
-              <Pressable
-                onPress={handleCreate}
-                disabled={!newName.trim() || adding}
-                style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="add" size={18} color={colors.surface} />
+                <View style={styles.popupCreateRow}>
+                  <TextInput
+                    style={styles.popupCreateInput}
+                    value={newName}
+                    onChangeText={setNewName}
+                    placeholder="New prop name…"
+                    placeholderTextColor={colors.inkFaint}
+                    returnKeyType="done"
+                    onSubmitEditing={handleCreate}
+                  />
+                  <Pressable
+                    onPress={handleCreate}
+                    disabled={!newName.trim() || adding}
+                    style={[styles.popupCreateBtn, (!newName.trim() || adding) && styles.popupCreateBtnOff]}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="add" size={18} color={colors.surface} />
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <Pressable style={styles.popupUnlockBtn} onPress={unlockPass} disabled={flow.busy} accessibilityRole="button" accessibilityHint="Activates Pro Pass">
+                <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
+                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : 'Activate Pro Pass to Add'}</Text>
               </Pressable>
-            </View>
+            )}
 
             <Pressable style={styles.popupDoneBtn} onPress={onClose} accessibilityRole="button">
               <Text style={styles.popupDoneText}>Done</Text>
@@ -579,6 +653,24 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, onToggle, on
           </Animated.View>
         </KeyboardAvoidingView>
       </Animated.View>
+      <ProPassAdPopup
+        visible={flow.popup === 'offline'}
+        variant="offline"
+        onClose={flow.closePopup}
+      />
+      <ProPassAdPopup
+        visible={flow.popup === 'noAd'}
+        variant="noAd"
+        onClose={flow.closePopup}
+        onRetry={flow.retry}
+      />
+      {flow.reward ? (
+        <ProPassUnlockedModal
+          seconds={flow.reward.afterSeconds}
+          reward={flow.reward}
+          onClose={flow.closeReward}
+        />
+      ) : null}
     </Modal>
   );
 }
@@ -888,6 +980,20 @@ function useStyles() {
       justifyContent: 'center',
     },
     popupCreateBtnOff: { opacity: 0.35 },
+    popupUnlockBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.md,
+      width: '100%',
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: c.proGold,
+      backgroundColor: c.proTint,
+      paddingVertical: 11,
+    },
+    popupUnlockText: { fontSize: 14, fontWeight: '700', color: c.proGold },
     popupDoneBtn: {
       marginTop: spacing.md,
       width: '100%',

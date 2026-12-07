@@ -14,7 +14,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
-import { createLocation, getLocation, updateLocation } from '../db/locations';
+import { createLocation, getLocation, getLocations, updateLocation } from '../db/locations';
+import { hasActiveProPass } from '../services/proPassStorage';
+import { getScriptFormat } from '../format/scriptFormats';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
@@ -26,7 +28,8 @@ export default function LocationFormScreen() {
   const { colors } = useTheme();
   const styles = useStyles();
   const db = useSQLiteContext();
-  const { script: scriptId, id } = useLocalSearchParams();
+  const { script: scriptId, id, format } = useLocalSearchParams();
+  const label = getScriptFormat(format).panel.location === 'Set' ? 'Set' : 'Location';
   const editing = !!id;
 
   const [name, setName] = useState('');
@@ -35,6 +38,7 @@ export default function LocationFormScreen() {
   const [dayNight, setDayNight] = useState('');
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
@@ -50,14 +54,26 @@ export default function LocationFormScreen() {
         setIntExt(loc.intExt);
         setDayNight(loc.dayNight);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (cancelled) return;
+        Alert.alert('Could not load location', 'Please try again.', [
+          { text: 'Cancel', style: 'cancel', onPress: () => router.back() },
+          {
+            text: 'Retry',
+            onPress: () => {
+              setLoading(true);
+              setReloadKey((k) => k + 1);
+            },
+          },
+        ]);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [db, id, editing]);
+  }, [db, id, editing, reloadKey]);
 
   const canSave = name.trim().length > 0 && !saving && !loading;
 
@@ -69,18 +85,23 @@ export default function LocationFormScreen() {
       if (editing) {
         await updateLocation(db, id, fields);
       } else {
+        if (!(await hasActiveProPass()) && (await getLocations(db, scriptId)).length > 0) {
+          setSaving(false);
+          router.push('/pro-pass');
+          return;
+        }
         await createLocation(db, scriptId, fields);
       }
       router.back();
     } catch (_e) {
       setSaving(false);
-      Alert.alert('Could not save location', 'Please try again.');
+      Alert.alert(`Could not save ${label.toLowerCase()}`, 'Please try again.');
     }
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
-      <AppHeader title={editing ? 'Edit Location' : 'Add Location'} onBack={() => router.back()} />
+      <AppHeader title={`${editing ? 'Edit' : 'Add'} ${label}`} onBack={() => router.back()} />
       <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={0}>
         <KeyboardScrollView
           style={styles.flex}
@@ -164,7 +185,7 @@ export default function LocationFormScreen() {
                 disabled={!canSave}
               >
                 <Text style={styles.saveText}>
-                  {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Location'}
+                  {saving ? 'Saving…' : editing ? 'Save Changes' : `Add ${label}`}
                 </Text>
               </Pressable>
             </View>
@@ -214,7 +235,7 @@ const makeStyles = (c) => ({
     color: c.ink,
   },
   multiline: {
-    minHeight: 88,
+    minHeight: 48,
     textAlignVertical: 'top',
   },
   segmentRow: {

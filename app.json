@@ -77,7 +77,8 @@
           "iosAppId": "ca-app-pub-8103827665029950~8962374849",
           "androidSdk": "classic"
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "router": {},

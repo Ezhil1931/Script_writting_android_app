@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { AndroidSoftInputModes, KeyboardController } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
+import { ProPassBadge } from '../components/ProPassBadge';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { HomeListSkeleton } from '../components/HomeListSkeleton';
@@ -154,6 +155,7 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <AppHeader
         title="My Scripts"
+        right={<ProPassBadge />}
         left={
           <Pressable onPress={() => setMenuVisible(true)} hitSlop={8} style={styles.menuBtn} accessibilityLabel="Open menu">
             <Ionicons name="menu" size={22} color={colors.ink} />
@@ -169,6 +171,7 @@ export default function HomeScreen() {
         showThemeToggle
         subtitle="Screenwriting on the go"
         items={[
+          { key: 'pro-pass', icon: 'diamond-outline', label: 'Pro Pass', onPress: () => router.push('/pro-pass') },
           { key: 'import', icon: 'download-outline', label: 'Import script', hint: '.fdx or .keyscript', onPress: () => router.push('/import-pick') },
           { key: 'trash', icon: 'trash-outline', label: 'Trash', onPress: () => router.push('/trash') },
           { key: 'about', icon: 'information-circle-outline', label: 'About', onPress: () => router.push('/about') },

@@ -14,7 +14,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
-import { createProp, getProp, updateProp } from '../db/props';
+import { createProp, getProp, getProps, updateProp } from '../db/props';
+import { hasActiveProPass } from '../services/proPassStorage';
 import {
   PROP_STATUSES,
   PROP_STATUS_LABELS,
@@ -37,6 +38,7 @@ export default function PropFormScreen() {
   const [status, setStatus] = useState(normalizePropStatus());
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
@@ -51,14 +53,26 @@ export default function PropFormScreen() {
         setNote(prop.note);
         setStatus(normalizePropStatus(prop.status));
       })
-      .catch(() => {})
+      .catch(() => {
+        if (cancelled) return;
+        Alert.alert('Could not load prop', 'Please try again.', [
+          { text: 'Cancel', style: 'cancel', onPress: () => router.back() },
+          {
+            text: 'Retry',
+            onPress: () => {
+              setLoading(true);
+              setReloadKey((k) => k + 1);
+            },
+          },
+        ]);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [db, id, editing]);
+  }, [db, id, editing, reloadKey]);
 
   const canSave = name.trim().length > 0 && !saving && !loading;
 
@@ -70,6 +84,11 @@ export default function PropFormScreen() {
       if (editing) {
         await updateProp(db, id, fields);
       } else {
+        if (!(await hasActiveProPass()) && (await getProps(db, scriptId)).length > 0) {
+          setSaving(false);
+          router.push('/pro-pass');
+          return;
+        }
         await createProp(db, scriptId, fields);
       }
       router.back();
@@ -197,7 +216,7 @@ const makeStyles = (c) => ({
     color: c.ink,
   },
   multiline: {
-    minHeight: 88,
+    minHeight: 48,
     textAlignVertical: 'top',
   },
   segmentRow: {
