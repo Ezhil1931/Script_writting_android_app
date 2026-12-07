@@ -21,6 +21,7 @@ export function ConfirmDialog({
 }) {
   const { colors } = useTheme();
   const pro = tone === 'pro';
+  const success = tone === 'success';
   const styles = useStyles();
   const [fade] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0.92));
@@ -55,22 +56,22 @@ export function ConfirmDialog({
       <Animated.View style={[styles.backdrop, { opacity: fade }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
-          <View style={[styles.iconWrap, pro && styles.iconWrapPro]}>
-            <Ionicons name={icon} size={26} color={pro ? colors.proGold : colors.danger} />
+          <View style={[styles.iconWrap, pro && styles.iconWrapPro, success && { backgroundColor: colors.successSoft }]}>
+            <Ionicons name={icon} size={26} color={success ? colors.success : pro ? colors.proGold : colors.danger} />
           </View>
           {title ? <Text style={styles.title}>{title}</Text> : null}
           {message ? <Text style={styles.message}>{message}</Text> : null}
 
           <View style={styles.actions}>
-            <Pressable
+            {cancelLabel ? <Pressable
               style={({ pressed }) => [styles.btn, styles.cancelBtn, pressed && styles.btnPressed]}
               onPress={onCancel}
               accessibilityRole="button"
             >
               <Text style={styles.cancelText}>{cancelLabel}</Text>
-            </Pressable>
+            </Pressable> : null}
             <Pressable
-              style={({ pressed }) => [styles.btn, pro ? styles.confirmBtnPro : styles.confirmBtn, pressed && styles.btnPressed]}
+              style={({ pressed }) => [styles.btn, pro ? styles.confirmBtnPro : styles.confirmBtn, success && { backgroundColor: colors.success }, pressed && styles.btnPressed]}
               onPress={onConfirm}
               disabled={confirmBusy}
               accessibilityRole="button"

@@ -5,6 +5,7 @@ import { ProPassAdPopup } from './ProPassAdPopup';
 import { ProPassUnlockedModal } from './ProPassUnlockedModal';
 import { useProPassActive } from '../hooks/useProPassActive';
 import { useRewardedProPass } from '../hooks/useRewardedProPass';
+import { ACTIVATE_PASS_LABEL } from '../utils/proPassLabels';
 import { useTheme } from '../theme/ThemeProvider';
 
 export function ProPassAddButton({ label, onAdd, disabled, free = false, style, textStyle }) {
@@ -27,7 +28,7 @@ export function ProPassAddButton({ label, onAdd, disabled, free = false, style, 
       ? label
       : flow.busy
         ? 'Loading video…'
-        : 'Activate Pro Pass to Add';
+        : ACTIVATE_PASS_LABEL;
 
   return (
     <>
@@ -36,7 +37,7 @@ export function ProPassAddButton({ label, onAdd, disabled, free = false, style, 
         onPress={() => (allowed ? onAdd() : unlock())}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {locked ? <Ionicons name="diamond-outline" size={16} color={colors.proGold} accessible={false} /> : null}
-          <Text style={[textStyle, locked && { color: colors.proGold }]}>{buttonText}</Text>
+          <Text style={[textStyle, locked && { color: colors.proGold, flexShrink: 1, textAlign: 'center' }]}>{buttonText}</Text>
         </View>
       </Pressable>
       <ProPassAdPopup

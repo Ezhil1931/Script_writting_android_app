@@ -23,6 +23,7 @@ import { ProPassAdPopup } from './ProPassAdPopup';
 import { ProPassUnlockedModal } from './ProPassUnlockedModal';
 import { useProPassActive } from '../hooks/useProPassActive';
 import { useRewardedProPass } from '../hooks/useRewardedProPass';
+import { ACTIVATE_PASS_LABEL } from '../utils/proPassLabels';
 
 
 import { getLocations, createLocation } from '../db/locations';
@@ -443,7 +444,7 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, noun, pro
             ) : (
               <Pressable style={styles.popupUnlockBtn} onPress={unlockPass} disabled={flow.busy} accessibilityRole="button" accessibilityHint="Activates Pro Pass">
                 <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
-                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : 'Activate Pro Pass to Add'}</Text>
+                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : ACTIVATE_PASS_LABEL}</Text>
               </Pressable>
             )}
 
@@ -643,7 +644,7 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, proActive, o
             ) : (
               <Pressable style={styles.popupUnlockBtn} onPress={unlockPass} disabled={flow.busy} accessibilityRole="button" accessibilityHint="Activates Pro Pass">
                 <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
-                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : 'Activate Pro Pass to Add'}</Text>
+                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : ACTIVATE_PASS_LABEL}</Text>
               </Pressable>
             )}
 
@@ -993,7 +994,7 @@ function useStyles() {
       backgroundColor: c.proTint,
       paddingVertical: 11,
     },
-    popupUnlockText: { fontSize: 14, fontWeight: '700', color: c.proGold },
+    popupUnlockText: { fontSize: 14, fontWeight: '700', color: c.proGold, flexShrink: 1, textAlign: 'center' },
     popupDoneBtn: {
       marginTop: spacing.md,
       width: '100%',

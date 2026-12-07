@@ -161,9 +161,9 @@ export default function AboutScreen() {
               <Text style={styles.infoLabel}>Advertising</Text>
               <Text style={styles.infoValue}>
                 Key Scripts contains ads from Google AdMob: an ad card in the Home script list, marked
-                &quot;Ad&quot;, and a short video ad you can choose to watch before you export a file - it is
-                optional, and you can always export for free. Your scripts are never shared with
-                advertisers.
+                &quot;Ad&quot;, and optional video ads. Watch a video to activate or extend Pro Pass by 8 hours.
+                Standard exports are free. FDX and Keyscript exports require an active Pro Pass.
+                Your scripts are never shared with advertisers.
               </Text>
 
               <Pressable

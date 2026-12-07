@@ -2,14 +2,14 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { CLOCK_TOLERANCE_MS, MAX_ADS_PER_CYCLE, MAX_PASS_MS, REWARD_MS, remainingSeconds } from '../utils/passTime';
 
-// Temporary: in development (and explicit test builds) rewards are simulated.
-export const SIMULATE_REWARD = __DEV__ || process.env.EXPO_PUBLIC_USE_TEST_ADS === '1';
+// Isolate test pass storage and enable the reset button in test builds.
+export const IS_TEST_PASS_BUILD = __DEV__ || process.env.EXPO_PUBLIC_USE_TEST_ADS === '1';
 
 // expo-secure-store keeps this value encrypted with the device's hardware key
 // (Android Keystore / iOS Keychain) and excludes it from Android Auto Backup,
 // so editing the file on disk or copying it to another device fails to decrypt.
-const stateKey = SIMULATE_REWARD ? 'keyScripts.proPass.testState' : 'keyScripts.proPass.state';
-const legacyExpiryKey = SIMULATE_REWARD ? 'keyScripts.proPass.testExpiresAt' : 'keyScripts.proPass.expiresAt';
+const stateKey = IS_TEST_PASS_BUILD ? 'keyScripts.proPass.testState' : 'keyScripts.proPass.state';
+const legacyExpiryKey = IS_TEST_PASS_BUILD ? 'keyScripts.proPass.testExpiresAt' : 'keyScripts.proPass.expiresAt';
 
 // Client-side app secret: tamper-resistant when signed, but not unbreakable in a
 // reverse-engineered app. It prevents casual file edits from being trusted.

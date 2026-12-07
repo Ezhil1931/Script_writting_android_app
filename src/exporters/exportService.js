@@ -147,8 +147,7 @@ function verifyFile(file) {
 }
 
 // --- Android Storage Access Framework (SAF) destination --------------------
-// Every export format funnels through this single helper, so there is only one
-// folder-picker implementation in the app.
+// Non-PDF saves use the folder picker. PDFs use the document picker below.
 
 // Ask the user for a destination folder via the native Android picker.
 // Returns the selected `content://` directory URI, or `null` when the user
@@ -273,10 +272,25 @@ async function shareFile(file, format) {
 // How long the export waits for the share sheet before it counts as delivered.
 const SHARE_SETTLE_MS = 1500;
 
-// Deliver a generated cache file to the user's chosen destination. On Android
-// mode 'save' opens a folder picker via SAF; mode 'share' and every other
-// platform open the native share sheet. Returns the filename, or `null` when
-// the user dismisses the Android folder picker (a clean cancel).
+// ACTION_CREATE_DOCUMENT gives write access to just the chosen file. The
+// picker streams the cached PDF to that URI natively, without a JS base64 copy.
+async function saveAndroidPdf(file, filename) {
+  const { saveDocuments, isErrorWithCode, errorCodes } = await import('@react-native-documents/picker');
+  try {
+    const [saved] = await saveDocuments({
+      sourceUris: [file.uri],
+      fileName: filename,
+      mimeType: MIME.pdf,
+    });
+    if (saved?.error || !saved?.uri) throw new Error(saved?.error || 'PDF could not be saved.');
+    return saved.name || filename;
+  } catch (error) {
+    if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
+    throw error;
+  }
+}
+
+// Returns the filename, or null when the Android save picker is dismissed.
 async function deliverFile(file, filename, format, mimeType, mode) {
   if (mode === 'share') {
     await shareFile(file, format);
@@ -284,6 +298,7 @@ async function deliverFile(file, filename, format, mimeType, mode) {
   }
 
   if (Platform.OS === 'android') {
+    if (format === EXPORT_FORMATS.PDF) return saveAndroidPdf(file, filename);
     const directoryUri = await pickSafDirectory();
     if (!directoryUri) return null;
     await saveToSafDirectory(directoryUri, file, filename, mimeType);

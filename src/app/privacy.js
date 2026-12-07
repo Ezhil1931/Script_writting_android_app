@@ -5,7 +5,7 @@ const SECTIONS = [
     heading: 'Summary',
     paragraphs: [
       'Key Scripts is an offline screenplay writing application. Your scripts, scenes, locations, props and notes stay on your own device — the developer never receives them.',
-      'Key Scripts is supported by advertising. The app includes the Google Mobile Ads SDK (Google AdMob), which shows two kinds of ads: an ad card in the Home script list, marked "Ad", and an optional short video ad you can choose to watch before an export. That SDK collects a limited amount of device information so Google can serve and measure ads. This policy explains exactly what is collected, what is not, and how to control it.',
+      'Google AdMob shows ad cards marked "Ad" in the Home script list. You can also choose to watch a video ad online to activate or extend Pro Pass. Exporting a file does not play a video ad. The Google Mobile Ads SDK collects limited device information to serve and measure ads, as described below.',
       'This is a privacy policy for Key Scripts, published by the developer (Ezhil, indie craft). Privacy questions: indie.craft.app@gmail.com.',
     ],
   },
@@ -104,7 +104,8 @@ const SECTIONS = [
   {
     heading: 'Data Retention and Deletion',
     bullets: [
-      'App content: kept on your device only. Deleting a script, emptying the Trash, clearing the app’s storage, or uninstalling the app permanently deletes it. It cannot be recovered by the developer.',
+      'Deleting a script moves it to Trash. You can restore it for 10 days unless you permanently delete it or empty Trash sooner. Scripts left in Trash are eligible for automatic deletion after 10 days.',
+      'Clearing the app’s storage or uninstalling the app permanently removes scripts stored in the app, including Trash. Copies you exported outside the app remain in the destination you chose.',
       'Advertising data: retained by Google according to the Google Privacy Policy and the AdMob policies linked above.',
       'Because the developer never receives your scripts or your personal information, there is no personal data held on the developer’s servers to export or delete. Uninstalling the app removes all locally stored data from your device.',
       'You can also reset or delete your advertising ID at any time from your device settings, which severs the link between previously served ads and your device.',
@@ -142,7 +143,7 @@ export default function PrivacyScreen() {
   return (
     <LegalScreen
       title="Privacy Policy"
-      updated="Last updated: October 2026"
+      updated="Last updated: December 2026"
       intro="Your privacy matters. Key Scripts keeps your writing completely private on your device. This policy explains, in plain language, what the app stores, what the advertising SDK collects, and how to control it."
       sections={SECTIONS}
     />

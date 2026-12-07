@@ -15,6 +15,7 @@ import {
   Animated,
   AppState,
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -32,6 +33,7 @@ import {
 } from 'react-native-keyboard-controller';
 import { AppHeader } from '../../components/AppHeader';
 import { CharactersSection } from '../../components/CharactersSection';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EditorSearchBar } from '../../components/EditorSearchBar';
 import { EditorSkeleton } from '../../components/EditorSkeleton';
 import { ElementToolbar } from '../../components/ElementToolbar';
@@ -217,6 +219,7 @@ export default function EditorScreen() {
   const [scenePos, setScenePos] = useState(-1);
   const [saveStatus] = useState(createSaveStatus);
   const [exporting, setExporting] = useState(null);
+  const [savedFilename, setSavedFilename] = useState(null);
   const [exportVisible, setExportVisible] = useState(false);
   const [filenameVisible, setFilenameVisible] = useState(false);
   // True while a Scene Breakdown popup (Location / Props / Notes) is open. Those
@@ -1530,7 +1533,10 @@ export default function EditorScreen() {
         format === EXPORT_FORMATS.PROJECT
           ? await exportProject(db, scriptId, snapshot, customName, mode)
           : await exportScript(script, snapshot, format, customName, mode, options);
-      if (savedName === null) return;
+      // Other platforms deliver via a share sheet even when Save was tapped.
+      if (savedName && mode === 'save' && Platform.OS === 'android') {
+        setSavedFilename(savedName);
+      }
     } catch (e) {
       console.warn('export error', e);
       Alert.alert('Export failed', e?.message || 'Something went wrong while exporting.');
@@ -2048,6 +2054,20 @@ export default function EditorScreen() {
           );
         }}
       />
+
+      {savedFilename ? (
+        <ConfirmDialog
+          visible
+          tone="success"
+          icon="checkmark-circle-outline"
+          title="File saved"
+          message={savedFilename}
+          confirmLabel="OK"
+          cancelLabel={null}
+          onConfirm={() => setSavedFilename(null)}
+          onCancel={() => setSavedFilename(null)}
+        />
+      ) : null}
 
       {exporting ? (
         <View style={styles.exportOverlay} pointerEvents="none">

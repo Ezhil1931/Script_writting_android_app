@@ -7,7 +7,6 @@ import {
   waitForRewardedAd,
 } from '../services/adMobService';
 import {
-  SIMULATE_REWARD,
   grantRewardedPass,
   readPassState,
   savePassState,
@@ -50,7 +49,7 @@ export function useRewardedProPass() {
 
   // Keep an ad warm so the common case plays instantly.
   useEffect(() => {
-    if (!SIMULATE_REWARD) preloadRewardedAd();
+    preloadRewardedAd();
   }, []);
 
   const grant = useCallback(async () => {
@@ -75,27 +74,18 @@ export function useRewardedProPass() {
     pending.current = true;
     setBusy(true);
     try {
-      if (!SIMULATE_REWARD) {
-        if (!(await isOnline())) {
-          if (mounted.current) setPopup('offline');
-          return false;
-        }
-        let ready = isRewardedAdReady();
-        if (!ready) {
-          preloadRewardedAd();
-          ready = await waitForRewardedAd(LOAD_TIMEOUT_MS);
-        }
-        if (!ready) {
-          if (mounted.current) setPopup('noAd');
-          return false;
-        }
-        const shown = await showRewardedAd();
-        // Early close: no pass, no card, no error. Presentation failure is
-        // treated like a no-fill.
-        if (!shown?.earned) {
-          if (!shown?.shown && mounted.current) setPopup('noAd');
-          return false;
-        }
+      if (!(await isOnline())) {
+        if (mounted.current) setPopup('offline');
+        return false;
+      }
+      if (!isRewardedAdReady() && !(await waitForRewardedAd(LOAD_TIMEOUT_MS))) {
+        if (mounted.current) setPopup('noAd');
+        return false;
+      }
+      const result = await showRewardedAd();
+      if (!result.shown || !result.earned) {
+        if (!result.shown && mounted.current) setPopup('noAd');
+        return false;
       }
       return await grant();
     } catch {

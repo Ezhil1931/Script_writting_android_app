@@ -97,18 +97,15 @@ function App() {
 
   return (
     <>
-      {/* ONE status bar controller: React Native's StatusBar. It makes the bar
-          translucent (the app draws under it; screens pad themselves with the
-          safe area), paints it with the theme background, and sets the icon
-          colour. Expo's StatusBar cannot set translucency or a background
-          colour, and without them the bar turned black on devices that do not
-          draw edge to edge; running both made them overwrite each other's icon
-          colour. (On edge-to-edge devices the bar is transparent anyway and
-          the translucent / colour props are simply ignored.) */}
+      {/* ONE status bar controller: React Native's StatusBar. This build is not
+          edge to edge (react-native-edge-to-edge is not installed), so the bar is
+          an opaque native bar: it must be painted with the theme background and
+          given a contrasting icon colour, or it defaults to black-on-black. On
+          edge-to-edge devices the background is transparent and this colour is
+          simply ignored, while the icons still follow the theme. */}
       <NativeStatusBar
         backgroundColor={colors.background}
         barStyle={barStyle}
-        translucent
         animated
       />
       <View style={{ flex: 1, backgroundColor: colors.background }}>

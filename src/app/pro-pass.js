@@ -8,9 +8,10 @@ import { IncludedProFeatures } from '../components/IncludedProFeatures';
 import { ProPassAdPopup } from '../components/ProPassAdPopup';
 import { ProPassUnlockedModal } from '../components/ProPassUnlockedModal';
 import { useRewardedProPass } from '../hooks/useRewardedProPass';
+import { ACTIVATE_PASS_LABEL, EXTEND_PASS_LABEL } from '../utils/proPassLabels';
 import { preloadRewardedAd } from '../services/adMobService';
 import {
-  SIMULATE_REWARD,
+  IS_TEST_PASS_BUILD,
   emptyState,
   readPassState,
   savePassState,
@@ -28,8 +29,6 @@ import {
   remainingSeconds,
 } from '../utils/passTime';
 
-const HELPER = 'Optional rewarded video ad • 8 hours per ad • Max 24 hours';
-
 export default function ProPassScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -38,7 +37,7 @@ export default function ProPassScreen() {
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
-  const [helper, setHelper] = useState(HELPER);
+  const [helper, setHelper] = useState('');
   const [rollback, setRollback] = useState(false);
   const pending = useRef(false);
   const mounted = useRef(false);
@@ -106,7 +105,7 @@ export default function ProPassScreen() {
   }, [adReady, busy, rollback, loaded, state.adsWatchedCount, active]);
 
   async function resetTestPass() {
-    if (!SIMULATE_REWARD || !active || pending.current) return;
+    if (!IS_TEST_PASS_BUILD || !active || pending.current) return;
     pending.current = true;
     setBusy(true);
     try {
@@ -115,7 +114,6 @@ export default function ProPassScreen() {
         setState(emptyState());
         setRollback(false);
         setNow(Date.now());
-        setHelper(HELPER);
       }
     } catch {
       if (mounted.current) setHelper('Could not reset your test pass. Please try again.');
@@ -130,7 +128,6 @@ export default function ProPassScreen() {
     const granted = await flow.run();
     if (!granted || !mounted.current) return;
     await refresh();
-    if (mounted.current) setHelper(HELPER);
   }
 
   const buttonLabel = flow.busy
@@ -142,8 +139,8 @@ export default function ProPassScreen() {
         : cooldown
           ? `Next boost in ${formatPassShort(cooldownMs)}`
           : active
-            ? 'Extend Pro Pass by 8 Hours'
-            : 'Activate Pro Pass for 8 Hours';
+            ? EXTEND_PASS_LABEL
+            : ACTIVATE_PASS_LABEL;
 
   return (
     <SafeAreaView style={styles.page}>
@@ -154,7 +151,7 @@ export default function ProPassScreen() {
             <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
             <Text accessibilityRole="header" style={styles.status}>{active ? 'Pro Pass Active' : 'Pro Pass Inactive'}</Text>
           </View>
-          {SIMULATE_REWARD && (
+          {IS_TEST_PASS_BUILD && (
             <Pressable accessibilityRole="button" accessibilityLabel="Reset test Pro Pass" disabled={!active || busy}
               accessibilityState={{ disabled: !active || busy }} onPress={resetTestPass} style={styles.testReset}>
               <Ionicons name="refresh-outline" size={17} color={active && !busy ? colors.proGold : colors.inkFaint} />
@@ -183,9 +180,11 @@ export default function ProPassScreen() {
           onPress={watchAd} style={({ pressed }) => [styles.button, !disabled && styles.buttonActive, disabled && styles.disabled, pressed && styles.pressed]}>
           <Text style={[styles.buttonText, !disabled && styles.buttonTextActive, disabled && styles.disabledText]}>{buttonLabel}</Text>
         </Pressable>
-        <Text accessibilityLiveRegion="polite" style={styles.helper}>
-          {rollback ? 'Device clock moved back. Correct the time to use Pro Pass.' : helper}
-        </Text>
+        {rollback || helper ? (
+          <Text accessibilityLiveRegion="polite" style={styles.helper}>
+            {rollback ? 'Device clock moved back. Correct the time to use Pro Pass.' : helper}
+          </Text>
+        ) : null}
       </View>
       <ProPassAdPopup
         visible={flow.popup === 'offline'}
@@ -196,7 +195,7 @@ export default function ProPassScreen() {
         visible={flow.popup === 'noAd'}
         variant="noAd"
         onClose={flow.closePopup}
-        onRetry={flow.retry}
+        onRetry={() => { flow.closePopup(); return watchAd(); }}
       />
       {flow.reward ? (
         <ProPassUnlockedModal

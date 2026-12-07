@@ -10,7 +10,7 @@ const SECTIONS = [
   {
     heading: 'About the App',
     paragraphs: [
-      'Key Scripts is an offline, on-device application for writing and exporting screenplays. All features work locally on your device and do not require an internet connection.',
+      'You can write scripts and use standard exports offline. Activating or extending Pro Pass requires an internet connection to watch a rewarded video ad.',
     ],
   },
   {
@@ -22,7 +22,7 @@ const SECTIONS = [
   {
     heading: 'Advertising',
     paragraphs: [
-      'Key Scripts is supported by advertising. Google AdMob provides a short video ad that you can watch before exporting a file. The ad is optional — if no ad is available, or if you choose not to watch one, you can still export your work.',
+      'Watching a Google AdMob video ad is optional. Earning the reward activates Pro Pass for 8 hours or extends an active pass by 8 hours, up to 24 hours total. Standard exports are free; FDX and Keyscript exports require an active pass. Exporting a file does not play an ad.',
       'Advertising is delivered by Google and is governed by Google’s own privacy and advertising policies, which are described in the Privacy Policy.',
       'The developer does not sell your personal information. Your scripts and notes are never shared with advertisers and are never used for advertising or targeting.',
     ],
@@ -30,10 +30,10 @@ const SECTIONS = [
   {
     heading: 'Data Storage, Backups and Permanent Loss',
     callout:
-      'Important: if you uninstall the app, clear its data or cache, or lose, damage or replace your device, all of your scripts and data will be PERMANENTLY DELETED and CANNOT be recovered by the developer.',
+      'Uninstalling the app or clearing its storage permanently removes the scripts stored in the app. The developer cannot recover them.',
     bullets: [
       'All scripts and related data are stored only on your device, inside the app\u2019s private local storage.',
-      'Deleting the app, clearing its data or cache, resetting the device, or losing, damaging or replacing the device permanently deletes your scripts and data.',
+      'If your device is lost, damaged, reset or replaced, you may lose access to scripts you have not backed up.',
       'The developer has no way to recover, restore or retrieve any deleted, lost or corrupted work.',
       'The developer holds no liability or responsibility for any lost, deleted or corrupted scripts or other work, for any reason.',
       'You are 100% responsible for backing up or exporting your scripts outside the app. Please export or back up your work regularly to a safe place that you control.',
@@ -69,7 +69,7 @@ export default function TermsScreen() {
   return (
     <LegalScreen
       title="Terms & Conditions"
-      updated="Last updated: October 2026"
+      updated="Last updated: December 2026"
       intro="Please read these terms carefully before using Key Scripts. They explain your rights and responsibilities, and in particular the importance of backing up your work."
       sections={SECTIONS}
     />
