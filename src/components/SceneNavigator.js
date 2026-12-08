@@ -47,6 +47,13 @@ const ROW_BAND = 10;
 const ROW_BUFFER = 25;
 const AUTOSCROLL_SPEED = 9;
 
+// Per-script cache of the last list this screen built, kept for the whole app
+// session. Reopening a script paints its previous scene list instantly while
+// the full script is re-read in the background, instead of showing the shimmer
+// and re-parsing a large script before anything appears.
+const sceneCache = new Map();
+
+
 // ---------------------------------------------------------------------------
 // Screenplay helpers
 // ---------------------------------------------------------------------------
@@ -155,16 +162,21 @@ function SceneList({ scriptId }) {
   // This screen runs its own focus reload below, so the hook does not reload
   // too (the script used to be read and parsed twice on every open).
   const { script, loading, reload } = useScript(scriptId, { reloadOnFocus: false });
-  // Only the first read shows the shimmer; later reloads keep the list.
-  const firstLoad = loading && !script;
+  // Seed from the cache so a reopening paints the previous list at once; the
+  // fresh read below replaces it when it arrives.
+  const [cachedScript] = useState(() => sceneCache.get(scriptId) ?? null);
+  const viewScript = script ?? cachedScript;
+  // Only a genuine first-ever open (no cache and nothing read yet) shows the
+  // shimmer; later opens keep the cached list on screen.
+  const firstLoad = loading && !viewScript;
   // Film/TV/AV/Stage break down by Scene Heading; Audio Drama by Section.
-  const profile = getScriptFormat(script?.format ?? 'film');
+  const profile = getScriptFormat(viewScript?.format ?? 'film');
   const headingKey = profile.headingKey;
   const noun = profile.panel.headingLabel;
   const nounLower = noun.toLowerCase();
   // Number badges wear the script format's colour. Memoised so the memoised
   // rows below are not re-rendered by a new (but equal) badge object.
-  const badgeLook = formatLook(colors, script?.format ?? 'film');
+  const badgeLook = formatLook(colors, viewScript?.format ?? 'film');
   const badgeBg = badgeLook.bg;
   const badgeFg = badgeLook.fg;
   const badge = useMemo(() => ({ bg: badgeBg, fg: badgeFg }), [badgeBg, badgeFg]);
@@ -172,11 +184,18 @@ function SceneList({ scriptId }) {
   const [optimisticBlocks, setOptimisticBlocks] = useState(null);
 
   const blocks = useMemo(() => {
-    // Already parsed for its format when the script was read.
-    const loaded = script ? script.content : [];
+    // Already parsed for its format when the script was read (or from the cache).
+    const loaded = viewScript ? viewScript.content : [];
     if (optimisticBlocks && !sameBlockOrder(loaded, optimisticBlocks)) return optimisticBlocks;
     return loaded;
-  }, [script, optimisticBlocks]);
+  }, [viewScript, optimisticBlocks]);
+
+  // Keep the cache in step with what is on screen, including an optimistic
+  // reorder, so the next open shows exactly the list it last showed.
+  useEffect(() => {
+    if (!viewScript) return;
+    sceneCache.set(scriptId, { ...viewScript, content: blocks });
+  }, [viewScript, blocks, scriptId]);
 
   const scenes = useMemo(
     () =>
@@ -194,11 +213,15 @@ function SceneList({ scriptId }) {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      (async () => {
-        await reload();
-        if (!cancelled) setOptimisticBlocks(null);
-      })();
-      return () => { cancelled = true; };
+      // Deferred so the cached list (or the shimmer on a first-ever open) is
+      // painted and the slide-in finishes before the full script is re-read and
+      // re-parsed on the JS thread.
+      const timer = setTimeout(() => {
+        reload().then(() => {
+          if (!cancelled) setOptimisticBlocks(null);
+        });
+      }, 80);
+      return () => { cancelled = true; clearTimeout(timer); };
     }, [reload])
   );
 
@@ -304,7 +327,7 @@ function SceneList({ scriptId }) {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <AppHeader
         title={`${noun} Breakdown`}
-        subtitle={script?.title || (loading ? 'Loading…' : 'Untitled')}
+        subtitle={viewScript?.title || (loading ? 'Loading…' : 'Untitled')}
         onBack={() => router.back()}
         right={
           <Pressable

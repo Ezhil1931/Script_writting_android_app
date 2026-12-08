@@ -18,12 +18,10 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { PropStatusPill } from './PropStatusPill';
-import { ProPassAdPopup } from './ProPassAdPopup';
-import { ProPassUnlockedModal } from './ProPassUnlockedModal';
 import { useProPassActive } from '../hooks/useProPassActive';
-import { useRewardedProPass } from '../hooks/useRewardedProPass';
-import { ACTIVATE_PASS_LABEL } from '../utils/proPassLabels';
+import { ACTIVATE_TO_ADD_LABEL } from '../utils/proPassLabels';
 
 
 import { getLocations, createLocation } from '../db/locations';
@@ -318,13 +316,11 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, noun, pro
   const [pendingId, setPendingId] = useState(null);
   const { height: screenHeight } = useWindowDimensions();
   const [backdropH, setBackdropH] = useState(0);
-  const flow = useRewardedProPass();
-  const [justUnlocked, setJustUnlocked] = useState(false);
   const free = locations.length === 0;
-  const canCreate = free || proActive === true || justUnlocked;
-  const unlockPass = async () => {
-    const granted = await flow.run();
-    if (granted) setJustUnlocked(true);
+  const canCreate = free || proActive === true;
+  const openProPass = () => {
+    onClose();
+    router.push('/pro-pass');
   };
 
   useEffect(() => {
@@ -442,9 +438,14 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, noun, pro
                 </Pressable>
               </View>
             ) : (
-              <Pressable style={styles.popupUnlockBtn} onPress={unlockPass} disabled={flow.busy} accessibilityRole="button" accessibilityHint="Activates Pro Pass">
+              <Pressable
+                style={({ pressed }) => [styles.popupUnlockBtn, pressed && styles.popupUnlockBtnPressed]}
+                onPress={openProPass}
+                accessibilityRole="button"
+                accessibilityHint="Opens Pro Pass"
+              >
                 <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
-                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : ACTIVATE_PASS_LABEL}</Text>
+                <Text style={styles.popupUnlockText}>{ACTIVATE_TO_ADD_LABEL}</Text>
               </Pressable>
             )}
 
@@ -454,24 +455,6 @@ function LocationPopup({ visible, locations, selectedId, scriptId, db, noun, pro
           </Animated.View>
         </KeyboardAvoidingView>
       </Animated.View>
-      <ProPassAdPopup
-        visible={flow.popup === 'offline'}
-        variant="offline"
-        onClose={flow.closePopup}
-      />
-      <ProPassAdPopup
-        visible={flow.popup === 'noAd'}
-        variant="noAd"
-        onClose={flow.closePopup}
-        onRetry={flow.retry}
-      />
-      {flow.reward ? (
-        <ProPassUnlockedModal
-          seconds={flow.reward.afterSeconds}
-          reward={flow.reward}
-          onClose={flow.closeReward}
-        />
-      ) : null}
     </Modal>
   );
 }
@@ -491,13 +474,11 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, proActive, o
   const [mounted, setMounted] = useState(false);
   const { height: screenHeight } = useWindowDimensions();
   const [backdropH, setBackdropH] = useState(0);
-  const flow = useRewardedProPass();
-  const [justUnlocked, setJustUnlocked] = useState(false);
   const free = allProps.length === 0;
-  const canCreate = free || proActive === true || justUnlocked;
-  const unlockPass = async () => {
-    const granted = await flow.run();
-    if (granted) setJustUnlocked(true);
+  const canCreate = free || proActive === true;
+  const openProPass = () => {
+    onClose();
+    router.push('/pro-pass');
   };
 
   useEffect(() => {
@@ -642,9 +623,14 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, proActive, o
                 </View>
               </>
             ) : (
-              <Pressable style={styles.popupUnlockBtn} onPress={unlockPass} disabled={flow.busy} accessibilityRole="button" accessibilityHint="Activates Pro Pass">
+              <Pressable
+                style={({ pressed }) => [styles.popupUnlockBtn, pressed && styles.popupUnlockBtnPressed]}
+                onPress={openProPass}
+                accessibilityRole="button"
+                accessibilityHint="Opens Pro Pass"
+              >
                 <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
-                <Text style={styles.popupUnlockText}>{flow.busy ? 'Loading video…' : ACTIVATE_PASS_LABEL}</Text>
+                <Text style={styles.popupUnlockText}>{ACTIVATE_TO_ADD_LABEL}</Text>
               </Pressable>
             )}
 
@@ -654,24 +640,6 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, proActive, o
           </Animated.View>
         </KeyboardAvoidingView>
       </Animated.View>
-      <ProPassAdPopup
-        visible={flow.popup === 'offline'}
-        variant="offline"
-        onClose={flow.closePopup}
-      />
-      <ProPassAdPopup
-        visible={flow.popup === 'noAd'}
-        variant="noAd"
-        onClose={flow.closePopup}
-        onRetry={flow.retry}
-      />
-      {flow.reward ? (
-        <ProPassUnlockedModal
-          seconds={flow.reward.afterSeconds}
-          reward={flow.reward}
-          onClose={flow.closeReward}
-        />
-      ) : null}
     </Modal>
   );
 }
@@ -995,6 +963,7 @@ function useStyles() {
       paddingVertical: 11,
     },
     popupUnlockText: { fontSize: 14, fontWeight: '700', color: c.proGold, flexShrink: 1, textAlign: 'center' },
+    popupUnlockBtnPressed: { opacity: 0.85 },
     popupDoneBtn: {
       marginTop: spacing.md,
       width: '100%',
