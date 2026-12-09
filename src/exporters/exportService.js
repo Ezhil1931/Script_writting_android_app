@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import { StorageAccessFramework } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -274,19 +274,52 @@ const SHARE_SETTLE_MS = 1500;
 
 // ACTION_CREATE_DOCUMENT gives write access to just the chosen file. The
 // picker streams the cached PDF to that URI natively, without a JS base64 copy.
+//
+// On Android `saveDocuments` is two native steps: open the save dialog, then
+// copy the file. Its promise only settles after the copy reports back, which on
+// some devices happens long after the file is already written — so "Exporting…"
+// (and the "File saved" popup) lingered even though the file was on disk. The
+// save dialog is a separate activity that backgrounds us, so once the app comes
+// back to the foreground we stop waiting after a short grace period and treat
+// the export as saved. A cancel rejects on return and is still reported as a
+// clean cancel.
+const PDF_RETURN_SETTLE_MS = 1200;
+const PDF_SAVED_ON_RETURN = { savedOnReturn: true };
+
 async function saveAndroidPdf(file, filename) {
   const { saveDocuments, isErrorWithCode, errorCodes } = await import('@react-native-documents/picker');
+
+  let release;
+  const returned = new Promise((resolve) => { release = resolve; });
+  let settleTimer = null;
+  let wentBackground = false;
+  const subscription = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') { wentBackground = true; return; }
+    if (wentBackground && !settleTimer) {
+      settleTimer = setTimeout(() => release(PDF_SAVED_ON_RETURN), PDF_RETURN_SETTLE_MS);
+    }
+  });
+
   try {
-    const [saved] = await saveDocuments({
+    const saving = saveDocuments({
       sourceUris: [file.uri],
       fileName: filename,
       mimeType: MIME.pdf,
     });
+    // If we release first, a late rejection (e.g. the copy failing) has nobody
+    // left to tell; don't surface it as an unhandled rejection.
+    saving.catch(() => {});
+    const result = await Promise.race([saving, returned]);
+    if (result === PDF_SAVED_ON_RETURN) return filename;
+    const [saved] = result;
     if (saved?.error || !saved?.uri) throw new Error(saved?.error || 'PDF could not be saved.');
     return saved.name || filename;
   } catch (error) {
     if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
     throw error;
+  } finally {
+    if (settleTimer) clearTimeout(settleTimer);
+    subscription.remove();
   }
 }
 

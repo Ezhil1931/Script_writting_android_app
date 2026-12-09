@@ -19,6 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { ProPassAddButton } from '../components/ProPassAddButton';
+import { useProPassActive } from '../hooks/useProPassActive';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { getLocations, deleteLocation } from '../db/locations';
@@ -37,6 +38,7 @@ export default function LocationsScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { script: scriptId } = useLocalSearchParams();
+  const passActive = useProPassActive();
   const [script, setScript] = useState(null);
   // Each item: { location, scenes: [{num, name, id}] }
   const [items, setItems] = useState([]);
@@ -139,7 +141,7 @@ export default function LocationsScreen() {
             <ActivityIndicator color={colors.accent} style={styles.loading} />
           ) : (
             <EmptyState
-              icon="📍"
+              ionIcon="location-outline"
               title={`No ${term}s in use`}
               message={`Open a scene from the Scene Navigator and choose its ${term} in Scene Details.`}
             />
@@ -236,8 +238,12 @@ export default function LocationsScreen() {
           cards scroll up to the bar and never slide behind the button. */}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <View style={styles.fabStack}>
-          {!loading && items.length === 0 ? (
-            <Text style={styles.freeHint}>First one free — more with Pro Pass</Text>
+          {!loading && passActive === false ? (
+            <Text style={styles.freeHint}>
+              {items.length === 0
+                ? 'First one free · More with Pro Pass'
+                : 'Pro Pass to add more'}
+            </Text>
           ) : null}
           <ProPassAddButton label={`+ Add ${label}`} style={styles.fab} textStyle={styles.fabText}
             free={items.length === 0} disabled={!script} onAdd={() => openForm()} />

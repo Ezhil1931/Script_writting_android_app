@@ -1,13 +1,19 @@
+import { Ionicons } from '@expo/vector-icons';
 import { View, Text } from 'react-native';
 import { spacing } from '../theme/colors';
-import { useThemedStyles } from '../theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
-export function EmptyState({ icon, title, message }) {
+export function EmptyState({ icon, ionIcon, title, message }) {
+  const { colors } = useTheme();
   const styles = useStyles();
   return (
     <View style={styles.wrap}>
       <View style={styles.iconWrap}>
-        <Text style={styles.icon}>{icon ?? '✎'}</Text>
+        {ionIcon ? (
+          <Ionicons name={ionIcon} size={26} color={colors.inkMuted} accessible={false} />
+        ) : (
+          <Text style={styles.icon}>{icon ?? '✎'}</Text>
+        )}
       </View>
       <Text style={styles.title}>{title}</Text>
       {message ? <Text style={styles.message}>{message}</Text> : null}

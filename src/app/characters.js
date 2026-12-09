@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { ProPassAddButton } from '../components/ProPassAddButton';
+import { useProPassActive } from '../hooks/useProPassActive';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { deleteCharacter, getCharacters } from '../db/characters';
@@ -22,6 +23,7 @@ export default function CharactersScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { script: scriptId } = useLocalSearchParams();
+  const passActive = useProPassActive();
   const [script, setScript] = useState(null);
   const [characters, setCharacters] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -87,7 +89,7 @@ export default function CharactersScreen() {
             <ActivityIndicator color={colors.accent} style={styles.loading} />
           ) : (
             <EmptyState
-              icon="🧑‍🎤"
+              ionIcon="people-outline"
               title={script ? `No characters in ${script.title}` : 'No characters yet'}
               message="Add character profiles to build your cast."
             />
@@ -153,8 +155,12 @@ export default function CharactersScreen() {
           cards scroll up to the bar and never slide behind the button. */}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <View style={styles.fabStack}>
-          {!loading && characters.length === 0 ? (
-            <Text style={styles.freeHint}>First one free — more with Pro Pass</Text>
+          {!loading && passActive === false ? (
+            <Text style={styles.freeHint}>
+              {characters.length === 0
+                ? 'First one free · More with Pro Pass'
+                : 'Pro Pass to add more'}
+            </Text>
           ) : null}
           <ProPassAddButton label="+ Add Character" style={styles.fab} textStyle={styles.fabText}
             free={characters.length === 0} disabled={!scriptId}

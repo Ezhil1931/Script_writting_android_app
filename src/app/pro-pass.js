@@ -22,7 +22,9 @@ import { FONT_BOLD } from '../theme/fonts';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import {
   MAX_ADS_PER_CYCLE,
+  MAX_PASS_MS,
   MAX_PASS_SECONDS,
+  REWARD_MS,
   cooldownRemainingMs,
   formatPassShort,
   formatPassTime,
@@ -44,6 +46,8 @@ export default function ProPassScreen() {
 
   const seconds = remainingSeconds(state.proExpiry, now);
   const clock = formatPassTime(seconds);
+  const rewardHours = Math.round(REWARD_MS / 3600000);
+  const maxHours = Math.round(MAX_PASS_MS / 3600000);
   const active = seconds > 0;
   const capped = active && state.adsWatchedCount >= MAX_ADS_PER_CYCLE;
   const cooldownMs = cooldownRemainingMs(state.lastAdWatchedAt, now);
@@ -180,6 +184,7 @@ export default function ProPassScreen() {
           onPress={watchAd} style={({ pressed }) => [styles.button, !disabled && styles.buttonActive, disabled && styles.disabled, pressed && styles.pressed]}>
           <Text style={[styles.buttonText, !disabled && styles.buttonTextActive, disabled && styles.disabledText]}>{buttonLabel}</Text>
         </Pressable>
+        <Text style={styles.buttonHint}>Each video activates Pro Pass for {rewardHours} hrs, stacking up to {maxHours} hrs</Text>
         {rollback || helper ? (
           <Text accessibilityLiveRegion="polite" style={styles.helper}>
             {rollback ? 'Device clock moved back. Correct the time to use Pro Pass.' : helper}
@@ -233,4 +238,5 @@ const makeStyles = c => ({
   disabledText: { color: c.inkMuted },
   pressed: { opacity: 0.85 },
   helper: { color: c.inkMuted, textAlign: 'center', marginTop: spacing.sm, fontSize: 10 },
+  buttonHint: { color: c.inkMuted, textAlign: 'center', marginTop: spacing.xs, fontSize: 11 },
 });
