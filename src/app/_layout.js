@@ -3,7 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
 import { Suspense, useEffect } from 'react';
-import { AppState, StatusBar as NativeStatusBar, View } from 'react-native';
+import { AppState, Image, StatusBar as NativeStatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -97,6 +97,14 @@ function App() {
 
   return (
     <>
+      <Image
+        source={require('../../assets/main_icon.png')}
+        style={styles.hiddenMenuLogo}
+        resizeMode="contain"
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
       {/* ONE status bar controller: React Native's StatusBar. This build is not
           edge to edge (react-native-edge-to-edge is not installed), so the bar is
           an opaque native bar: it must be painted with the theme background and
@@ -171,3 +179,14 @@ function Shell() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  hiddenMenuLogo: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 34,
+    height: 34,
+    opacity: 0,
+  },
+});

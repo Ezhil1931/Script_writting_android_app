@@ -11,7 +11,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createLocation, getLocation, getLocations, updateLocation } from '../db/locations';
@@ -102,7 +101,6 @@ export default function LocationFormScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <AppHeader title={`${editing ? 'Edit' : 'Add'} ${label}`} onBack={() => router.back()} />
-      <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={0}>
         <KeyboardScrollView
           style={styles.flex}
           contentContainerStyle={[styles.form, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
@@ -191,7 +189,6 @@ export default function LocationFormScreen() {
             </View>
           </View>
         </KeyboardScrollView>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -11,7 +11,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createProp, getProp, getProps, updateProp } from '../db/props';
@@ -101,7 +100,6 @@ export default function PropFormScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <AppHeader title={editing ? 'Edit Prop' : 'Add Prop'} onBack={() => router.back()} />
-      <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={0}>
         <KeyboardScrollView
           style={styles.flex}
           contentContainerStyle={[styles.form, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
@@ -172,7 +170,6 @@ export default function PropFormScreen() {
             </View>
           </View>
         </KeyboardScrollView>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

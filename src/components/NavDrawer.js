@@ -4,13 +4,19 @@ import {
   BackHandler,
   Image,
   Modal,
+  Platform,
   Pressable,
+  StatusBar,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  SafeAreaInsetsContext,
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
@@ -29,6 +35,7 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0);
   const { width } = useWindowDimensions();
   const drawerWidth = Math.min(DRAWER_MAX_WIDTH, Math.round(width * DRAWER_WIDTH_RATIO));
 
@@ -136,19 +143,28 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
     <Modal visible transparent animationType="none" onRequestClose={onRequestClose} statusBarTranslucent navigationBarTranslucent>
       {/* The dark overlay is this view's own background and the view itself fades,
           the same structure the popups use, so the page behind always dims. */}
-      <Animated.View style={[styles.container, { opacity }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onRequestClose} />
-        <Animated.View
-          style={[
-            styles.drawer,
-            {
-              width: drawerWidth,
-              paddingTop: insets.top + spacing.lg,
-              paddingBottom: insets.bottom + spacing.lg,
-              transform: [{ translateX }],
-            },
-          ]}
-        >
+      {/* Re-measure safe-area insets in the modal's own window: on Android the
+          root insets can read 0 inside a translucent Modal, which left the brand
+          lockup pressed against the status bar. Fall back to the root insets. */}
+      <SafeAreaProvider>
+        <SafeAreaInsetsContext.Consumer>
+          {(modalInsets) => {
+            const topPad = Math.max(modalInsets?.top ?? 0, topInset);
+            const bottomPad = Math.max(modalInsets?.bottom ?? 0, insets.bottom);
+            return (
+              <Animated.View style={[styles.container, { opacity }]}>
+                <Pressable style={StyleSheet.absoluteFill} onPress={onRequestClose} />
+                <Animated.View
+                  style={[
+                    styles.drawer,
+                    {
+                      width: drawerWidth,
+                      paddingTop: topPad + spacing.xl + spacing.sm,
+                      paddingBottom: bottomPad + spacing.lg,
+                      transform: [{ translateX }],
+                    },
+                  ]}
+                >
           <View style={styles.header}>
             <View style={styles.brand}>
               {brand ? (
@@ -220,7 +236,11 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
             </View>
           ) : null}
         </Animated.View>
-      </Animated.View>
+              </Animated.View>
+            );
+          }}
+        </SafeAreaInsetsContext.Consumer>
+      </SafeAreaProvider>
     </Modal>
   );
 }

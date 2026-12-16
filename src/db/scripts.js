@@ -15,6 +15,7 @@ function mapRow(row) {
     title: row.title,
     description: row.description,
     author: row.author,
+    notes: row.notes ?? '',
     format,
     content: parseBlocks(JSON.parse(row.content || '[]'), format),
     createdAt: row.createdAt,
@@ -86,12 +87,12 @@ async function withStats(db, rows) {
   });
 }
 
-export async function createScript(db, { title, description = '', author = '', format = 'film' }) {
+export async function createScript(db, { title, description = '', author = '', format = 'film', notes = '' }) {
   const now = Date.now();
   const id = toId();
   await db.runAsync(
-    `INSERT INTO scripts (id, title, description, author, content, createdAt, updatedAt, deletedAt, format)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+    `INSERT INTO scripts (id, title, description, author, content, createdAt, updatedAt, deletedAt, format, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
     id,
     title.trim() || 'Untitled',
     description,
@@ -99,7 +100,8 @@ export async function createScript(db, { title, description = '', author = '', f
     JSON.stringify([]),
     now,
     now,
-    normalizeScriptFormat(format)
+    normalizeScriptFormat(format),
+    notes ?? ''
   );
   return getScript(db, id);
 }
@@ -133,6 +135,17 @@ export async function updateScriptMeta(db, id, { title, description, author }) {
     title.trim() || 'Untitled',
     description,
     author,
+    now,
+    id
+  );
+  return now;
+}
+
+export async function updateScriptNotes(db, id, notes) {
+  const now = Date.now();
+  await db.runAsync(
+    `UPDATE scripts SET notes = ?, updatedAt = ? WHERE id = ?`,
+    notes ?? '',
     now,
     id
   );

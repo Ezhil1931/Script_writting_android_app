@@ -2015,6 +2015,7 @@ export default function EditorScreen() {
           ...(profile.panel.props
             ? [{ key: 'props', icon: 'cube-outline', label: 'Props', onPress: () => router.push(`/props?script=${scriptId}`) }]
             : []),
+          { key: 'notes', icon: 'document-text-outline', label: 'Script Notes', onPress: () => { flushSave(); router.push(`/script-notes?script=${scriptId}`); } },
           ...(hasScriptDetails(formatId)
             ? [{ key: 'details', icon: 'stats-chart-outline', label: 'Script Details', onPress: () => router.push(`/script-details?script=${scriptId}`) }]
             : []),

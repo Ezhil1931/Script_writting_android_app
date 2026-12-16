@@ -98,6 +98,7 @@ export function parseProject(xmlText) {
     title: textOf(child(scriptNode, 'Title')).trim(),
     author: textOf(child(scriptNode, 'Author')).trim(),
     description: textOf(child(scriptNode, 'Description')).trim(),
+    notes: textOf(child(scriptNode, 'Notes')).trim(),
   };
 
   const blocks = childrenNamed(child(scriptNode, 'Blocks'), 'Block')
@@ -170,6 +171,7 @@ export async function importProject(db, data) {
       description: data.meta.description,
       author: data.meta.author,
       format: data.format,
+      notes: data.meta.notes,
     });
 
     if (data.blocks.length) {

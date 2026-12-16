@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PropStatusPill } from './PropStatusPill';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { KeyboardScrollView } from './KeyboardScrollView';
@@ -53,6 +54,7 @@ export function SceneBreakdownSheet({
 }) {
   const { colors } = useTheme();
   const s = useSheetStyles();
+  const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const [mounted, setMounted] = useState(false);
   const [opacity] = useState(() => new Animated.Value(0));
@@ -219,7 +221,7 @@ export function SceneBreakdownSheet({
       </Animated.View>
 
       {/* Sheet */}
-      <Animated.View style={[s.sheet, { opacity, transform: [{ translateY }] }]}>
+      <Animated.View style={[s.sheet, { opacity, transform: [{ translateY }], paddingBottom: Math.max(insets.bottom, spacing.xl) }]}>
         {/* Handle bar */}
         <View style={s.handle} />
 
@@ -416,6 +418,7 @@ function PickerSheet({
 }) {
   const { colors } = useTheme();
   const p = usePickerStyles();
+  const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(false);
   const [opacity] = useState(() => new Animated.Value(0));
   const [translateY] = useState(() => new Animated.Value(320));
@@ -493,7 +496,7 @@ function PickerSheet({
       <Animated.View style={[p.backdrop, { opacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <Animated.View style={[p.sheet, { opacity, transform: [{ translateY }] }]}>
+      <Animated.View style={[p.sheet, { opacity, transform: [{ translateY }], paddingBottom: Math.max(insets.bottom, spacing.xl) }]}>
         <View style={p.header}>
           <Text style={p.title}>{isLoc ? 'Set Location' : 'Add Props'}</Text>
           <Pressable onPress={onClose} hitSlop={10} style={p.closeBtn}>

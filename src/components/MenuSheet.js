@@ -1,4 +1,5 @@
 import { Text, TouchableOpacity, Modal, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
@@ -9,12 +10,20 @@ import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 export function MenuSheet({ visible, title, options = [], onClose }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose}>
         <TouchableOpacity
           activeOpacity={1}
-          style={styles.sheet}
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + spacing.md, 32) }]}
           onPress={() => {}}
         >
           {title ? <Text style={styles.title}>{title}</Text> : null}

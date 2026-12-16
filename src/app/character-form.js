@@ -11,7 +11,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { AppHeader } from '../components/AppHeader';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createCharacter, getCharacter, getCharacters, updateCharacter } from '../db/characters';
@@ -103,11 +102,6 @@ export default function CharacterFormScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
       <AppHeader title={editing ? 'Edit Character' : 'New Character'} onBack={() => router.back()} />
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={styles.flex}
-        keyboardVerticalOffset={0}
-      >
         <KeyboardScrollView
           style={styles.flex}
           contentContainerStyle={[styles.form, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
@@ -210,7 +204,6 @@ export default function CharacterFormScreen() {
           </View>
         </View>
       </KeyboardScrollView>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

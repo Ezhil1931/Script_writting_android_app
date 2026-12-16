@@ -77,7 +77,7 @@ function ProductionCard({ colors }) {
       points={[
         'Locations and props for each scene',
         'Cast and characters kept together',
-        'Notes saved with every scene',
+        'Script notes kept in one place',
       ]}
     />
   );

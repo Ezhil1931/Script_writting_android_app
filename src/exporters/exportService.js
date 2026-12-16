@@ -1,5 +1,5 @@
-import { AppState, Platform } from 'react-native';
-import { File, Paths } from 'expo-file-system';
+import { Platform, TurboModuleRegistry } from 'react-native';
+import { Directory, File, Paths } from 'expo-file-system';
 import { StorageAccessFramework } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { sanitizeFilename } from '../utils/filename';
@@ -170,13 +170,13 @@ function safDisplayName(uri) {
 // Delete any file already sitting in the target folder under the same name so a
 // repeated export overwrites it instead of producing "name (1).ext" duplicates.
 // Best effort: if the folder cannot be listed we still try to create the file.
-async function removeConflictingSafFile(directoryUri, filename) {
+function removeConflictingSafFile(dir, filename) {
   try {
-    const children = await StorageAccessFramework.readDirectoryAsync(directoryUri);
-    for (const child of children) {
-      if (safDisplayName(child) !== filename) continue;
+    for (const entry of dir.list()) {
+      if (!(entry instanceof File)) continue;
+      if (safDisplayName(entry.uri) !== filename) continue;
       try {
-        await StorageAccessFramework.deleteAsync(child);
+        entry.delete();
       } catch (_e) {
         // Leave it alone; the create below will surface any real problem.
       }
@@ -212,24 +212,15 @@ function safCreateMimeType(filename, mimeType) {
   return ext === expected ? mimeType : 'application/octet-stream';
 }
 
-// Copy the generated cache file into the folder the user picked, so the export
-// really exists at the chosen location instead of only inside app cache.
-// Bytes are moved as base64, which is exact for both text and binary output
-// (PDF, DOCX) and preserves the filename and extension unchanged.
+// Copy the generated cache file into the folder the user picked, using
+// expo-file-system's Directory/File SAF API so all document providers
+// (including Downloads and cloud providers, not only externalstorage) work.
 async function saveToSafDirectory(directoryUri, file, filename, mimeType) {
-  await removeConflictingSafFile(directoryUri, filename);
-  const targetUri = await StorageAccessFramework.createFileAsync(
-    directoryUri,
-    filename,
-    safCreateMimeType(filename, mimeType)
-  );
-  const base64 = await StorageAccessFramework.readAsStringAsync(file.uri, {
-    encoding: 'base64',
-  });
-  await StorageAccessFramework.writeAsStringAsync(targetUri, base64, {
-    encoding: 'base64',
-  });
-  return targetUri;
+  const dir = new Directory(directoryUri);
+  removeConflictingSafFile(dir, filename);
+  const targetFile = dir.createFile(filename, safCreateMimeType(filename, mimeType));
+  targetFile.write(await file.bytes());
+  return targetFile.uri;
 }
 
 // Formats with a custom extension that no OS MIME/UTI registry knows about
@@ -272,54 +263,62 @@ async function shareFile(file, format) {
 // How long the export waits for the share sheet before it counts as delivered.
 const SHARE_SETTLE_MS = 1500;
 
-// ACTION_CREATE_DOCUMENT gives write access to just the chosen file. The
-// picker streams the cached PDF to that URI natively, without a JS base64 copy.
-//
-// On Android `saveDocuments` is two native steps: open the save dialog, then
-// copy the file. Its promise only settles after the copy reports back, which on
-// some devices happens long after the file is already written — so "Exporting…"
-// (and the "File saved" popup) lingered even though the file was on disk. The
-// save dialog is a separate activity that backgrounds us, so once the app comes
-// back to the foreground we stop waiting after a short grace period and treat
-// the export as saved. A cancel rejects on return and is still reported as a
-// clean cancel.
-const PDF_RETURN_SETTLE_MS = 1200;
-const PDF_SAVED_ON_RETURN = { savedOnReturn: true };
+// ACTION_CREATE_DOCUMENT gives write access to just the chosen file. We split
+// picking the destination URI (saveDocument) from writing the bytes:
+// @react-native-documents/picker's combined saveDocuments() runs a
+// post-write ContentResolver metadata query inside writeDocuments that on
+// some Android devices stalls long after the PDF bytes are already on disk.
+// Calling saveDocument first gives an immediate cancel/URI result, and
+// writing directly via expo-file-system resolves as soon as the output
+// stream closes—giving real confirmation without optimistic timers.
+async function writeUriBytes(targetUri, bytes, fallbackWrite) {
+  try {
+    new File(targetUri).write(bytes);
+  } catch (error) {
+    // Some SAF providers report isFile === false on a brand-new 0-byte
+    // document, causing File.write to call create() (unsupported on SAF).
+    if (String(error?.message || '').includes('SAF content://')) {
+      return fallbackWrite();
+    }
+    throw error;
+  }
+  return null;
+}
 
 async function saveAndroidPdf(file, filename) {
   const { saveDocuments, isErrorWithCode, errorCodes } = await import('@react-native-documents/picker');
-
-  let release;
-  const returned = new Promise((resolve) => { release = resolve; });
-  let settleTimer = null;
-  let wentBackground = false;
-  const subscription = AppState.addEventListener('change', (state) => {
-    if (state !== 'active') { wentBackground = true; return; }
-    if (wentBackground && !settleTimer) {
-      settleTimer = setTimeout(() => release(PDF_SAVED_ON_RETURN), PDF_RETURN_SETTLE_MS);
-    }
-  });
+  const nativePicker = TurboModuleRegistry.get('RNDocumentPicker');
 
   try {
-    const saving = saveDocuments({
+    if (!nativePicker?.saveDocument) {
+      const [saved] = await saveDocuments({
+        sourceUris: [file.uri],
+        fileName: filename,
+        mimeType: MIME.pdf,
+      });
+      if (saved?.error || !saved?.uri) throw new Error(saved?.error || 'PDF could not be saved.');
+      return saved.name || filename;
+    }
+
+    const picked = await nativePicker.saveDocument({
       sourceUris: [file.uri],
       fileName: filename,
       mimeType: MIME.pdf,
     });
-    // If we release first, a late rejection (e.g. the copy failing) has nobody
-    // left to tell; don't surface it as an unhandled rejection.
-    saving.catch(() => {});
-    const result = await Promise.race([saving, returned]);
-    if (result === PDF_SAVED_ON_RETURN) return filename;
-    const [saved] = result;
-    if (saved?.error || !saved?.uri) throw new Error(saved?.error || 'PDF could not be saved.');
-    return saved.name || filename;
+    const targetUri = picked?.uri;
+    if (!targetUri) throw new Error('PDF could not be saved.');
+
+    const bytes = await file.bytes();
+    const fallbackResult = await writeUriBytes(targetUri, bytes, async () => {
+      const [saved] = await nativePicker.writeDocuments({ uri: targetUri });
+      if (saved?.error || !saved?.uri) throw new Error(saved?.error || 'PDF could not be saved.');
+      return saved.name || filename;
+    });
+
+    return fallbackResult || filename;
   } catch (error) {
     if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
     throw error;
-  } finally {
-    if (settleTimer) clearTimeout(settleTimer);
-    subscription.remove();
   }
 }
 

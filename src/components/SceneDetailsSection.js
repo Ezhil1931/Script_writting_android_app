@@ -26,7 +26,7 @@ import { ACTIVATE_TO_ADD_LABEL } from '../utils/proPassLabels';
 
 import { getLocations, createLocation } from '../db/locations';
 import { getProps, createProp, setPropStatus } from '../db/props';
-import { getSceneMetadata, setSceneLocation, setSceneProps, setSceneNotes } from '../db/sceneMetadata';
+import { getSceneMetadata, setSceneLocation, setSceneProps } from '../db/sceneMetadata';
 import {
   PROP_STATUSES,
   PROP_STATUS_LABELS,
@@ -34,7 +34,7 @@ import {
   nextPropStatus,
 } from '../models/props';
 import { radius, spacing } from '../theme/colors';
-import { KeyboardAvoidingView, useKeyboardState, useWindowDimensions } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useWindowDimensions } from 'react-native-keyboard-controller';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import { getScriptFormat } from '../format/scriptFormats';
 
@@ -66,7 +66,6 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
   const [allProps, setAllProps] = useState([]);
   const [locationId, setLocationId] = useState(null);
   const [propIds, setPropIds] = useState([]);
-  const [notes, setNotes] = useState('');
   const [retryKey, setRetryKey] = useState(0);
   const mounted = useRef(true);
 
@@ -88,7 +87,6 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
       setAllProps(prps);
       setLocationId(meta.locationId);
       setPropIds(meta.propIds);
-      setNotes(meta.notes);
     } catch (_e) {
       Alert.alert('Could not load scene details', 'Please try again.', [
         { text: 'Cancel', style: 'cancel' },
@@ -107,13 +105,12 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
   // Popup state
   const [locationPopupVisible, setLocationPopupVisible] = useState(false);
   const [propsPopupVisible, setPropsPopupVisible] = useState(false);
-  const [notesPopupVisible, setNotesPopupVisible] = useState(false);
 
   // Let the editor know a popup owns the keyboard so it can keep the Script
   // Elements toolbar and the editing area still while these popups are open.
   useEffect(() => {
-    onPopupOpenChange?.(locationPopupVisible || propsPopupVisible || notesPopupVisible);
-  }, [locationPopupVisible, propsPopupVisible, notesPopupVisible, onPopupOpenChange]);
+    onPopupOpenChange?.(locationPopupVisible || propsPopupVisible);
+  }, [locationPopupVisible, propsPopupVisible, onPopupOpenChange]);
 
   const selectedLocation = locations.find((l) => l.id === locationId);
   const selectedProps = allProps.filter((p) => propIds.includes(p.id));
@@ -141,12 +138,6 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
       Alert.alert('Could not update prop status', 'Please try again.');
       loadData();
     }
-  };
-
-  const handleSaveNotes = async (text) => {
-    setNotes(text);
-    setNotesPopupVisible(false);
-    await setSceneNotes(db, sceneId, scriptId, text);
   };
 
   const handleCreatedLocation = async () => {
@@ -231,27 +222,6 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
           </View>
           ) : null}
 
-          {/* Notes row */}
-          <View style={[styles.row, (showLocation || showProps) && styles.rowBorder, styles.rowTop]}>
-            <View style={styles.rowLeft}>
-              <Ionicons name="document-text-outline" size={14} color={colors.inkMuted} />
-              <Text style={styles.rowLabel}>Notes</Text>
-            </View>
-            <Pressable
-              onPress={() => setNotesPopupVisible(true)}
-              style={({ pressed }) => [styles.rowValue, styles.rowValueMulti, pressed && styles.rowValuePressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Edit notes"
-            >
-              <Text
-                style={[styles.rowValueText, !notes && styles.rowValueEmpty]}
-              >
-                {notes || 'Add note…'}
-              </Text>
-              <Ionicons name="pencil" size={13} color={colors.inkFaint} style={styles.pencilTop} />
-            </Pressable>
-          </View>
-
         </View>
       </Reanimated.View>
 
@@ -286,14 +256,6 @@ export function SceneDetailsSection({ sceneId, scriptId, characters, formatId = 
         onClose={() => setPropsPopupVisible(false)}
       />
       ) : null}
-
-      {/* Notes popup */}
-      <NotesPopup
-        visible={notesPopupVisible}
-        initial={notes}
-        onSave={handleSaveNotes}
-        onClose={() => setNotesPopupVisible(false)}
-      />
     </View>
   );
 }
@@ -645,108 +607,6 @@ function PropsPopup({ visible, allProps, selectedIds, scriptId, db, proActive, o
 }
 
 // ---------------------------------------------------------------------------
-// Notes popup
-// ---------------------------------------------------------------------------
-
-function NotesPopup({ visible, initial, onSave, onClose }) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  const [fade] = useState(() => new Animated.Value(0));
-  const [scale] = useState(() => new Animated.Value(0.92));
-  const [text, setText] = useState('');
-  const [mounted, setMounted] = useState(false);
-  const { height: screenHeight } = useWindowDimensions();
-  const [backdropH, setBackdropH] = useState(0);
-  // A long note must not push the card past the top of the screen: the field
-  // stops growing at the space left above the keyboard (the card's own icon,
-  // title and buttons take roughly 300px) and scrolls inside instead.
-  const keyboardHeight = useKeyboardState((state) => state.height);
-  const notesMaxHeight = Math.max(90, Math.min(screenHeight * 0.5, screenHeight - keyboardHeight - 300));
-
-  useEffect(() => {
-    if (!visible) return;
-    const raf = requestAnimationFrame(() => {
-      setMounted(true);
-      setText(initial ?? '');
-      fade.setValue(0);
-      scale.setValue(0.92);
-      Animated.parallel([
-        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-        Animated.timing(scale, { toValue: 1, duration: 220, useNativeDriver: true }),
-      ]).start();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [visible, initial, fade, scale]);
-
-  useEffect(() => {
-    if (visible || !mounted) return;
-    Animated.parallel([
-      Animated.timing(fade, { toValue: 0, duration: 140, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 0.92, duration: 160, useNativeDriver: true }),
-    ]).start(({ finished }) => {
-      if (finished) setMounted(false);
-    });
-  }, [visible, mounted, fade, scale]);
-
-  return (
-    <Modal visible={visible || mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      {/* Full-screen scrim: a direct child of the Modal so it always fills the
-          screen. The keyboard only moves the card, never shrinks the scrim. */}
-      <Animated.View
-        style={[styles.popupBackdrop, { opacity: fade }]}
-        onLayout={(e) => setBackdropH(e.nativeEvent.layout.height)}
-      >
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        {/* Does NOT wrap the scrim: it sits inside it so only the card is
-            lifted, stopping just above the keyboard (same approach as the
-            Filename dialog) instead of being pushed to the top of the screen. */}
-        <KeyboardAvoidingView
-          behavior="position"
-          automaticOffset
-          keyboardVerticalOffset={backdropH > 0 ? screenHeight - backdropH + spacing.sm : 0}
-          pointerEvents="box-none"
-          style={styles.popupKeyboardArea}
-          contentContainerStyle={styles.popupKeyboardArea}
-        >
-          <Animated.View style={[styles.popupCard, { transform: [{ scale }] }]}>
-            <View style={styles.popupIconWrap}>
-              <Ionicons name="document-text-outline" size={24} color={colors.accent} />
-            </View>
-            <Text style={styles.popupTitle}>Scene Notes</Text>
-            <TextInput
-              style={[styles.notesInput, { maxHeight: notesMaxHeight }]}
-              value={text}
-              onChangeText={setText}
-              placeholder="Director notes, reminders, ideas…"
-              placeholderTextColor={colors.inkFaint}
-              multiline
-              scrollEnabled
-              textAlignVertical="top"
-              autoFocus
-            />
-            <View style={styles.popupActions}>
-              <Pressable
-                style={({ pressed }) => [styles.popupCancelBtn, pressed && styles.popupBtnPressed]}
-                onPress={onClose}
-                accessibilityRole="button"
-              >
-                <Text style={styles.popupCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.popupSaveBtn, pressed && styles.popupBtnPressed]}
-                onPress={() => onSave(text)}
-                accessibilityRole="button"
-              >
-                <Text style={styles.popupSaveText}>Save</Text>
-              </Pressable>
-            </View>
-          </Animated.View>
-        </KeyboardAvoidingView>
-      </Animated.View>
-    </Modal>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Styles
 // ---------------------------------------------------------------------------
@@ -814,17 +674,9 @@ function useStyles() {
       paddingVertical: 6,
       gap: spacing.xs,
     },
-    rowValueMulti: {
-      alignItems: 'flex-start',
-    },
-    rowTop: {
-      alignItems: 'flex-start',
-      paddingTop: spacing.sm + 2,
-    },
     rowValuePressed: { opacity: 0.7 },
     rowValueText: { flex: 1, fontSize: 13, color: c.ink, lineHeight: 18 },
     rowValueEmpty: { color: c.inkFaint },
-    pencilTop: { marginTop: 2 },
   
     // Popup — same style as CharacterRenameDialog
     popupKeyboardArea: {
@@ -973,39 +825,5 @@ function useStyles() {
       alignItems: 'center',
     },
     popupDoneText: { fontSize: 15, fontWeight: '700', color: c.surface },
-    notesInput: {
-      width: '100%',
-      backgroundColor: c.surfaceMuted,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      fontSize: 14,
-      color: c.ink,
-      minHeight: 90,
-      marginBottom: spacing.md,
-      lineHeight: 20,
-    },
-    popupActions: {
-      flexDirection: 'row',
-      width: '100%',
-      gap: spacing.sm,
-    },
-    popupBtnPressed: { opacity: 0.85 },
-    popupCancelBtn: {
-      flex: 1,
-      backgroundColor: c.surfaceMuted,
-      borderRadius: radius.pill,
-      paddingVertical: 12,
-      alignItems: 'center',
-    },
-    popupCancelText: { fontSize: 15, fontWeight: '600', color: c.ink },
-    popupSaveBtn: {
-      flex: 1,
-      backgroundColor: c.accent,
-      borderRadius: radius.pill,
-      paddingVertical: 12,
-      alignItems: 'center',
-    },
-    popupSaveText: { fontSize: 15, fontWeight: '700', color: c.surface },
   }));
 }

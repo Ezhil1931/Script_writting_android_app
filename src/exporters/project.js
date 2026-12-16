@@ -78,6 +78,7 @@ function generateKeyScript(script, blocks, project, scriptFormat = 'film') {
   <Title>${escape(script?.title ?? '')}</Title>
   <Author>${escape(script?.author ?? '')}</Author>
   <Description>${escape(script?.description ?? '')}</Description>
+  <Notes>${escape(script?.notes ?? '')}</Notes>
   <Blocks>
 ${blockXml}
   </Blocks>

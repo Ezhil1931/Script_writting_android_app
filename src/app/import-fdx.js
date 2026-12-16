@@ -59,7 +59,7 @@ export default function ImportFdxScreen() {
 
       const text = await new File(uri).text();
 
-      if (isProjectFileName(payload.originalName)) {
+      if (isProjectFileName(payload.originalName || payload.contentUri)) {
         const data = parseProject(text);
         if (!data.blocks.length && !data.characters.length && !data.locations.length && !data.props.length) {
           goHome('This project file does not contain any screenplay content.');

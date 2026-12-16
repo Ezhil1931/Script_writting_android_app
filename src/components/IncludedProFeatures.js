@@ -8,7 +8,7 @@ import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 const sections = [
   { name: 'Exports', features: [
   { icon: 'document-text-outline', title: 'Export Final Draft', extension: '.fdx', description: 'Keep editing your script in Final Draft.' },
-  { icon: 'archive-outline', title: 'Export Key Scripts Backup', extension: '.keyscript', description: 'Save your script and planning notes together.' },
+  { icon: 'archive-outline', title: 'Export Key Scripts Backup', extension: '.keyscript', description: 'Back up your whole project in one file: the screenplay, script notes, characters, locations, props and scene details.' },
   ] },
   { name: 'Script tools', features: [
   { icon: 'location-outline', title: 'Locations', description: 'Track where each scene takes place.' },
