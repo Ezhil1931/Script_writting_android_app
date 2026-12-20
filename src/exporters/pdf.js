@@ -1,6 +1,8 @@
 import * as Print from 'expo-print';
+import Constants from 'expo-constants';
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
+import { writeAsStringAsync } from 'expo-file-system/legacy';
 import { getScriptFormat, normalizeScriptFormat } from '../format/scriptFormats';
 import {
   AV_CELL_PAD_X,
@@ -249,24 +251,45 @@ async function buildHtml(script, blocks, formatId, options = null) {
 </html>`;
 }
 
-export async function exportToPdf(script, blocks, options = null) {
+export async function exportToPdf(script, blocks, destination, options = null) {
   if (!blocks || blocks.length === 0) {
     throw new Error('This script has no content to export.');
   }
   const formatId = normalizeScriptFormat(script?.format);
   const m = pageMetrics(formatId);
   const html = await buildHtml(script, blocks, formatId, options);
-  // Vector/selectable HTML text -> PDF, written straight to a file by the
-  // native printer. The file is then copied natively (exportService) — the
-  // PDF is no longer passed through JavaScript as base64 and decoded byte by
-  // byte, which froze the app and used a lot of memory on long scripts.
-  const { uri, numberOfPages } = await Print.printToFileAsync({
-    html,
-    width: m.pageW,
-    height: m.pageH,
-  });
-  if (!uri) {
-    throw new Error('PDF generation produced an empty document.');
+  const printOptions = { html, width: m.pageW, height: m.pageH };
+  // Expo Go's printer can write outside the project's readable cache. Ask for
+  // the PDF data in that same render rather than depending on its temporary URI.
+  const includeData = Constants.executionEnvironment === 'storeClient';
+  const result = await Print.printToFileAsync({ ...printOptions, base64: includeData });
+  const tempUris = new Set([result.uri]);
+  try {
+    let data = result.base64;
+    if (!data) {
+      const source = result.uri ? new File(result.uri) : null;
+      if (source?.exists && source.size > 0) {
+        await source.copy(destination, { overwrite: true });
+        return;
+      }
+      // Keep the normal build's fast native copy, but recover if its printer
+      // also returns an unreadable URI. Reuse the HTML and print settings.
+      if (!includeData) {
+        const retry = await Print.printToFileAsync({ ...printOptions, base64: true });
+        tempUris.add(retry.uri);
+        data = retry.base64;
+      }
+    }
+    if (!data) throw new Error('The printer returned no PDF data. Please try exporting again.');
+    await writeAsStringAsync(destination.uri, data, { encoding: 'base64' });
+  } finally {
+    for (const uri of tempUris) {
+      if (!uri || uri === destination.uri) continue;
+      try {
+        new File(uri).delete();
+      } catch {
+        // Unreadable printer files are left to the system cache.
+      }
+    }
   }
-  return { uri, numberOfPages, filename: null };
 }

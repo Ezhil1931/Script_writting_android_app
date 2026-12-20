@@ -1,4 +1,4 @@
-import { Platform, TurboModuleRegistry } from 'react-native';
+import { Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import { StorageAccessFramework } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -106,23 +106,6 @@ function writeTextFile(filename, content) {
   return verifyFile(file);
 }
 
-// Put a file the native side already wrote (the printed PDF) into the app
-// cache under the export's filename. The copy is done natively, so a long PDF
-// never passes through JavaScript.
-function copyIntoCache(sourceUri, filename) {
-  const source = new File(sourceUri);
-  if (!source.exists) throw new Error('PDF generator produced no file.');
-  const file = new File(Paths.cache, filename);
-  if (file.exists) file.delete();
-  source.copySync(file);
-  try {
-    source.delete();
-  } catch (_e) {
-    // The printer's temporary file; the cache cleans it up anyway.
-  }
-  return verifyFile(file);
-}
-
 // Write a binary file from a raw Uint8Array (e.g. DOCX).
 function writeBinaryFileFromBytes(filename, bytes) {
   if (!bytes || bytes.length === 0) throw new Error('Generator produced an empty document.');
@@ -147,7 +130,7 @@ function verifyFile(file) {
 }
 
 // --- Android Storage Access Framework (SAF) destination --------------------
-// Non-PDF saves use the folder picker. PDFs use the document picker below.
+// All Android local exports use the same folder picker.
 
 // Ask the user for a destination folder via the native Android picker.
 // Returns the selected `content://` directory URI, or `null` when the user
@@ -158,69 +141,27 @@ async function pickSafDirectory() {
   return permissions.directoryUri;
 }
 
-// SAF document ids end with the provider's display name, URL-encoded.
-function safDisplayName(uri) {
+// The cache file already has the requested name and extension. Copy it natively
+// without loading the entire export into JS. Start the deadline after selection.
+async function saveToSafDirectory(directoryUri, file) {
+  let timer;
   try {
-    return decodeURIComponent(String(uri).split('/').pop() || '');
-  } catch (_e) {
-    return '';
-  }
-}
-
-// Delete any file already sitting in the target folder under the same name so a
-// repeated export overwrites it instead of producing "name (1).ext" duplicates.
-// Best effort: if the folder cannot be listed we still try to create the file.
-function removeConflictingSafFile(dir, filename) {
-  try {
-    for (const entry of dir.list()) {
-      if (!(entry instanceof File)) continue;
-      if (safDisplayName(entry.uri) !== filename) continue;
-      try {
-        entry.delete();
-      } catch (_e) {
-        // Leave it alone; the create below will surface any real problem.
-      }
+    await Promise.race([
+      file.copy(new Directory(directoryUri)),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(
+          'Could not confirm the save. Check the selected folder before trying again.'
+        )), 120_000);
+      }),
+    ]);
+  } catch (error) {
+    if (error?.code === 'ERR_DESTINATION_ALREADY_EXISTS' || /destination already exists/i.test(error?.message)) {
+      throw new Error('That name already exists in the selected folder. Choose another filename or folder.');
     }
-  } catch (_e) {
-    // Folder not listable - proceed to create.
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-}
-
-// Extensions Android's document providers can derive from the MIME types this
-// app exports. Used by safCreateMimeType below.
-const MIME_EXTENSIONS = {
-  'application/pdf': 'pdf',
-  'application/xml': 'xml',
-  'text/plain': 'txt',
-  'text/html': 'html',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-};
-
-// Pick the MIME type used when creating the SAF file. Android providers rebuild
-// the saved display name from the MIME type: when the name's extension is not
-// the MIME-derived one, the MIME extension is appended, so "My Movie.fdx" (or
-// "My Movie.keyscript") saved with application/xml lands as "My Movie.fdx.xml"
-// ("My Movie.keyscript.xml"). application/octet-stream is the one MIME type the
-// providers treat as "no preferred extension", keeping the display name's own
-// extension exactly as given. Formats whose extension already matches their
-// MIME type keep the accurate MIME type.
-function safCreateMimeType(filename, mimeType) {
-  const expected = MIME_EXTENSIONS[mimeType];
-  if (!expected) return mimeType;
-  const dot = filename.lastIndexOf('.');
-  const ext = dot >= 0 ? filename.slice(dot + 1).toLowerCase() : '';
-  return ext === expected ? mimeType : 'application/octet-stream';
-}
-
-// Copy the generated cache file into the folder the user picked, using
-// expo-file-system's Directory/File SAF API so all document providers
-// (including Downloads and cloud providers, not only externalstorage) work.
-async function saveToSafDirectory(directoryUri, file, filename, mimeType) {
-  const dir = new Directory(directoryUri);
-  removeConflictingSafFile(dir, filename);
-  const targetFile = dir.createFile(filename, safCreateMimeType(filename, mimeType));
-  targetFile.write(await file.bytes());
-  return targetFile.uri;
 }
 
 // Formats with a custom extension that no OS MIME/UTI registry knows about
@@ -263,77 +204,17 @@ async function shareFile(file, format) {
 // How long the export waits for the share sheet before it counts as delivered.
 const SHARE_SETTLE_MS = 1500;
 
-// ACTION_CREATE_DOCUMENT gives write access to just the chosen file. We split
-// picking the destination URI (saveDocument) from writing the bytes:
-// @react-native-documents/picker's combined saveDocuments() runs a
-// post-write ContentResolver metadata query inside writeDocuments that on
-// some Android devices stalls long after the PDF bytes are already on disk.
-// Calling saveDocument first gives an immediate cancel/URI result, and
-// writing directly via expo-file-system resolves as soon as the output
-// stream closes—giving real confirmation without optimistic timers.
-async function writeUriBytes(targetUri, bytes, fallbackWrite) {
-  try {
-    new File(targetUri).write(bytes);
-  } catch (error) {
-    // Some SAF providers report isFile === false on a brand-new 0-byte
-    // document, causing File.write to call create() (unsupported on SAF).
-    if (String(error?.message || '').includes('SAF content://')) {
-      return fallbackWrite();
-    }
-    throw error;
-  }
-  return null;
-}
-
-async function saveAndroidPdf(file, filename) {
-  const { saveDocuments, isErrorWithCode, errorCodes } = await import('@react-native-documents/picker');
-  const nativePicker = TurboModuleRegistry.get('RNDocumentPicker');
-
-  try {
-    if (!nativePicker?.saveDocument) {
-      const [saved] = await saveDocuments({
-        sourceUris: [file.uri],
-        fileName: filename,
-        mimeType: MIME.pdf,
-      });
-      if (saved?.error || !saved?.uri) throw new Error(saved?.error || 'PDF could not be saved.');
-      return saved.name || filename;
-    }
-
-    const picked = await nativePicker.saveDocument({
-      sourceUris: [file.uri],
-      fileName: filename,
-      mimeType: MIME.pdf,
-    });
-    const targetUri = picked?.uri;
-    if (!targetUri) throw new Error('PDF could not be saved.');
-
-    const bytes = await file.bytes();
-    const fallbackResult = await writeUriBytes(targetUri, bytes, async () => {
-      const [saved] = await nativePicker.writeDocuments({ uri: targetUri });
-      if (saved?.error || !saved?.uri) throw new Error(saved?.error || 'PDF could not be saved.');
-      return saved.name || filename;
-    });
-
-    return fallbackResult || filename;
-  } catch (error) {
-    if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
-    throw error;
-  }
-}
-
 // Returns the filename, or null when the Android save picker is dismissed.
-async function deliverFile(file, filename, format, mimeType, mode) {
+async function deliverFile(file, filename, format, mode) {
   if (mode === 'share') {
     await shareFile(file, format);
     return filename;
   }
 
   if (Platform.OS === 'android') {
-    if (format === EXPORT_FORMATS.PDF) return saveAndroidPdf(file, filename);
     const directoryUri = await pickSafDirectory();
     if (!directoryUri) return null;
-    await saveToSafDirectory(directoryUri, file, filename, mimeType);
+    await saveToSafDirectory(directoryUri, file);
     return filename;
   }
 
@@ -363,8 +244,9 @@ export async function exportScript(script, blocks, format, customName, mode = 's
 
   let file;
   if (format === EXPORT_FORMATS.PDF) {
-    const { uri } = await exportToPdf(script, blocks, options);
-    file = copyIntoCache(uri, filename);
+    file = new File(Paths.cache, filename);
+    await exportToPdf(script, blocks, file, options);
+    verifyFile(file);
   } else if (format === EXPORT_FORMATS.FDX) {
     file = writeTextFile(filename, generateFdx(script, blocks, script.format));
   } else if (format === EXPORT_FORMATS.FOUNTAIN) {
@@ -381,8 +263,7 @@ export async function exportScript(script, blocks, format, customName, mode = 's
     throw new Error('Unsupported export format.');
   }
 
-  const mimeType = MIME[format] || 'application/octet-stream';
-  return deliverFile(file, filename, format, mimeType, mode);
+  return deliverFile(file, filename, format, mode);
 }
 
 // Export the whole project (screenplay + characters, locations, props and
@@ -414,5 +295,5 @@ export async function exportProject(db, scriptId, blocks, customName, mode = 'sa
   const base = raw.replace(/\.keyscript$/i, '') || 'Untitled';
   const filename = `${base}.${PROJECT_EXTENSION}`;
   const file = writeTextFile(filename, xml);
-  return deliverFile(file, filename, PROJECT_EXTENSION, MIME[PROJECT_EXTENSION], mode);
+  return deliverFile(file, filename, PROJECT_EXTENSION, mode);
 }
