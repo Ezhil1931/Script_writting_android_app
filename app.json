@@ -55,12 +55,7 @@
       ],
       "expo-asset",
       "expo-font",
-      [
-        "expo-status-bar",
-        {
-          "style": "dark"
-        }
-      ],
+      "expo-status-bar",
       [
         "expo-splash-screen",
         {
@@ -82,9 +77,6 @@
     ],
     "extra": {
       "router": {},
-      "expo-status-bar": {
-        "style": "dark"
-      },
       "admob": {
         "rewardedAdUnitId": "ca-app-pub-8103827665029950/REPLACE_WITH_REWARDED_AD_UNIT_ID",
         "nativeAdUnitId": "ca-app-pub-8103827665029950/REPLACE_WITH_NATIVE_AD_UNIT_ID",

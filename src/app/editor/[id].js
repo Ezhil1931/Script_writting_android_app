@@ -15,6 +15,7 @@ import {
   Animated,
   AppState,
   Keyboard,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -33,7 +34,6 @@ import {
 } from 'react-native-keyboard-controller';
 import { AppHeader } from '../../components/AppHeader';
 import { CharactersSection } from '../../components/CharactersSection';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EditorSearchBar } from '../../components/EditorSearchBar';
 import { EditorSkeleton } from '../../components/EditorSkeleton';
 import { ElementToolbar } from '../../components/ElementToolbar';
@@ -219,7 +219,7 @@ export default function EditorScreen() {
   const [scenePos, setScenePos] = useState(-1);
   const [saveStatus] = useState(createSaveStatus);
   const [exporting, setExporting] = useState(null);
-  const [savedFilename, setSavedFilename] = useState(null);
+  const [exportAlert, setExportAlert] = useState(null);
   const [exportVisible, setExportVisible] = useState(false);
   const [filenameVisible, setFilenameVisible] = useState(false);
   // True while a Scene Breakdown popup (Location / Props / Notes) is open. Those
@@ -1535,11 +1535,19 @@ export default function EditorScreen() {
           : await exportScript(script, snapshot, format, customName, mode, options);
       // Other platforms deliver via a share sheet even when Save was tapped.
       if (savedName && mode === 'save' && Platform.OS === 'android') {
-        setSavedFilename(savedName);
+        setExportAlert({
+          tone: 'success',
+          title: 'Saved',
+          message: `${savedName} was saved to the folder you chose.`,
+        });
       }
     } catch (e) {
       console.warn('export error', e);
-      Alert.alert('Export failed', e?.message || 'Something went wrong while exporting.');
+      setExportAlert({
+        tone: 'error',
+        title: 'Export failed',
+        message: e?.message || 'Something went wrong while exporting.',
+      });
     } finally {
       setExporting(null);
     }
@@ -2056,25 +2064,46 @@ export default function EditorScreen() {
         }}
       />
 
-      {savedFilename ? (
-        <ConfirmDialog
-          visible
-          tone="success"
-          icon="checkmark-circle-outline"
-          title="File saved"
-          message={savedFilename}
-          confirmLabel="OK"
-          cancelLabel={null}
-          onConfirm={() => setSavedFilename(null)}
-          onCancel={() => setSavedFilename(null)}
-        />
-      ) : null}
-
-      {exporting ? (
-        <View style={styles.exportOverlay} pointerEvents="none">
-          <Text style={styles.exportText}>Exporting {exporting}…</Text>
-        </View>
-      ) : null}
+      <Modal
+        visible={!!exportAlert}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setExportAlert(null)}
+      >
+        <Pressable style={styles.alertBackdrop} onPress={() => setExportAlert(null)}>
+          <Pressable style={styles.alertCard} onPress={() => {}}>
+            <View
+              style={[
+                styles.alertIconWrap,
+                { backgroundColor: exportAlert?.tone === 'error' ? colors.dangerSoft : colors.successSoft },
+              ]}
+            >
+              <Ionicons
+                name={exportAlert?.tone === 'error' ? 'alert-circle' : 'checkmark-circle'}
+                size={28}
+                color={exportAlert?.tone === 'error' ? colors.danger : colors.success}
+              />
+            </View>
+            <Text style={styles.alertTitle}>{exportAlert?.title}</Text>
+            {exportAlert?.message ? (
+              <Text style={styles.alertMessage}>{exportAlert.message}</Text>
+            ) : null}
+            <Pressable
+              onPress={() => setExportAlert(null)}
+              accessibilityRole="button"
+              accessibilityLabel="OK"
+              style={({ pressed }) => [
+                styles.alertBtn,
+                { backgroundColor: exportAlert?.tone === 'error' ? colors.ink : colors.success },
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              <Text style={[styles.alertBtnText, { color: colors.surface }]}>OK</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -2757,25 +2786,52 @@ const makeStyles = (c) => ({
     color: c.editorInk,
     textAlignVertical: 'top',
   },
-  exportOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: c.scrim,
+  alertBackdrop: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  exportText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
     backgroundColor: c.scrim,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+  },
+  alertCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.line,
+    backgroundColor: c.surface,
+    padding: spacing.lg,
+  },
+  alertIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  alertTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: c.ink,
+  },
+  alertMessage: {
+    marginTop: spacing.sm,
+    fontSize: 15,
+    lineHeight: 22,
+    color: c.inkMuted,
+  },
+  alertBtn: {
+    marginTop: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: radius.md,
-    overflow: 'hidden',
+    paddingVertical: 12,
+    paddingHorizontal: spacing.md,
+  },
+  alertBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
   },
 });
 

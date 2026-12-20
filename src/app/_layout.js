@@ -2,8 +2,9 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
 import { Suspense, useEffect } from 'react';
-import { AppState, Image, StatusBar as NativeStatusBar, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -83,17 +84,6 @@ function Startup() {
 
 function App() {
   const { colors, isDark } = useTheme();
-  // Status bar icons: dark on the light theme, light (white) on the dark theme.
-  const barStyle = isDark ? 'light-content' : 'dark-content';
-
-  // Android can reset the status bar icon colour when the app returns from the
-  // background. Re-apply it then, so the icons always match the theme.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') NativeStatusBar.setBarStyle(barStyle, false);
-    });
-    return () => sub.remove();
-  }, [barStyle]);
 
   return (
     <>
@@ -105,18 +95,8 @@ function App() {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       />
-      {/* ONE status bar controller: React Native's StatusBar. This build is not
-          edge to edge (react-native-edge-to-edge is not installed), so the bar is
-          an opaque native bar: it must be painted with the theme background and
-          given a contrasting icon colour, or it defaults to black-on-black. On
-          edge-to-edge devices the background is transparent and this colour is
-          simply ignored, while the icons still follow the theme. */}
-      <NativeStatusBar
-        backgroundColor={colors.background}
-        barStyle={barStyle}
-        animated
-      />
       <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack
           screenOptions={{
             headerShown: false,

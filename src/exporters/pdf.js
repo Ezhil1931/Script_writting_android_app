@@ -1,5 +1,4 @@
 import * as Print from 'expo-print';
-import Constants from 'expo-constants';
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { writeAsStringAsync } from 'expo-file-system/legacy';
@@ -259,29 +258,22 @@ export async function exportToPdf(script, blocks, destination, options = null) {
   const m = pageMetrics(formatId);
   const html = await buildHtml(script, blocks, formatId, options);
   const printOptions = { html, width: m.pageW, height: m.pageH };
-  // Expo Go's printer can write outside the project's readable cache. Ask for
-  // the PDF data in that same render rather than depending on its temporary URI.
-  const includeData = Constants.executionEnvironment === 'storeClient';
-  const result = await Print.printToFileAsync({ ...printOptions, base64: includeData });
+  // Match Creator App: request PDF data directly in the same render and write
+  // it straight to destination, falling back to copying result.uri if empty.
+  const result = await Print.printToFileAsync({ ...printOptions, base64: true });
   const tempUris = new Set([result.uri]);
   try {
-    let data = result.base64;
-    if (!data) {
-      const source = result.uri ? new File(result.uri) : null;
-      if (source?.exists && source.size > 0) {
-        await source.copy(destination, { overwrite: true });
-        return;
-      }
-      // Keep the normal build's fast native copy, but recover if its printer
-      // also returns an unreadable URI. Reuse the HTML and print settings.
-      if (!includeData) {
-        const retry = await Print.printToFileAsync({ ...printOptions, base64: true });
-        tempUris.add(retry.uri);
-        data = retry.base64;
-      }
+    const data = result.base64;
+    if (typeof data === 'string' && data.trim().length > 0) {
+      await writeAsStringAsync(destination.uri, data, { encoding: 'base64' });
+      return;
     }
-    if (!data) throw new Error('The printer returned no PDF data. Please try exporting again.');
-    await writeAsStringAsync(destination.uri, data, { encoding: 'base64' });
+    const source = result.uri ? new File(result.uri) : null;
+    if (source?.exists && source.size > 0) {
+      await source.copy(destination, { overwrite: true });
+      return;
+    }
+    throw new Error('The printer returned no PDF data. Please try exporting again.');
   } finally {
     for (const uri of tempUris) {
       if (!uri || uri === destination.uri) continue;

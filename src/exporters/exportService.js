@@ -132,6 +132,33 @@ function verifyFile(file) {
 // --- Android Storage Access Framework (SAF) destination --------------------
 // All Android local exports use the same folder picker.
 
+const MIME_EXTENSIONS = {
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/html': 'html',
+  'application/xml': 'xml',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+};
+
+function safCreateMimeType(filename, mimeType) {
+  const expected = MIME_EXTENSIONS[mimeType];
+  if (!expected) return mimeType;
+  const dot = filename.lastIndexOf('.');
+  const ext = dot >= 0 ? filename.slice(dot + 1).toLowerCase() : '';
+  return ext === expected ? mimeType : 'application/octet-stream';
+}
+
+// SAF child URIs end in an encoded document id like "primary%3ADownload%2FMy%20Script.pdf":
+// decode first, then take the part after the last "/" or ":" to get the file name.
+function safDisplayName(uri) {
+  try {
+    const last = String(uri).split('/').pop() || '';
+    return decodeURIComponent(last).split(/[/:]/).pop() || '';
+  } catch {
+    return '';
+  }
+}
+
 // Ask the user for a destination folder via the native Android picker.
 // Returns the selected `content://` directory URI, or `null` when the user
 // dismisses the picker (which is a clean cancel, not a failure).
@@ -141,27 +168,53 @@ async function pickSafDirectory() {
   return permissions.directoryUri;
 }
 
-// The cache file already has the requested name and extension. Copy it natively
-// without loading the entire export into JS. Start the deadline after selection.
-async function saveToSafDirectory(directoryUri, file) {
-  let timer;
-  try {
-    await Promise.race([
-      file.copy(new Directory(directoryUri)),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(
-          'Could not confirm the save. Check the selected folder before trying again.'
-        )), 120_000);
-      }),
-    ]);
-  } catch (error) {
-    if (error?.code === 'ERR_DESTINATION_ALREADY_EXISTS' || /destination already exists/i.test(error?.message)) {
-      throw new Error('That name already exists in the selected folder. Choose another filename or folder.');
+// Match Creator App's direct SAF write flow: overwrite any matching filename,
+// create the target with an extension-safe MIME type, and write bytes directly.
+// expo-file-system/legacy only handles com.android.externalstorage URIs, so
+// fall back to expo-file-system's Directory/File API for providers like Downloads.
+async function saveToSafDirectory(directoryUri, file, filename, mimeType) {
+  const createMime = safCreateMimeType(filename, mimeType);
+  const isLegacySaf = /^content:\/\/com\.android\.externalstorage/i.test(directoryUri);
+
+  if (isLegacySaf) {
+    try {
+      const children = await StorageAccessFramework.readDirectoryAsync(directoryUri);
+      for (const child of children) {
+        if (safDisplayName(child) === filename) {
+          try {
+            await StorageAccessFramework.deleteAsync(child);
+          } catch {}
+        }
+      }
+    } catch {}
+    const targetUri = await StorageAccessFramework.createFileAsync(
+      directoryUri,
+      filename,
+      createMime
+    );
+    let base64;
+    try {
+      base64 = typeof file.base64Sync === 'function' ? file.base64Sync() : await file.base64();
+    } catch {
+      base64 = await StorageAccessFramework.readAsStringAsync(file.uri, { encoding: 'base64' });
     }
-    throw error;
-  } finally {
-    clearTimeout(timer);
+    await StorageAccessFramework.writeAsStringAsync(targetUri, base64, { encoding: 'base64' });
+    return targetUri;
   }
+
+  const dir = new Directory(directoryUri);
+  try {
+    for (const entry of dir.list()) {
+      if (!(entry instanceof File)) continue;
+      if (safDisplayName(entry.uri) !== filename) continue;
+      try {
+        entry.delete();
+      } catch {}
+    }
+  } catch {}
+  const targetFile = dir.createFile(filename, createMime);
+  targetFile.write(await file.bytes());
+  return targetFile.uri;
 }
 
 // Formats with a custom extension that no OS MIME/UTI registry knows about
@@ -214,7 +267,7 @@ async function deliverFile(file, filename, format, mode) {
   if (Platform.OS === 'android') {
     const directoryUri = await pickSafDirectory();
     if (!directoryUri) return null;
-    await saveToSafDirectory(directoryUri, file);
+    await saveToSafDirectory(directoryUri, file, filename, MIME[format]);
     return filename;
   }
 
