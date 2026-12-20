@@ -137,6 +137,15 @@ const SECTIONS = [
       'Key Scripts is developed by Ezhil (indie craft). For questions about this policy, to raise a privacy concern, or to make a data request, email the developer at indie.craft.app@gmail.com. The same address is shown on the About screen inside the app and on the Google Play listing.',
     ],
   },
+  {
+    heading: 'Online Privacy Policy',
+    paragraphs: [
+      'This same privacy policy is also published online for Google Play and web access.',
+    ],
+    links: [
+      { label: 'Privacy Policy (Web)', url: 'https://v-predict.netlify.app/privacy' },
+    ],
+  },
 ];
 
 export default function PrivacyScreen() {

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Key Scripts · Home ad preview</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f3ef; color: #1a1916; font: 16px system-ui, sans-serif; }
+    main { width: min(100%, 410px); margin: 40px auto; padding: 0 14px; }
+    h1 { font-size: 24px; } small, footer { color: #625f59; }
+    article { position: relative; background: white; border: 1px solid #dedbd5; border-radius: 12px; margin-bottom: 14px; padding: 14px; }
+    .script small { display: block; margin-top: 4px; }
+    .ad { display: flex; align-items: center; gap: 14px; height: 150px; padding: 8px; }
+    .media { position: relative; width: 134px; height: 134px; flex: none; display: grid; place-items: center; background: #e6ede6; border-radius: 8px; color: #375b46; font: italic 24px Georgia, serif; }
+    .badge { position: absolute; top: 6px; left: 6px; border: 1px solid #ccc; border-radius: 20px; background: white; padding: 1px 6px; font: bold 10px system-ui; color: #555; }
+    .body { min-width: 0; padding-right: 20px; }
+    .byline { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 13px; }
+    .icon { flex: none; width: 24px; height: 24px; }
+    .cta { display: inline-block; margin-top: 14px; border-radius: 20px; background: #fae5e3; color: #b3261e; padding: 8px 14px; font-size: 13px; font-weight: bold; }
+    .choices { position: absolute; right: 5px; top: 4px; color: #287880; font-size: 12px; }
+    footer { font-size: 13px; }
+  </style>
+</head>
+<body><main>
+  <h1>My scripts</h1>
+  <article class="script"><strong>The Last Train</strong><small>Film screenplay</small></article>
+  <article class="script"><strong>Late Checkout</strong><small>Stage play</small></article>
+  <article class="ad" aria-label="Sample advertisement">
+    <div class="media"><span class="badge">Ad</span>Field Notes</div>
+    <div class="body"><strong>Field Notes Journal</strong>
+      <div class="byline">
+        <svg class="icon" role="img" aria-label="Example advertiser icon" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#375b46"/><path d="M7 16c0-6 3-9 11-10-1 7-4 10-11 10Zm0 2 7-8" fill="#d6e8c3" stroke="#d6e8c3"/></svg>
+        Field Press
+      </div>
+      <span class="cta">Install</span>
+    </div>
+    <span class="choices" aria-label="AdChoices placement">ⓘ</span>
+  </article>
+  <footer>Layout preview with fictional ad assets. The small leaf beside “Field Press” represents the advertiser’s optional icon.</footer>
+</main></body>
+</html>

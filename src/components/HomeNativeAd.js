@@ -26,7 +26,7 @@
 // and the lines marked "HOME NATIVE AD" in src/app/index.js.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { radius, spacing } from '../theme/colors';
 import { useThemedStyles } from '../theme/ThemeProvider';
 import { getAdsModule } from '../services/adMobService';
@@ -108,12 +108,19 @@ export function HomeNativeAd() {
               {ad.headline}
             </Text>
           </NativeAsset>
-          {subline ? (
-            <NativeAsset assetType={subType}>
-              <Text style={styles.desc} numberOfLines={1}>
-                {subline}
-              </Text>
-            </NativeAsset>
+          {ad.icon?.url || subline ? (
+            <View style={styles.advertiserRow}>
+              {ad.icon?.url ? (
+                <NativeAsset assetType={NativeAssetType.ICON}>
+                  <Image source={{ uri: ad.icon.url }} style={styles.advertiserIcon} resizeMode="contain" />
+                </NativeAsset>
+              ) : null}
+              {subline ? (
+                <NativeAsset assetType={subType}>
+                  <Text style={styles.desc} numberOfLines={1}>{subline}</Text>
+                </NativeAsset>
+              ) : null}
+            </View>
           ) : null}
           {ad.callToAction ? (
             <NativeAsset assetType={NativeAssetType.CALL_TO_ACTION}>
@@ -181,7 +188,9 @@ const makeStyles = (c) => ({
   // Right padding keeps the text clear of the AdChoices icon (top-right).
   body: { flex: 1, marginLeft: spacing.md, paddingRight: spacing.lg },
   title: { fontSize: 16, fontWeight: '600', color: c.ink },
-  desc: { fontSize: 13, color: c.inkMuted, marginTop: 2 },
+  advertiserRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: 2 },
+  advertiserIcon: { width: 24, height: 24 },
+  desc: { flexShrink: 1, fontSize: 13, color: c.inkMuted },
   // The button is the ad's own call-to-action text in the app's pill style.
   cta: {
     alignSelf: 'flex-start',
