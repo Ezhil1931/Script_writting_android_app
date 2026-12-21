@@ -189,11 +189,16 @@ function renderTitlePage(script, formatId) {
   </div>`;
 }
 
+const fontCssCache = new Map();
+
 // Fonts embedded as base64 so the PDF looks exactly like the editor and works
 // on devices that don't ship a Courier font. Only film needs the regular and
 // bold faces; the other formats also use italic (stage directions, notes).
+// Cached in memory per variant so repeat exports skip reading/encoding .ttf files.
 async function loadFontCss(formatId) {
   const needItalic = formatId !== 'film';
+  const cacheKey = needItalic ? 'full' : 'film';
+  if (fontCssCache.has(cacheKey)) return fontCssCache.get(cacheKey);
   const [regular, bold, italic, boldItalic] = await Promise.all([
     fontBase64(require('../../assets/fonts/CourierPrime-Regular.ttf')),
     fontBase64(require('../../assets/fonts/CourierPrime-Bold.ttf')),
@@ -202,15 +207,16 @@ async function loadFontCss(formatId) {
   ]);
   const face = (family, data, weight, style) =>
     `@font-face { font-family: '${family}'; src: url(data:font/truetype;charset=utf-8;base64,${data}) format('truetype'); font-weight: ${weight}; font-style: ${style}; }`;
-  return [
+  const css = [
     face('CourierPrime', regular, 'normal', 'normal'),
     face('CourierPrime', bold, 'bold', 'normal'),
     face('CourierPrime-Bold', bold, 'bold', 'normal'),
     italic ? face('CourierPrime', italic, 'normal', 'italic') : '',
     boldItalic ? face('CourierPrime', boldItalic, 'bold', 'italic') : '',
   ].join('\n    ');
+  fontCssCache.set(cacheKey, css);
+  return css;
 }
-
 async function fontBase64(module) {
   const asset = Asset.fromModule(module);
   await asset.downloadAsync();
@@ -258,20 +264,20 @@ export async function exportToPdf(script, blocks, destination, options = null) {
   const m = pageMetrics(formatId);
   const html = await buildHtml(script, blocks, formatId, options);
   const printOptions = { html, width: m.pageW, height: m.pageH };
-  // Match Creator App: request PDF data directly in the same render and write
-  // it straight to destination, falling back to copying result.uri if empty.
+  const returnBase64 = Boolean(options?.returnBase64);
   const result = await Print.printToFileAsync({ ...printOptions, base64: true });
   const tempUris = new Set([result.uri]);
   try {
     const data = result.base64;
     if (typeof data === 'string' && data.trim().length > 0) {
+      if (returnBase64) return { base64: data };
       await writeAsStringAsync(destination.uri, data, { encoding: 'base64' });
-      return;
+      return { base64: null };
     }
     const source = result.uri ? new File(result.uri) : null;
     if (source?.exists && source.size > 0) {
       await source.copy(destination, { overwrite: true });
-      return;
+      return { base64: null };
     }
     throw new Error('The printer returned no PDF data. Please try exporting again.');
   } finally {

@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   AppState,
@@ -219,6 +220,7 @@ export default function EditorScreen() {
   const [scenePos, setScenePos] = useState(-1);
   const [saveStatus] = useState(createSaveStatus);
   const [exporting, setExporting] = useState(null);
+  const [exportPhase, setExportPhase] = useState(null);
   const [exportAlert, setExportAlert] = useState(null);
   const [exportVisible, setExportVisible] = useState(false);
   const [filenameVisible, setFilenameVisible] = useState(false);
@@ -1526,13 +1528,14 @@ export default function EditorScreen() {
 
   const runExport = async (format, snapshot, customName, mode = 'save', options = null) => {
     setExporting(formatLabelSafe(format));
+    setExportPhase('preparing');
     try {
       // Returns null when the user cancels the Android folder picker, which is
       // a clean cancel rather than a failure.
       const savedName =
         format === EXPORT_FORMATS.PROJECT
-          ? await exportProject(db, scriptId, snapshot, customName, mode)
-          : await exportScript(script, snapshot, format, customName, mode, options);
+          ? await exportProject(db, scriptId, snapshot, customName, mode, setExportPhase)
+          : await exportScript(script, snapshot, format, customName, mode, options, setExportPhase);
       // Other platforms deliver via a share sheet even when Save was tapped.
       if (savedName && mode === 'save' && Platform.OS === 'android') {
         setExportAlert({
@@ -1549,6 +1552,7 @@ export default function EditorScreen() {
         message: e?.message || 'Something went wrong while exporting.',
       });
     } finally {
+      setExportPhase(null);
       setExporting(null);
     }
   };
@@ -2104,6 +2108,23 @@ export default function EditorScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+      {exportPhase && exporting ? (
+        <View
+          style={[
+            styles.exportToastWrap,
+            { bottom: Math.max(insets.bottom, spacing.md) + TOOLBAR_HEIGHT + spacing.sm },
+          ]}
+          pointerEvents="none"
+          accessibilityLiveRegion="polite"
+        >
+          <View style={styles.exportToast}>
+            <ActivityIndicator size="small" color={colors.surface} />
+            <Text style={styles.exportToastText}>
+              {exportPhase === 'saving' ? `Saving ${exporting}…` : `Preparing ${exporting}…`}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -2785,6 +2806,31 @@ const makeStyles = (c) => ({
     paddingBottom: 0,
     color: c.editorInk,
     textAlignVertical: 'top',
+  },
+  exportToastWrap: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
+    alignItems: 'center',
+  },
+  exportToast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: c.ink,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.pill,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  exportToastText: {
+    color: c.surface,
+    fontSize: 14,
+    fontWeight: '600',
   },
   alertBackdrop: {
     flex: 1,

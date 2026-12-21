@@ -168,52 +168,41 @@ async function pickSafDirectory() {
   return permissions.directoryUri;
 }
 
-// Match Creator App's direct SAF write flow: overwrite any matching filename,
-// create the target with an extension-safe MIME type, and write bytes directly.
+// Save directly into the chosen SAF folder without scanning/deleting existing
+// files so Android keeps duplicates as "filename (1).ext" and saves stay fast.
+// When `rawBase64` is supplied (PDF direct save), write it straight through
+// without decoding to cache and reading it back.
 // expo-file-system/legacy only handles com.android.externalstorage URIs, so
 // fall back to expo-file-system's Directory/File API for providers like Downloads.
-async function saveToSafDirectory(directoryUri, file, filename, mimeType) {
+async function saveToSafDirectory(directoryUri, file, filename, mimeType, rawBase64 = null) {
   const createMime = safCreateMimeType(filename, mimeType);
   const isLegacySaf = /^content:\/\/com\.android\.externalstorage/i.test(directoryUri);
 
   if (isLegacySaf) {
-    try {
-      const children = await StorageAccessFramework.readDirectoryAsync(directoryUri);
-      for (const child of children) {
-        if (safDisplayName(child) === filename) {
-          try {
-            await StorageAccessFramework.deleteAsync(child);
-          } catch {}
-        }
-      }
-    } catch {}
     const targetUri = await StorageAccessFramework.createFileAsync(
       directoryUri,
       filename,
       createMime
     );
-    let base64;
-    try {
-      base64 = typeof file.base64Sync === 'function' ? file.base64Sync() : await file.base64();
-    } catch {
-      base64 = await StorageAccessFramework.readAsStringAsync(file.uri, { encoding: 'base64' });
+    let base64 = rawBase64;
+    if (!base64) {
+      try {
+        base64 = typeof file.base64Sync === 'function' ? file.base64Sync() : await file.base64();
+      } catch {
+        base64 = await StorageAccessFramework.readAsStringAsync(file.uri, { encoding: 'base64' });
+      }
     }
     await StorageAccessFramework.writeAsStringAsync(targetUri, base64, { encoding: 'base64' });
     return targetUri;
   }
 
   const dir = new Directory(directoryUri);
-  try {
-    for (const entry of dir.list()) {
-      if (!(entry instanceof File)) continue;
-      if (safDisplayName(entry.uri) !== filename) continue;
-      try {
-        entry.delete();
-      } catch {}
-    }
-  } catch {}
   const targetFile = dir.createFile(filename, createMime);
-  targetFile.write(await file.bytes());
+  if (rawBase64) {
+    targetFile.write(rawBase64, { encoding: 'base64' });
+  } else {
+    targetFile.write(await file.bytes());
+  }
   return targetFile.uri;
 }
 
@@ -257,20 +246,26 @@ async function shareFile(file, format) {
 // How long the export waits for the share sheet before it counts as delivered.
 const SHARE_SETTLE_MS = 1500;
 
-// Returns the filename, or null when the Android save picker is dismissed.
-async function deliverFile(file, filename, format, mode) {
+// Returns the saved filename (including " (1)" if Android renamed a duplicate),
+// or null when the Android save picker is dismissed.
+async function deliverFile(file, filename, format, mode, onStatus = null, rawBase64 = null) {
   if (mode === 'share') {
+    onStatus?.(null);
     await shareFile(file, format);
     return filename;
   }
 
   if (Platform.OS === 'android') {
+    onStatus?.(null);
     const directoryUri = await pickSafDirectory();
     if (!directoryUri) return null;
-    await saveToSafDirectory(directoryUri, file, filename, MIME[format]);
-    return filename;
+    onStatus?.('saving');
+    const targetUri = await saveToSafDirectory(directoryUri, file, filename, MIME[format], rawBase64);
+    const actualName = safDisplayName(targetUri);
+    return actualName && actualName.toLowerCase().endsWith(`.${format}`) ? actualName : filename;
   }
 
+  onStatus?.(null);
   await shareFile(file, format);
   return filename;
 }
@@ -286,20 +281,32 @@ async function deliverFile(file, filename, format, mode) {
 //
 // Returns the saved filename, or `null` when the user cancels the Android
 // folder picker (a clean cancel, so callers must not report it as an error).
-export async function exportScript(script, blocks, format, customName, mode = 'save', options = null) {
+export async function exportScript(script, blocks, format, customName, mode = 'save', options = null, onStatus = null) {
   if (!script) throw new Error('Script not found.');
   if (!blocks || blocks.length === 0) {
     throw new Error('This script has no content to export.');
   }
+  onStatus?.('preparing');
   const raw = sanitizeFilename(customName ?? script.title);
   const base = raw.replace(/\.(pdf|fdx|fountain|docx|txt|html|keyscript)$/i, '') || 'Untitled';
   const filename = `${base}.${format}`;
 
   let file;
+  let rawBase64 = null;
   if (format === EXPORT_FORMATS.PDF) {
+    const directAndroidSave = Platform.OS === 'android' && mode === 'save';
     file = new File(Paths.cache, filename);
-    await exportToPdf(script, blocks, file, options);
-    verifyFile(file);
+    const pdfResult = await exportToPdf(
+      script,
+      blocks,
+      file,
+      directAndroidSave ? { ...options, returnBase64: true } : options
+    );
+    if (pdfResult?.base64) {
+      rawBase64 = pdfResult.base64;
+    } else {
+      verifyFile(file);
+    }
   } else if (format === EXPORT_FORMATS.FDX) {
     file = writeTextFile(filename, generateFdx(script, blocks, script.format));
   } else if (format === EXPORT_FORMATS.FOUNTAIN) {
@@ -316,13 +323,14 @@ export async function exportScript(script, blocks, format, customName, mode = 's
     throw new Error('Unsupported export format.');
   }
 
-  return deliverFile(file, filename, format, mode);
+  return deliverFile(file, filename, format, mode, onStatus, rawBase64);
 }
 
 // Export the whole project (screenplay + characters, locations, props and
 // per-scene metadata) as a single .keyscript file. `db` is the SQLite context;
 // `blocks` is the current editor snapshot (falls back to the stored script).
-export async function exportProject(db, scriptId, blocks, customName, mode = 'save') {
+export async function exportProject(db, scriptId, blocks, customName, mode = 'save', onStatus = null) {
+  onStatus?.('preparing');
   const script = await getScript(db, scriptId);
   if (!script) throw new Error('Script not found.');
 
@@ -348,5 +356,5 @@ export async function exportProject(db, scriptId, blocks, customName, mode = 'sa
   const base = raw.replace(/\.keyscript$/i, '') || 'Untitled';
   const filename = `${base}.${PROJECT_EXTENSION}`;
   const file = writeTextFile(filename, xml);
-  return deliverFile(file, filename, PROJECT_EXTENSION, mode);
+  return deliverFile(file, filename, PROJECT_EXTENSION, mode, onStatus);
 }
