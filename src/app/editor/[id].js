@@ -42,10 +42,11 @@ import { ExportSheet } from '../../components/ExportSheet';
 import { FilenameDialog } from '../../components/FilenameDialog';
 import { NavDrawer } from '../../components/NavDrawer';
 import { SceneDetailsSection } from '../../components/SceneDetailsSection';
+import { saveCurrentScriptVersion } from '../../db/versions';
 import { exportScript, exportProject, EXPORT_FORMATS } from '../../exporters/exportService';
 import { SCREENPLAY_FORMATS, buildBlockStyle } from '../../format/screenplayFormats';
 import { formatLook } from '../../format/formatTheme';
-import { getScriptFormat, hasScriptDetails } from '../../format/scriptFormats';
+import { getScriptFormat } from '../../format/scriptFormats';
 import { useHistory } from '../../hooks/useHistory';
 import { useScript } from '../../hooks/useScripts';
 import { getScript, updateScriptBlocks } from '../../db/scripts';
@@ -210,6 +211,7 @@ export default function EditorScreen() {
   // Top/End button direction: true = "go to top", false = "go to end".
   const [showTop, setShowTop] = useState(false);
   const showTopRef = useRef(false);
+  const [navReady, setNavReady] = useState(false);
   // True once the script's blocks have been loaded from the database and put
   // into the store. Until then the editing area shows a loading state instead
   // of the ("Tap here and start typing…") empty state, which only makes sense
@@ -252,6 +254,7 @@ export default function EditorScreen() {
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [activeMatch, setActiveMatch] = useState(0);
   // (The custom scrollbar's geometry state used to live here. The bar itself
   // is never drawn, but recomputing it re-rendered the whole editor whenever
@@ -427,12 +430,15 @@ export default function EditorScreen() {
       // Must be in place before the first rows render for this script.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setWin(firstWin);
+      let readyRaf = null;
       const growTimer = setTimeout(() => {
         const w = winRef.current;
-        if (w.start !== 0) return;
-        const next = { ...w, end: Math.max(w.end, Math.min(blocksRef.current.length, RENDER_CHUNK)) };
-        winRef.current = next;
-        setWin(next);
+        if (w.start === 0) {
+          const next = { ...w, end: Math.max(w.end, Math.min(blocksRef.current.length, RENDER_CHUNK)) };
+          winRef.current = next;
+          setWin(next);
+        }
+        readyRaf = requestAnimationFrame(() => setNavReady(true));
       }, 160);
       setLoaded(true);
       // Focus the first line once its row lays out, reusing the same deferred
@@ -460,6 +466,7 @@ export default function EditorScreen() {
       const raf = requestAnimationFrame(initialise);
       return () => {
         cancelAnimationFrame(raf);
+        if (readyRaf != null) cancelAnimationFrame(readyRaf);
         if (growTimer) clearTimeout(growTimer);
       };
     }
@@ -574,15 +581,21 @@ export default function EditorScreen() {
   useFocusEffect(
     useCallback(() => {
       return () => {
-        flushSave();
+        flushSave()
+          .then(() => saveCurrentScriptVersion(db, scriptId))
+          .catch(() => {});
       };
-    }, [flushSave])
+    }, [flushSave, db, scriptId])
   );
 
   // Save on app background, navigation leave and keyboard close.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') flushSave();
+      if (state !== 'active') {
+        flushSave()
+          .then(() => saveCurrentScriptVersion(db, scriptId))
+          .catch(() => {});
+      }
     });
     const kb = Keyboard.addListener('keyboardDidHide', flushSave);
     return () => {
@@ -590,7 +603,7 @@ export default function EditorScreen() {
       kb.remove();
       flushSave();
     };
-  }, [flushSave]);
+  }, [flushSave, db, scriptId]);
 
   const commitBlocks = useCallback(
     (updater, session) => {
@@ -610,7 +623,12 @@ export default function EditorScreen() {
       text = text.toUpperCase();
     }
     commitBlocks(
-      (prev) => prev.map((b, i) => (i === index ? { ...b, text } : b)),
+      (prev) => {
+        if (!prev[index] || prev[index].text === text) return prev;
+        const next = prev.slice();
+        next[index] = { ...prev[index], text };
+        return next;
+      },
       `text:${index}:${prevTextSessionId(blocks[index])}`
     );
   };
@@ -1150,13 +1168,28 @@ export default function EditorScreen() {
     revealBlockRef.current = revealBlock;
   }, [revealBlock]);
 
-  // "End": jump to the last line, placed near the bottom of the screen.
+  // "End": jump to the last line, landing reliably at the bottom once mounted.
   const goToScriptEnd = useCallback(() => {
     const last = blocksRef.current.length - 1;
     if (last < 0) return;
-    const gap = Math.max(80, viewportHRef.current - TOOLBAR_HEIGHT - 80);
-    revealBlock(last, gap);
-  }, [revealBlock]);
+    const seq = ++jumpSeqRef.current;
+    const w = currentWin();
+    const moved = last < w.start || last >= w.end;
+    if (moved) moveWindowTo(last);
+    const deadline = Date.now() + 5000;
+    const attempt = () => {
+      if (seq !== jumpSeqRef.current) return;
+      const ww = winRef.current;
+      if (last >= ww.start && last < ww.end && blockYs.current[last] != null) {
+        holdSliding(moved ? 300 : 600);
+        scrollRef.current?.scrollToEnd({ animated: !moved });
+        return;
+      }
+      if (Date.now() < deadline) setTimeout(attempt, 40);
+    };
+    if (moved) setTimeout(attempt, 40);
+    else attempt();
+  }, [currentWin, moveWindowTo, holdSliding]);
 
   // "Top": jump to the first line with only the first chunk mounted.
   const goToScriptTop = useCallback(() => {
@@ -1166,6 +1199,9 @@ export default function EditorScreen() {
     holdSliding(300);
     applyWin({ start: 0, end: fixEnd(Math.min(w.n, RENDER_CHUNK)), spacer: 0 });
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    });
   }, [currentWin, recordHeights, holdSliding, applyWin, fixEnd]);
 
   useEffect(
@@ -1292,7 +1328,7 @@ export default function EditorScreen() {
       const vh = viewportHRef.current;
       const w = currentWin();
       const estTotal = contentHRef.current + Math.max(0, w.n - w.end) * avgRowHeight();
-      const lower = y > vh && y > (estTotal - vh) / 2;
+      const lower = y > 80 && y > (estTotal - vh) / 2;
       if (lower !== showTopRef.current) {
         showTopRef.current = lower;
         setShowTop(lower);
@@ -1409,7 +1445,12 @@ export default function EditorScreen() {
     }, 120);
     return () => clearTimeout(t);
   }, [keyboardVisible, activeIndex, keepBlockVisible, dialogOpen]);
-  const searchQ = searchQuery.trim();
+  useEffect(() => {
+    if (!searchVisible || !searchQuery.trim()) return undefined;
+    const timer = setTimeout(() => setDebouncedSearchQuery(searchQuery), 120);
+    return () => clearTimeout(timer);
+  }, [searchVisible, searchQuery]);
+  const searchQ = searchVisible && searchQuery.trim() ? debouncedSearchQuery.trim() : '';
   const searchMatches = useMemo(
     () => (searchVisible && searchQ ? findMatches(blocks, searchQ) : []),
     [searchVisible, searchQ, blocks]
@@ -1448,6 +1489,7 @@ export default function EditorScreen() {
   const openSearch = useCallback(() => {
     setSearchVisible(true);
     setSearchQuery('');
+    setDebouncedSearchQuery('');
     setActiveMatch(0);
   }, []);
 
@@ -1455,11 +1497,13 @@ export default function EditorScreen() {
     Keyboard.dismiss();
     setSearchVisible(false);
     setSearchQuery('');
+    setDebouncedSearchQuery('');
     setActiveMatch(0);
   }, []);
 
   const changeSearchQuery = useCallback((q) => {
     setSearchQuery(q);
+    if (!q.trim()) setDebouncedSearchQuery('');
     setActiveMatch(0);
   }, []);
 
@@ -1825,6 +1869,7 @@ export default function EditorScreen() {
                 family="material"
                 name={showTop ? 'vertical-align-top' : 'vertical-align-bottom'}
                 onPress={toggleTopEnd}
+                disabled={!loaded || !navReady}
                 label={showTop ? 'Go to top of script' : 'Go to end of script'}
               />
             </View>
@@ -2014,22 +2059,30 @@ export default function EditorScreen() {
         look={formatLook(colors, formatId)}
         items={[
           // Saves what was just typed first, so the preview shows the latest text.
-          { key: 'preview', icon: 'eye-outline', label: 'Preview', onPress: () => { flushSave(); router.push(`/preview?script=${scriptId}`); } },
-          { key: 'router', icon: 'map-outline', label: `${profile.panel.headingLabel} Breakdown`, onPress: () => router.push(`/router/${scriptId}`) },
+          { key: 'preview', section: 'Script', icon: 'eye-outline', label: 'Preview', onPress: () => { flushSave(); router.push(`/preview?script=${scriptId}`); } },
+          { key: 'notes', section: 'Script', icon: 'document-text-outline', label: 'Script Notes', onPress: () => { flushSave(); router.push(`/script-notes?script=${scriptId}`); } },
+          {
+            key: 'versions',
+            section: 'Script',
+            icon: 'time-outline',
+            label: 'Past Drafts',
+            hint: 'Restore older backups',
+            onPress: () => {
+              flushSave();
+              router.push(`/version-history?script=${scriptId}`);
+            },
+          },
+          { key: 'router', section: 'Planning', icon: 'map-outline', label: `${profile.panel.headingLabel} Breakdown`, onPress: () => router.push(`/router/${scriptId}`) },
           // Every format with character profiles (Film, Stage Play) — the same
           // list as the script card on Home.
           ...(profile.panel.characterProfiles
-            ? [{ key: 'characters', icon: 'people-outline', label: profile.panel.charactersLabel, onPress: () => { flushSave(); router.push(`/characters?script=${scriptId}`); } }]
+            ? [{ key: 'characters', section: 'Planning', icon: 'people-outline', label: profile.panel.charactersLabel, onPress: () => { flushSave(); router.push(`/characters?script=${scriptId}`); } }]
             : []),
           ...(profile.panel.location
-            ? [{ key: 'locations', icon: 'location-outline', label: profile.panel.location === 'Set' ? 'Sets' : 'Locations', onPress: () => router.push(`/locations?script=${scriptId}`) }]
+            ? [{ key: 'locations', section: 'Planning', icon: 'location-outline', label: profile.panel.location === 'Set' ? 'Sets' : 'Locations', onPress: () => router.push(`/locations?script=${scriptId}`) }]
             : []),
           ...(profile.panel.props
-            ? [{ key: 'props', icon: 'cube-outline', label: 'Props', onPress: () => router.push(`/props?script=${scriptId}`) }]
-            : []),
-          { key: 'notes', icon: 'document-text-outline', label: 'Script Notes', onPress: () => { flushSave(); router.push(`/script-notes?script=${scriptId}`); } },
-          ...(hasScriptDetails(formatId)
-            ? [{ key: 'details', icon: 'stats-chart-outline', label: 'Script Details', onPress: () => router.push(`/script-details?script=${scriptId}`) }]
+            ? [{ key: 'props', section: 'Planning', icon: 'cube-outline', label: 'Props', onPress: () => router.push(`/props?script=${scriptId}`) }]
             : []),
         ]}
       />

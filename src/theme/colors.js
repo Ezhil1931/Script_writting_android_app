@@ -35,8 +35,8 @@ const LIGHT = {
   accent:         '#B3261E',
   accentSoft:     '#F9E3E1',
   accentDeep:     '#8C1D18',
-  proGold:        '#805F23',
-  proTint:        '#F6EEDC',
+  proGold:        '#A16207',
+  proTint:        '#FBF0D9',
 
   danger:         '#A8372F',
   dangerSoft:     '#F7E4E2',

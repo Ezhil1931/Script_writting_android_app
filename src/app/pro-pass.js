@@ -184,7 +184,7 @@ export default function ProPassScreen() {
           onPress={watchAd} style={({ pressed }) => [styles.button, !disabled && styles.buttonActive, disabled && styles.disabled, pressed && styles.pressed]}>
           <Text style={[styles.buttonText, !disabled && styles.buttonTextActive, disabled && styles.disabledText]}>{buttonLabel}</Text>
         </Pressable>
-        <Text style={styles.buttonHint}>Each video activates Pro Pass for {rewardHours} hrs, stacking up to {maxHours} hrs</Text>
+        <Text style={styles.buttonHint}>Each video adds {rewardHours} hrs (up to {maxHours} hrs).</Text>
         {rollback || helper ? (
           <Text accessibilityLiveRegion="polite" style={styles.helper}>
             {rollback ? 'Device clock moved back. Correct the time to use Pro Pass.' : helper}
@@ -238,5 +238,5 @@ const makeStyles = c => ({
   disabledText: { color: c.inkMuted },
   pressed: { opacity: 0.85 },
   helper: { color: c.inkMuted, textAlign: 'center', marginTop: spacing.sm, fontSize: 10 },
-  buttonHint: { color: c.inkMuted, textAlign: 'center', marginTop: spacing.xs, fontSize: 11 },
+  buttonHint: { color: c.inkMuted, textAlign: 'center', marginTop: spacing.xs, fontSize: 10 },
 });

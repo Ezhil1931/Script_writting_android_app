@@ -4,7 +4,7 @@ export const DATABASE_NAME = 'scriptwriter.db';
 export const TRASH_RETENTION_DAYS = 10;
 export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
-const DATABASE_VERSION = 9;
+const DATABASE_VERSION = 10;
 
 // Each step records its new version as soon as it has finished, so a step
 // that completed is never run again — even if the app is closed or a later
@@ -165,6 +165,21 @@ CREATE TABLE IF NOT EXISTS app_state (
       await db.execAsync(`ALTER TABLE scripts ADD COLUMN notes TEXT NOT NULL DEFAULT '';`);
     }
     await setVersion(9);
+  }
+
+  if (currentDbVersion === 9) {
+    await db.execAsync(`
+CREATE TABLE IF NOT EXISTS script_versions (
+  id TEXT PRIMARY KEY NOT NULL,
+  scriptId TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '[]',
+  wordCount INTEGER NOT NULL DEFAULT 0,
+  createdAt INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_script_versions_script ON script_versions (scriptId, createdAt DESC);
+`);
+    await setVersion(10);
   }
 }
 

@@ -189,7 +189,7 @@ export const FORMAT_PROFILES = {
       // Character profiles (gender, age, role, relationships) are stored only
       // for formats that plan a cast; others just list names from the dialogue.
       characterProfiles: true,
-      castStats: false,
+      castStats: true,
       runningTime: false,
       cues: false,
     },
@@ -824,7 +824,7 @@ export const FORMAT_PROFILES = {
       measure: 500,
     },
     title: { credit: 'Written by', subtitle: 'An Audio / Podcast Script' },
-    features: { breakdown: true, keyscript: true, sceneNav: false },
+    features: { breakdown: true, keyscript: true, sceneNav: true },
     panel: {
       enabled: true,
       headingLabel: 'Section',

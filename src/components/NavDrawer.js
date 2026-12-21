@@ -216,7 +216,22 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
           <View style={styles.items}>
             {items
               .filter((item) => !item.destructive)
-              .map((item) => renderItem(item))}
+              .map((item, idx, list) => {
+                const showSection = item.section && (idx === 0 || list[idx - 1].section !== item.section);
+                return (
+                  <View key={item.key}>
+                    {showSection ? (
+                      <Text
+                        style={[styles.sectionLabel, idx > 0 && styles.sectionLabelSpaced]}
+                        accessibilityRole="header"
+                      >
+                        {item.section}
+                      </Text>
+                    ) : null}
+                    {renderItem(item)}
+                  </View>
+                );
+              })}
           </View>
 
           {showThemeToggle ? (
@@ -317,6 +332,18 @@ function useStyles() {
     items: {
       paddingHorizontal: spacing.md,
       gap: spacing.xs,
+    },
+    sectionLabel: {
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 0.9,
+      textTransform: 'uppercase',
+      color: c.inkFaint,
+      paddingHorizontal: spacing.md,
+      paddingBottom: 2,
+    },
+    sectionLabelSpaced: {
+      marginTop: spacing.sm,
     },
     item: {
       flexDirection: 'row',

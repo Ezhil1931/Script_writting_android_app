@@ -3,7 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { EditorSkeleton } from '../components/EditorSkeleton';
 import { getScript } from '../db/scripts';
@@ -49,16 +49,29 @@ function buildPages(script) {
   const formatId = normalizeScriptFormat(script.format);
   const profile = getScriptFormat(formatId);
   const pages = [{ kind: 'title' }];
+  const scenePages = [];
   if (profile.print.twoColumn) {
     paginateAv(script.content, formatId).forEach((page, i) => {
-      pages.push({ kind: 'av', items: page.items, number: i + 1 });
+      const pageIndex = i + 1;
+      pages.push({ kind: 'av', items: page.items, number: pageIndex });
+      for (const item of page.items) {
+        if (item.kind === 'full' && item.block?.type === profile.headingKey) {
+          scenePages.push(pageIndex);
+        }
+      }
     });
   } else {
     paginate(script.content, formatId).forEach((blocks, i) => {
-      pages.push({ kind: 'page', blocks, number: i + 1 });
+      const pageIndex = i + 1;
+      pages.push({ kind: 'page', blocks, number: pageIndex });
+      for (const block of blocks) {
+        if (block?.type === profile.headingKey) {
+          scenePages.push(pageIndex);
+        }
+      }
     });
   }
-  return { formatId, pages };
+  return { formatId, pages, scenePages };
 }
 
 export default function PreviewScreen() {
@@ -72,8 +85,10 @@ export default function PreviewScreen() {
   const [built, setBuilt] = useState(null);
   const [zoomIndex, setZoomIndex] = useState(0);
   const [current, setCurrent] = useState(0);
+  const [scenePos, setScenePos] = useState(-1);
   const [listHeight, setListHeight] = useState(0);
   const listRef = useRef(null);
+  const scenePagesRef = useRef([]);
 
   // Read the script every time the page opens, so the preview is never stale.
   useFocusEffect(
@@ -114,6 +129,11 @@ export default function PreviewScreen() {
   }, [script]);
 
   const formatId = built?.formatId ?? 'film';
+  const profile = useMemo(() => getScriptFormat(formatId), [formatId]);
+  const scenePages = useMemo(() => built?.scenePages ?? [], [built]);
+  useEffect(() => {
+    scenePagesRef.current = scenePages;
+  }, [scenePages]);
   const m = useMemo(() => pageMetrics(formatId), [formatId]);
   const zoom = ZOOMS[zoomIndex];
   const gutter = spacing.md;
@@ -125,11 +145,50 @@ export default function PreviewScreen() {
 
   const onViewableItemsChanged = useCallback(({ viewableItems }) => {
     const first = viewableItems.find((v) => v.isViewable);
-    if (first && typeof first.index === 'number') setCurrent(first.index);
+    if (first && typeof first.index === 'number') {
+      setCurrent(first.index);
+      const list = scenePagesRef.current;
+      if (list.length) {
+        let pos = -1;
+        for (let i = 0; i < list.length; i += 1) {
+          if (list[i] <= first.index) pos = i;
+          else break;
+        }
+        setScenePos(pos);
+      }
+    }
   }, []);
 
   const total = built ? built.pages.length - 1 : 0;
   const pageLabel = !built ? '' : current === 0 ? 'Title page' : `Page ${current} of ${total}`;
+  const shownScenePos = scenePages.length ? Math.min(scenePos, scenePages.length - 1) : -1;
+  const showTop = !!built && built.pages.length > 1 && current >= Math.floor(built.pages.length / 2);
+
+  const goPrevScene = () => {
+    if (!scenePages.length || shownScenePos <= 0) return;
+    const target = shownScenePos - 1;
+    setScenePos(target);
+    listRef.current?.scrollToIndex({ index: scenePages[target], animated: true, viewPosition: 0 });
+  };
+
+  const goNextScene = () => {
+    if (!scenePages.length || shownScenePos >= scenePages.length - 1) return;
+    const target = shownScenePos + 1;
+    setScenePos(target);
+    listRef.current?.scrollToIndex({ index: scenePages[target], animated: true, viewPosition: 0 });
+  };
+
+  const toggleTopEnd = () => {
+    if (!built || built.pages.length <= 1) return;
+    if (showTop) {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    } else if (listHeight > 0) {
+      const targetOffset = Math.max(0, built.pages.length * rowLength + gutter * 2 - listHeight);
+      listRef.current?.scrollToOffset({ offset: targetOffset, animated: true });
+    } else {
+      listRef.current?.scrollToEnd({ animated: true });
+    }
+  };
 
   const renderItem = ({ item }) => (
     <View style={{ width: contentW, alignItems: 'center', height: rowLength }}>
@@ -146,6 +205,65 @@ export default function PreviewScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <AppHeader title="Preview" subtitle={script?.title} onBack={() => router.back()} />
+
+      {built && built.pages.length > 1 && profile.features.sceneNav ? (
+        <View style={styles.sceneNavBar}>
+          <Text style={styles.sceneNavLabel} numberOfLines={1}>
+            {profile.panel.headingLabel}
+            {scenePages.length
+              ? ` ${shownScenePos >= 0 ? shownScenePos + 1 : '–'} / ${scenePages.length}`
+              : ''}
+          </Text>
+          <View style={styles.sceneNavBtns}>
+            <Pressable
+              onPress={goPrevScene}
+              disabled={shownScenePos <= 0}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.navBtn,
+                shownScenePos <= 0 && styles.zoomBtnOff,
+                pressed && shownScenePos > 0 && styles.zoomBtnPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Previous ${profile.panel.headingLabel.toLowerCase()}`}
+            >
+              <Ionicons name="chevron-up" size={20} color={shownScenePos <= 0 ? colors.inkFaint : colors.ink} />
+            </Pressable>
+            <Pressable
+              onPress={goNextScene}
+              disabled={shownScenePos >= scenePages.length - 1}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.navBtn,
+                shownScenePos >= scenePages.length - 1 && styles.zoomBtnOff,
+                pressed && shownScenePos < scenePages.length - 1 && styles.zoomBtnPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Next ${profile.panel.headingLabel.toLowerCase()}`}
+            >
+              <Ionicons
+                name="chevron-down"
+                size={20}
+                color={shownScenePos >= scenePages.length - 1 ? colors.inkFaint : colors.ink}
+              />
+            </Pressable>
+            <View style={styles.sceneNavDivider} />
+            <Pressable
+              onPress={toggleTopEnd}
+              hitSlop={6}
+              style={({ pressed }) => [styles.navBtn, pressed && styles.zoomBtnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={showTop ? 'Go to top of script' : 'Go to end of script'}
+            >
+              <MaterialIcons
+                name={showTop ? 'vertical-align-top' : 'vertical-align-bottom'}
+                size={20}
+                color={colors.ink}
+              />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.stage} onLayout={(e) => setListHeight(e.nativeEvent.layout.height)}>
         {!built ? (
@@ -463,6 +581,45 @@ function TitlePage({ script, formatId, k, m }) {
 function useStyles() {
   return useThemedStyles((c) => ({
     safe: { flex: 1, backgroundColor: c.background },
+    sceneNavBar: {
+      flexShrink: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs + 2,
+      backgroundColor: c.background,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.line,
+    },
+    sceneNavLabel: {
+      flexShrink: 1,
+      marginRight: spacing.sm,
+      fontSize: 12,
+      fontWeight: '600',
+      color: c.inkMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+    },
+    sceneNavBtns: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    sceneNavDivider: {
+      width: StyleSheet.hairlineWidth,
+      height: 20,
+      marginHorizontal: 4,
+      backgroundColor: c.line,
+    },
+    navBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.pill,
+      backgroundColor: c.surfaceMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     stage: { flex: 1 },
     loading: { flex: 1, alignItems: 'center', paddingTop: spacing.md, paddingHorizontal: spacing.md },
     skeletonPage: {

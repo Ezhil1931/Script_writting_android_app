@@ -40,9 +40,9 @@ export default function TrashScreen() {
       {/* Pinned above the list so only the scripts scroll. */}
       <View style={[styles.noteWrap, { maxWidth: CONTENT_MAX_WIDTH }]}>
         <View style={styles.note}>
-          <Ionicons name="information-circle-outline" size={18} color={colors.inkMuted} />
+          <Ionicons name="information-circle-outline" size={15} color={colors.inkMuted} />
           <Text style={styles.noteText}>
-            Scripts are permanently deleted {TRASH_RETENTION.days} days after being moved to Trash.
+            Deleted scripts are removed after {TRASH_RETENTION.days} days.
           </Text>
         </View>
       </View>
@@ -157,13 +157,13 @@ const makeStyles = (c) => ({
     gap: spacing.sm,
     backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
   },
   noteText: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 11,
+    lineHeight: 15,
     color: c.inkMuted,
   },
   card: {

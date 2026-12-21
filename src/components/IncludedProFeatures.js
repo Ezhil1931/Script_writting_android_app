@@ -16,6 +16,7 @@ const sections = [
   { icon: 'cube-outline', title: 'Props', description: 'Keep track of the props each scene needs.' },
   { icon: 'people-outline', title: 'Characters', description: 'Manage character profiles and relationships.' },
   { icon: 'stats-chart-outline', title: 'Script Details', description: 'See timing or cast stats for your script format.' },
+  { icon: 'time-outline', title: 'Past Drafts', description: 'View and restore auto-saved backups of your script.' },
   ] },
 ];
 

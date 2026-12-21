@@ -2,9 +2,8 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
-import { StatusBar } from 'expo-status-bar';
 import { Suspense, useEffect } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { AppState, Image, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -84,6 +83,22 @@ function Startup() {
 
 function App() {
   const { colors, isDark } = useTheme();
+  const barStyle = isDark ? 'light-content' : 'dark-content';
+
+  useEffect(() => {
+    const applyStatusBar = () => {
+      StatusBar.setBarStyle(barStyle, false);
+      if (Platform.OS === 'android') {
+        StatusBar.setTranslucent(true);
+        StatusBar.setBackgroundColor('transparent', false);
+      }
+    };
+    applyStatusBar();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') applyStatusBar();
+    });
+    return () => sub.remove();
+  }, [barStyle]);
 
   return (
     <>
@@ -96,7 +111,7 @@ function App() {
         importantForAccessibility="no-hide-descendants"
       />
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <StatusBar translucent backgroundColor="transparent" barStyle={barStyle} />
         <Stack
           screenOptions={{
             headerShown: false,
@@ -118,7 +133,7 @@ export default function RootLayout() {
           on every screen), so the provider is told about both translucent bars
           here instead of on the StatusBar components. Keyboard preloading is off
           so the IME never flashes up on launch. */}
-      <KeyboardProvider statusBarTranslucent navigationBarTranslucent preload={false}>
+      <KeyboardProvider preload={false}>
         <SafeAreaProvider>
           <Suspense fallback={null}>
             <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrateDbIfNeeded} useSuspense>

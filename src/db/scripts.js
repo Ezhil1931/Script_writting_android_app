@@ -190,6 +190,7 @@ async function deleteScriptRelated(db, scriptId) {
   await db.runAsync(`DELETE FROM locations WHERE scriptId = ?`, scriptId);
   await db.runAsync(`DELETE FROM props WHERE scriptId = ?`, scriptId);
   await db.runAsync(`DELETE FROM characters WHERE scriptId = ?`, scriptId);
+  await db.runAsync(`DELETE FROM script_versions WHERE scriptId = ?`, scriptId);
 }
 
 export async function deleteScriptForever(db, id) {

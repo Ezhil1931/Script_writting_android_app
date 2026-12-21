@@ -123,7 +123,7 @@ export default function PropsScreen() {
         ListHeaderComponent={
           items.length > 0 ? (
             <View style={styles.hint}>
-              <Ionicons name="information-circle-outline" size={16} color={look.fg} />
+              <Ionicons name="information-circle-outline" size={15} color={look.fg} />
               <Text style={styles.hintText} numberOfLines={1}>
                 Props are added inside scenes — tap a scene.
               </Text>
@@ -266,8 +266,8 @@ const makeStyles = (c) => ({
   },
   hintText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 15,
     color: c.inkMuted,
   },
   card: {

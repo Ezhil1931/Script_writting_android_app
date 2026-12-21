@@ -85,9 +85,9 @@ export default function SceneTrashScreen() {
         contentContainerStyle={[styles.list, { maxWidth: CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }]}
         ListHeaderComponent={
           <View style={styles.note}>
-            <Ionicons name="information-circle-outline" size={18} color={colors.inkMuted} />
+            <Ionicons name="information-circle-outline" size={15} color={colors.inkMuted} />
             <Text style={styles.noteText}>
-              Deleted {nounLower}s are kept for {TRASH_RETENTION.days} days and can be restored to their original position.
+              Deleted {nounLower}s are kept for {TRASH_RETENTION.days} days.
             </Text>
           </View>
         }
@@ -183,14 +183,14 @@ const makeStyles = (c) => ({
     gap: spacing.sm,
     backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.md,
   },
   noteText: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 11,
+    lineHeight: 15,
     color: c.inkMuted,
   },
   card: {
