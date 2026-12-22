@@ -220,7 +220,7 @@ export default function PropsScreen() {
       <ConfirmDialog
         visible={!!deleteTarget}
         title="Remove prop?"
-        message={`"${deleteTarget?.name}" will be removed and scenes using it will have this prop unlinked.`}
+        message={`"${deleteTarget?.name}" will be removed from this script.\n${noun}s using it will be unlinked.`}
         icon="cube-outline"
         cancelLabel="Cancel"
         confirmLabel="Remove"

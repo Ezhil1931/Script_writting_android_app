@@ -405,9 +405,9 @@ function SceneList({ scriptId }) {
       <ConfirmDialog
         visible={deleteTarget != null}
         title={`Move ${nounLower} to Trash?`}
-        message={`"${deleteTarget?.block?.name || `${noun} ${deleteTarget?.num}`}" will be moved to Deleted ${noun}s. It can be restored for 10 days.`}
+        message={`"${deleteTarget?.block?.name || `${noun} ${deleteTarget?.num}`}" will move to Deleted ${noun}s.\nYou can restore it for 10 days.`}
         icon="trash-outline"
-        confirmLabel="Move to Trash"
+        confirmLabel="Move"
         onCancel={closeDelete}
         onConfirm={confirmDelete}
       />

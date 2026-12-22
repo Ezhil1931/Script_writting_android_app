@@ -11,7 +11,6 @@ import { useRewardedProPass } from '../hooks/useRewardedProPass';
 import { ACTIVATE_PASS_LABEL, EXTEND_PASS_LABEL } from '../utils/proPassLabels';
 import { preloadRewardedAd } from '../services/adMobService';
 import {
-  IS_TEST_PASS_BUILD,
   emptyState,
   readPassState,
   savePassState,
@@ -38,10 +37,8 @@ export default function ProPassScreen() {
   const [state, setState] = useState(emptyState());
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const [busy, setBusy] = useState(false);
   const [helper, setHelper] = useState('');
   const [rollback, setRollback] = useState(false);
-  const pending = useRef(false);
   const mounted = useRef(false);
 
   const seconds = remainingSeconds(state.proExpiry, now);
@@ -53,7 +50,7 @@ export default function ProPassScreen() {
   const cooldownMs = cooldownRemainingMs(state.lastAdWatchedAt, now);
   const cooldown = active && !capped && cooldownMs > 0;
   const adReady = !active || (state.adsWatchedCount < MAX_ADS_PER_CYCLE && !cooldown);
-  const disabled = !loaded || busy || flow.busy || rollback || capped || cooldown;
+  const disabled = !loaded || flow.busy || rollback || capped || cooldown;
 
 
   async function refresh() {
@@ -105,27 +102,8 @@ export default function ProPassScreen() {
   }, [rollback]);
 
   useEffect(() => {
-    if (adReady && !busy && !rollback && loaded) preloadRewardedAd();
-  }, [adReady, busy, rollback, loaded, state.adsWatchedCount, active]);
-
-  async function resetTestPass() {
-    if (!IS_TEST_PASS_BUILD || !active || pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    try {
-      await savePassState(emptyState());
-      if (mounted.current) {
-        setState(emptyState());
-        setRollback(false);
-        setNow(Date.now());
-      }
-    } catch {
-      if (mounted.current) setHelper('Could not reset your test pass. Please try again.');
-    } finally {
-      pending.current = false;
-      if (mounted.current) setBusy(false);
-    }
-  }
+    if (adReady && !rollback && loaded) preloadRewardedAd();
+  }, [adReady, rollback, loaded, state.adsWatchedCount, active]);
 
   async function watchAd() {
     if (disabled) return;
@@ -155,12 +133,6 @@ export default function ProPassScreen() {
             <Ionicons name="diamond-outline" size={15} color={colors.proGold} accessible={false} />
             <Text accessibilityRole="header" style={styles.status}>{active ? 'Pro Pass Active' : 'Pro Pass Inactive'}</Text>
           </View>
-          {IS_TEST_PASS_BUILD && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Reset test Pro Pass" disabled={!active || busy}
-              accessibilityState={{ disabled: !active || busy }} onPress={resetTestPass} style={styles.testReset}>
-              <Ionicons name="refresh-outline" size={17} color={active && !busy ? colors.proGold : colors.inkFaint} />
-            </Pressable>
-          )}
           <View accessible accessibilityRole="timer" accessibilityLabel={`Time remaining: ${clock}`} style={styles.clock}>
             {clock.split(':').map((pair, i) => (
               <Fragment key={i}>
@@ -180,7 +152,7 @@ export default function ProPassScreen() {
         <IncludedProFeatures />
       </ScrollView>
       <View style={[styles.column, styles.footer]}>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: busy || flow.busy }} disabled={disabled}
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: flow.busy }} disabled={disabled}
           onPress={watchAd} style={({ pressed }) => [styles.button, !disabled && styles.buttonActive, disabled && styles.disabled, pressed && styles.pressed]}>
           <Text style={[styles.buttonText, !disabled && styles.buttonTextActive, disabled && styles.disabledText]}>{buttonLabel}</Text>
         </Pressable>
@@ -223,8 +195,7 @@ const makeStyles = c => ({
   card: { paddingTop: spacing.md, paddingBottom: spacing.md, overflow: 'hidden', backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: radius.lg },
   timerHeading: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xs, paddingHorizontal: spacing.sm, borderRadius: radius.pill, backgroundColor: c.proTint },
   status: { flexShrink: 1, color: c.proGold, fontSize: 12, fontWeight: '600' },
-  testReset: { position: 'absolute', top: 0, right: spacing.xs, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  clock: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginVertical: spacing.sm, marginHorizontal: spacing.md, gap: spacing.xs },
+  clock: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginVertical: spacing.lg, marginHorizontal: spacing.md, gap: spacing.xs },
   tile: { width: 48, flexShrink: 1, aspectRatio: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: c.surfaceMuted, borderRadius: radius.sm },
   digits: { width: '100%', textAlign: 'center', color: c.ink, fontFamily: FONT_BOLD, fontVariant: ['tabular-nums'], fontSize: 28, includeFontPadding: false },
   colon: { textAlign: 'center', color: c.proGold, fontFamily: FONT_BOLD, fontSize: 18, includeFontPadding: false },

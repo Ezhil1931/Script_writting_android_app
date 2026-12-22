@@ -138,8 +138,10 @@ function useStyles() {
     btn: {
       flex: 1,
       alignItems: 'center',
+      justifyContent: 'center',
       borderRadius: radius.md,
       paddingVertical: 12,
+      paddingHorizontal: spacing.sm,
     },
     btnPressed: { opacity: 0.85 },
     cancelBtn: {
@@ -149,6 +151,7 @@ function useStyles() {
       fontSize: 15,
       fontWeight: '600',
       color: c.ink,
+      textAlign: 'center',
     },
     confirmBtn: {
       backgroundColor: c.danger,
@@ -162,6 +165,7 @@ function useStyles() {
       fontSize: 15,
       fontWeight: '700',
       color: c.surface,
+      textAlign: 'center',
     },
     confirmTextPro: { color: c.proGold },
   }));

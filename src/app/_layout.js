@@ -90,7 +90,7 @@ function App() {
       StatusBar.setBarStyle(barStyle, false);
       if (Platform.OS === 'android') {
         StatusBar.setTranslucent(true);
-        StatusBar.setBackgroundColor('transparent', false);
+        StatusBar.setBackgroundColor(colors.background, false);
       }
     };
     applyStatusBar();
@@ -98,7 +98,7 @@ function App() {
       if (state === 'active') applyStatusBar();
     });
     return () => sub.remove();
-  }, [barStyle]);
+  }, [barStyle, colors.background]);
 
   return (
     <>
@@ -111,7 +111,7 @@ function App() {
         importantForAccessibility="no-hide-descendants"
       />
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <StatusBar translucent backgroundColor="transparent" barStyle={barStyle} />
+        <StatusBar translucent backgroundColor={colors.background} barStyle={barStyle} />
         <Stack
           screenOptions={{
             headerShown: false,

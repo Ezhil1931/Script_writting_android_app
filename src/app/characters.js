@@ -171,7 +171,7 @@ export default function CharactersScreen() {
       <ConfirmDialog
         visible={!!deleteTarget}
         title="Delete character?"
-        message={`"${deleteTarget?.name}" will be permanently removed from this script's characters.`}
+        message={`"${deleteTarget?.name}" will be removed from this script.\nThis cannot be undone.`}
         cancelLabel="Cancel"
         confirmLabel="Delete"
         onCancel={() => setDeleteTarget(null)}

@@ -3,6 +3,23 @@ import { normalizeScriptFormat } from '../format/scriptFormats';
 import { createScriptWithBlocks, getScript, updateScriptBlocks } from './scripts';
 
 export const MAX_VERSIONS_PER_SCRIPT = 10;
+// Keep 1 extra slot so hiding the snapshot that matches the live script still
+// leaves up to MAX_VERSIONS_PER_SCRIPT older drafts visible.
+const MAX_STORED_VERSIONS = MAX_VERSIONS_PER_SCRIPT + 1;
+
+// Serialize snapshot writes per script so overlapping saves (editor blur,
+// app background, opening Past Drafts) never race and insert duplicate drafts.
+const saveLocks = new Map();
+
+function withSaveLock(scriptId, task) {
+  const prev = saveLocks.get(scriptId) || Promise.resolve();
+  const next = prev.catch(() => {}).then(task);
+  saveLocks.set(scriptId, next);
+  next.finally(() => {
+    if (saveLocks.get(scriptId) === next) saveLocks.delete(scriptId);
+  });
+  return next;
+}
 
 function toId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -15,45 +32,47 @@ export async function saveVersionSnapshot(db, scriptId, blocks, options = {}) {
   if (!scriptId || !Array.isArray(blocks) || blocks.length === 0) return null;
   if (!blocks.some((b) => String(b?.text || '').trim().length > 0)) return null;
 
-  const label = String(options?.label || '').trim();
-  const contentJson = JSON.stringify(serialiseBlocks(blocks));
+  return withSaveLock(scriptId, async () => {
+    const label = String(options?.label || '').trim();
+    const contentJson = JSON.stringify(serialiseBlocks(blocks));
 
-  const latest = await db.getFirstAsync(
-    `SELECT content FROM script_versions WHERE scriptId = ? ORDER BY createdAt DESC LIMIT 1`,
-    scriptId
-  );
-  if (latest && latest.content === contentJson) return null;
+    const latest = await db.getFirstAsync(
+      `SELECT length(content) AS len, content FROM script_versions WHERE scriptId = ? ORDER BY createdAt DESC LIMIT 1`,
+      scriptId
+    );
+    if (latest && latest.len === contentJson.length && latest.content === contentJson) return null;
 
-  const now = Date.now();
-  const id = toId();
-  const wordCount = countWords(blocks);
+    const now = Date.now();
+    const id = toId();
+    const wordCount = countWords(blocks);
 
-  await db.runAsync(
-    `INSERT INTO script_versions (id, scriptId, label, content, wordCount, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    id,
-    scriptId,
-    label,
-    contentJson,
-    wordCount,
-    now
-  );
+    await db.runAsync(
+      `INSERT INTO script_versions (id, scriptId, label, content, wordCount, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      id,
+      scriptId,
+      label,
+      contentJson,
+      wordCount,
+      now
+    );
 
-  await db.runAsync(
-    `DELETE FROM script_versions
-     WHERE scriptId = ?
-       AND id NOT IN (
-         SELECT id FROM script_versions
-         WHERE scriptId = ?
-         ORDER BY createdAt DESC
-         LIMIT ?
-       )`,
-    scriptId,
-    scriptId,
-    MAX_VERSIONS_PER_SCRIPT
-  );
+    await db.runAsync(
+      `DELETE FROM script_versions
+       WHERE scriptId = ?
+         AND id NOT IN (
+           SELECT id FROM script_versions
+           WHERE scriptId = ?
+           ORDER BY createdAt DESC
+           LIMIT ?
+         )`,
+      scriptId,
+      scriptId,
+      MAX_STORED_VERSIONS
+    );
 
-  return { id, scriptId, label, wordCount, createdAt: now };
+    return { id, scriptId, label, wordCount, createdAt: now };
+  });
 }
 
 // Fast metadata-only lookup (never reads or parses scripts.content).
@@ -75,68 +94,70 @@ export async function getScriptHeader(db, scriptId) {
 // it matches the newest saved version string or already has fresh word stats.
 export async function saveCurrentScriptVersion(db, scriptId, options = {}) {
   if (!scriptId) return null;
-  const row = await db.getFirstAsync(
-    `SELECT id, format, content, wordCount, statsAt, updatedAt FROM scripts WHERE id = ?`,
-    scriptId
-  );
-  if (!row || !row.content || row.content === '[]') return null;
+  return withSaveLock(scriptId, async () => {
+    const row = await db.getFirstAsync(
+      `SELECT id, format, content, wordCount, statsAt, updatedAt FROM scripts WHERE id = ?`,
+      scriptId
+    );
+    if (!row || !row.content || row.content === '[]') return null;
 
-  const latest = await db.getFirstAsync(
-    `SELECT length(content) AS len, content FROM script_versions WHERE scriptId = ? ORDER BY createdAt DESC LIMIT 1`,
-    scriptId
-  );
-  if (latest && latest.len === row.content.length && latest.content === row.content) return null;
+    const latest = await db.getFirstAsync(
+      `SELECT length(content) AS len, content FROM script_versions WHERE scriptId = ? ORDER BY createdAt DESC LIMIT 1`,
+      scriptId
+    );
+    if (latest && latest.len === row.content.length && latest.content === row.content) return null;
 
-  const hasFreshWords =
-    row.statsAt != null &&
-    row.statsAt === row.updatedAt &&
-    row.wordCount != null &&
-    row.wordCount > 0;
+    const hasFreshWords =
+      row.statsAt != null &&
+      row.statsAt === row.updatedAt &&
+      row.wordCount != null &&
+      row.wordCount > 0;
 
-  let wordCount;
-  if (hasFreshWords) {
-    wordCount = row.wordCount;
-  } else {
-    const blocks = parseBlocks(JSON.parse(row.content), normalizeScriptFormat(row.format));
-    if (!blocks.length || !blocks.some((b) => String(b?.text || '').trim().length > 0)) return null;
-    wordCount = countWords(blocks);
-  }
+    let wordCount;
+    if (hasFreshWords) {
+      wordCount = row.wordCount;
+    } else {
+      const blocks = parseBlocks(JSON.parse(row.content), normalizeScriptFormat(row.format));
+      if (!blocks.length || !blocks.some((b) => String(b?.text || '').trim().length > 0)) return null;
+      wordCount = countWords(blocks);
+    }
 
-  const label = String(options?.label || '').trim();
-  const now = Date.now();
-  const id = toId();
+    const label = String(options?.label || '').trim();
+    const now = Date.now();
+    const id = toId();
 
-  await db.runAsync(
-    `INSERT INTO script_versions (id, scriptId, label, content, wordCount, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    id,
-    scriptId,
-    label,
-    row.content,
-    wordCount,
-    now
-  );
+    await db.runAsync(
+      `INSERT INTO script_versions (id, scriptId, label, content, wordCount, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      id,
+      scriptId,
+      label,
+      row.content,
+      wordCount,
+      now
+    );
 
-  await db.runAsync(
-    `DELETE FROM script_versions
-     WHERE scriptId = ?
-       AND id NOT IN (
-         SELECT id FROM script_versions
-         WHERE scriptId = ?
-         ORDER BY createdAt DESC
-         LIMIT ?
-       )`,
-    scriptId,
-    scriptId,
-    MAX_VERSIONS_PER_SCRIPT
-  );
+    await db.runAsync(
+      `DELETE FROM script_versions
+       WHERE scriptId = ?
+         AND id NOT IN (
+           SELECT id FROM script_versions
+           WHERE scriptId = ?
+           ORDER BY createdAt DESC
+           LIMIT ?
+         )`,
+      scriptId,
+      scriptId,
+      MAX_STORED_VERSIONS
+    );
 
-  return { id, scriptId, label, wordCount, createdAt: now };
+    return { id, scriptId, label, wordCount, createdAt: now };
+  });
 }
 
 // Lightweight list query (skips loading full content JSON for every row).
 // Uses length(content) first so SQLite skips comparing large JSON strings
-// whenever their lengths differ.
+// whenever their lengths differ, and hides any duplicate copies with identical content.
 export async function listScriptVersions(db, scriptId) {
   if (!scriptId) return [];
   const current = await db.getFirstAsync(
@@ -145,13 +166,23 @@ export async function listScriptVersions(db, scriptId) {
   );
   const currentContent = current?.content ?? '';
   const rows = await db.getAllAsync(
-    `SELECT id, scriptId, label, wordCount, createdAt
-     FROM script_versions
-     WHERE scriptId = ? AND (length(content) != length(?) OR content != ?)
-     ORDER BY createdAt DESC`,
+    `SELECT v.id, v.scriptId, v.label, v.wordCount, v.createdAt
+     FROM script_versions v
+     WHERE v.scriptId = ?
+       AND (length(v.content) != length(?) OR v.content != ?)
+       AND NOT EXISTS (
+         SELECT 1 FROM script_versions v2
+         WHERE v2.scriptId = v.scriptId
+           AND length(v2.content) = length(v.content)
+           AND v2.content = v.content
+           AND (v2.createdAt > v.createdAt OR (v2.createdAt = v.createdAt AND v2.id > v.id))
+       )
+     ORDER BY v.createdAt DESC
+     LIMIT ?`,
     scriptId,
     currentContent,
-    currentContent
+    currentContent,
+    MAX_VERSIONS_PER_SCRIPT
   );
   return rows.map((row) => ({
     id: row.id,

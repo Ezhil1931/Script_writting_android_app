@@ -226,7 +226,7 @@ export default function LocationsScreen() {
       <ConfirmDialog
         visible={!!deleteTarget}
         title={`Remove ${term}?`}
-        message={`"${deleteTarget?.name}" will be removed and scenes using it will have no ${term} assigned.`}
+        message={`"${deleteTarget?.name}" will be removed from this script.\n${noun}s using it will be unlinked.`}
         icon="location-outline"
         cancelLabel="Cancel"
         confirmLabel="Remove"

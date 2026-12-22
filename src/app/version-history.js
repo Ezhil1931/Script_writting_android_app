@@ -30,7 +30,6 @@ import {
   getScriptVersion,
   listScriptVersions,
   MAX_VERSIONS_PER_SCRIPT,
-  restoreScriptVersion,
   saveCurrentScriptVersion,
   saveVersionAsNewScript,
 } from '../db/versions';
@@ -38,19 +37,31 @@ import { buildBlockStyle } from '../format/screenplayFormats';
 import { getScriptFormat } from '../format/scriptFormats';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
-import { formatDateTime, relativeTimeLong } from '../utils/datetime';
+import { setDraftClip } from '../utils/draftClipboard';
+import { relativeTimeLong } from '../utils/datetime';
 
 const CONTENT_MAX_WIDTH = 560;
 const previewCache = new Map();
 const PREVIEW_CHUNK = 120;
 const PREVIEW_BUFFER = 40;
 const PREVIEW_DEFAULT_ROW_H = 38;
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatClockTime(d) {
+  const h24 = d.getHours();
+  const m = d.getMinutes();
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
 
 function formatFriendlyDateTime(ts) {
-  if (!ts) return 'Saved draft';
-  const d = new Date(ts);
+  const value = Number(ts);
+  if (!ts || !Number.isFinite(value) || value <= 0) return 'Saved draft';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'Saved draft';
   const now = new Date();
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const time = formatClockTime(d);
   const sameDay =
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
@@ -63,7 +74,10 @@ function formatFriendlyDateTime(ts) {
     d.getMonth() === yesterday.getMonth() &&
     d.getDate() === yesterday.getDate();
   if (isYesterday) return `Yesterday, ${time}`;
-  return formatDateTime(ts) || 'Saved draft';
+  const dayLabel = `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
+  return d.getFullYear() === now.getFullYear()
+    ? `${dayLabel}, ${time}`
+    : `${dayLabel} ${d.getFullYear()}, ${time}`;
 }
 
 function renderHighlightedText(text, ranges, activeIdx, colors) {
@@ -162,7 +176,9 @@ export default function VersionHistoryScreen() {
   const { script: scriptParam } = useLocalSearchParams();
   const scriptId = typeof scriptParam === 'string' ? scriptParam : '';
   const passActive = useProPassActive();
-  const locked = passActive === false;
+  // Set to `true` to require Pro Pass for Past Drafts after testing.
+  const requireProPass = false;
+  const locked = requireProPass && passActive === false;
 
   const [scriptInfo, setScriptInfo] = useState(null);
   const [versions, setVersions] = useState([]);
@@ -171,9 +187,8 @@ export default function VersionHistoryScreen() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewTab, setPreviewTab] = useState('draft');
   const [previewDiff, setPreviewDiff] = useState(null);
-  const [restoreTarget, setRestoreTarget] = useState(null);
-  const [restoring, setRestoring] = useState(false);
   const [savingCopy, setSavingCopy] = useState(false);
+  const [savedCopy, setSavedCopy] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
   const [copyToast, setCopyToast] = useState('');
   const [proGate, setProGate] = useState(false);
@@ -281,14 +296,9 @@ export default function VersionHistoryScreen() {
   };
 
   const requirePro = () => {
-    if (passActive === true) return true;
+    if (!requireProPass || passActive === true) return true;
     if (passActive === false) setProGate(true);
     return false;
-  };
-
-  const requestRestore = (item) => {
-    if (!item || !requirePro()) return;
-    setRestoreTarget(item);
   };
 
   const showCopyFeedback = useCallback((key, message) => {
@@ -306,16 +316,20 @@ export default function VersionHistoryScreen() {
     async (startIdx) => {
       const blocks = previewVersion?.blocks || [];
       if (!blocks.length || startIdx < 0 || startIdx >= blocks.length) return;
-      const fmt = getScriptFormat(scriptInfo?.format ?? 'film');
+      const fmtId = scriptInfo?.format ?? 'film';
+      const fmt = getScriptFormat(fmtId);
+      const sectionBlocks = [blocks[startIdx]];
       const parts = [String(blocks[startIdx].text || '')];
       for (let i = startIdx + 1; i < blocks.length; i += 1) {
         if (blocks[i].type === fmt.headingKey) break;
+        sectionBlocks.push(blocks[i]);
         parts.push(String(blocks[i].text || ''));
       }
       const text = parts.join('\n').trim();
       if (!text) return;
       try {
         await Clipboard.setStringAsync(text);
+        setDraftClip({ label: fmt.panel.headingLabel, formatId: fmtId, blocks: sectionBlocks });
         showCopyFeedback(startIdx, `Copied ${fmt.panel.headingLabel.toLowerCase()}`);
       } catch (_e) {
         Alert.alert('Could not copy', 'Please try again.');
@@ -330,11 +344,12 @@ export default function VersionHistoryScreen() {
     if (!text) return;
     try {
       await Clipboard.setStringAsync(text);
+      setDraftClip({ label: 'Draft', formatId: scriptInfo?.format ?? 'film', blocks });
       showCopyFeedback('all', 'Copied full draft');
     } catch (_e) {
       Alert.alert('Could not copy', 'Please try again.');
     }
-  }, [previewVersion?.blocks, showCopyFeedback]);
+  }, [previewVersion?.blocks, scriptInfo, showCopyFeedback]);
 
   const handleSaveAsCopy = async () => {
     if (!previewVersion || savingCopy || !requirePro()) return;
@@ -345,20 +360,7 @@ export default function VersionHistoryScreen() {
         Alert.alert('Could not save copy', 'This draft or script could not be found.');
         return;
       }
-      Alert.alert(
-        'Saved as new script',
-        `"${created.title}" has been added to Home. Your current script is unchanged.`,
-        [
-          { text: 'Stay Here', style: 'cancel' },
-          {
-            text: 'Open Copy',
-            onPress: () => {
-              closePreview();
-              router.replace(`/editor/${created.id}`);
-            },
-          },
-        ]
-      );
+      setSavedCopy(created);
     } catch (e) {
       console.warn('save draft copy error', e);
       Alert.alert('Could not save copy', 'Please try again.');
@@ -410,29 +412,6 @@ export default function VersionHistoryScreen() {
     }, 16);
   };
 
-  const confirmRestore = async () => {
-    if (!restoreTarget || restoring) return;
-    setRestoring(true);
-    try {
-      const ok = await restoreScriptVersion(db, restoreTarget.id);
-      if (!ok) {
-        setRestoreTarget(null);
-        Alert.alert('Could not restore', 'This version or script could not be found.');
-        await refresh();
-        return;
-      }
-      setRestoreTarget(null);
-      setPreviewVersion(null);
-      router.back();
-    } catch (e) {
-      console.warn('version restore error', e);
-      setRestoreTarget(null);
-      Alert.alert('Could not restore', 'Please try again.');
-    } finally {
-      setRestoring(false);
-    }
-  };
-
   const formatId = scriptInfo?.format ?? 'film';
   const profile = useMemo(() => getScriptFormat(formatId), [formatId]);
   const previewBlocks = previewVersion?.blocks;
@@ -453,6 +432,14 @@ export default function VersionHistoryScreen() {
     }
     return list;
   }, [previewBlocks, profile.headingKey]);
+
+  const firstContentIdx = useMemo(() => {
+    const blocks = previewBlocks || [];
+    for (let i = 0; i < blocks.length; i += 1) {
+      if (String(blocks[i]?.text || '').trim()) return i;
+    }
+    return -1;
+  }, [previewBlocks]);
 
   useEffect(() => {
     headingIdxRef.current = headingIdx;
@@ -691,7 +678,7 @@ export default function VersionHistoryScreen() {
         <View style={styles.note}>
           <Ionicons name="information-circle-outline" size={15} color={colors.inkMuted} />
           <Text style={styles.noteText}>
-            Up to {MAX_VERSIONS_PER_SCRIPT} older auto-saved drafts.
+            Auto-saved older drafts of this script (up to {MAX_VERSIONS_PER_SCRIPT} kept).
           </Text>
           {locked ? (
             <Pressable
@@ -724,64 +711,67 @@ export default function VersionHistoryScreen() {
             />
           )
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
+          const draftNumber = versions.length - index;
+          const isLatest = index === 0;
+          const isLast = index === versions.length - 1;
           const badge = item.label === 'Before restore' ? 'Saved before restore' : item.label;
           const wordLabel = `${item.wordCount} ${item.wordCount === 1 ? 'word' : 'words'}`;
           return (
-            <Pressable
-              style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-              onPress={() => openPreview(item)}
-              accessibilityRole="button"
-            >
-              <View style={styles.cardTop}>
-                <View style={styles.cardIcon}>
-                  <Ionicons name="time-outline" size={20} color={colors.accentDeep} />
-                </View>
-                <View style={styles.cardBody}>
-                  <View style={styles.titleRow}>
-                    <Text style={styles.cardTitle} numberOfLines={1}>
-                      {formatFriendlyDateTime(item.createdAt)}
+            <View style={styles.timelineRow}>
+              <View style={styles.timelineRail}>
+                <View style={isLatest ? styles.railSpacer : styles.railLineTop} />
+                <View style={[styles.timelineDot, isLatest && styles.timelineDotCurrent]} />
+                <View style={isLast ? styles.railSpacerFlex : styles.railLine} />
+              </View>
+              <Pressable
+                style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+                onPress={() => openPreview(item)}
+                accessibilityRole="button"
+              >
+                <View style={styles.cardTop}>
+                  <View style={styles.cardBody}>
+                    <View style={styles.titleRow}>
+                      <Text style={styles.cardTitle} numberOfLines={1}>
+                        Draft {draftNumber}
+                      </Text>
+                      {isLatest ? (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText} numberOfLines={1}>
+                            Latest
+                          </Text>
+                        </View>
+                      ) : null}
+                      {badge ? (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText} numberOfLines={1}>
+                            {badge}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.cardMeta} numberOfLines={1}>
+                      {formatFriendlyDateTime(item.createdAt)} · {relativeTimeLong(item.createdAt)}
                     </Text>
-                    {badge ? (
-                      <View style={styles.badge}>
-                        <Text style={styles.badgeText} numberOfLines={1}>
-                          {badge}
-                        </Text>
-                      </View>
-                    ) : null}
+                    <Text style={styles.cardWords} numberOfLines={1}>
+                      {wordLabel}
+                    </Text>
                   </View>
-                  <Text style={styles.cardMeta} numberOfLines={1}>
-                    {relativeTimeLong(item.createdAt)} · {wordLabel}
-                  </Text>
+                  <Pressable
+                    style={({ pressed }) => [styles.btnCompact, pressed && styles.btnPressed]}
+                    onPress={() => openPreview(item)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons
+                      name={locked ? 'lock-closed-outline' : 'eye-outline'}
+                      size={15}
+                      color={locked ? colors.proGold : colors.ink}
+                    />
+                    <Text style={styles.btnCompactText}>View</Text>
+                  </Pressable>
                 </View>
-              </View>
-              <View style={styles.cardActions}>
-                <Pressable
-                  style={({ pressed }) => [styles.btn, pressed && styles.btnPressed]}
-                  onPress={() => openPreview(item)}
-                  accessibilityRole="button"
-                >
-                  <Ionicons
-                    name={locked ? 'lock-closed-outline' : 'eye-outline'}
-                    size={16}
-                    color={locked ? colors.proGold : colors.ink}
-                  />
-                  <Text style={styles.btnText}>View</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.btnPressed]}
-                  onPress={() => requestRestore(item)}
-                  accessibilityRole="button"
-                >
-                  <Ionicons
-                    name={locked ? 'lock-closed-outline' : 'arrow-undo-outline'}
-                    size={16}
-                    color={colors.surface}
-                  />
-                  <Text style={[styles.btnText, styles.btnTextPrimary]}>Restore</Text>
-                </Pressable>
-              </View>
-            </Pressable>
+              </Pressable>
+            </View>
           );
         }}
       />
@@ -1060,7 +1050,10 @@ export default function VersionHistoryScreen() {
                       matchColor={colors.searchMatch}
                       activeMatchColor={colors.searchMatchActive}
                       onBlockLayout={handleBlockLayout}
-                      isHeading={block.type === profile.headingKey && !!String(block.text || '').trim()}
+                      isHeading={
+                        (block.type === profile.headingKey && !!String(block.text || '').trim()) ||
+                        index === firstContentIdx
+                      }
                       onCopySection={copySectionFrom}
                       copied={copiedKey === index}
                       copyBtnStyle={styles.sceneCopyBtn}
@@ -1096,22 +1089,13 @@ export default function VersionHistoryScreen() {
               ]}
             >
               <Pressable
-                style={({ pressed }) => [styles.previewBtn, styles.previewBtnSecondary, pressed && styles.btnPressed]}
+                style={({ pressed }) => [styles.previewBtn, styles.btnPrimary, pressed && styles.btnPressed]}
                 disabled={previewLoading || !previewVersion || savingCopy}
                 onPress={handleSaveAsCopy}
                 accessibilityRole="button"
               >
-                <Ionicons name="duplicate-outline" size={16} color={colors.ink} />
-                <Text style={styles.btnText}>{savingCopy ? 'Saving…' : 'Save as Copy'}</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.previewBtn, styles.btnPrimary, pressed && styles.btnPressed]}
-                disabled={previewLoading || !previewVersion || savingCopy}
-                onPress={() => previewVersion && requestRestore(previewVersion)}
-                accessibilityRole="button"
-              >
-                <Ionicons name="arrow-undo-outline" size={16} color={colors.surface} />
-                <Text style={[styles.btnText, styles.btnTextPrimary]}>Restore</Text>
+                <Ionicons name="duplicate-outline" size={16} color={colors.surface} />
+                <Text style={[styles.btnText, styles.btnTextPrimary]}>{savingCopy ? 'Saving…' : 'Save as Copy'}</Text>
               </Pressable>
             </View>
           </View>
@@ -1119,16 +1103,21 @@ export default function VersionHistoryScreen() {
       </Modal>
 
       <ConfirmDialog
-        visible={!!restoreTarget}
+        visible={!!savedCopy}
+        icon="checkmark-circle-outline"
         tone="success"
-        icon="arrow-undo-outline"
-        title="Restore this draft?"
-        message="Your current script will also be saved here, so nothing is lost."
-        cancelLabel="Cancel"
-        confirmLabel={restoring ? 'Restoring…' : 'Restore'}
-        confirmBusy={restoring}
-        onCancel={() => !restoring && setRestoreTarget(null)}
-        onConfirm={confirmRestore}
+        title="Copy saved"
+        message={`Saved "${savedCopy?.title || 'Draft copy'}" to Home.\nYour original script is unchanged.`}
+        cancelLabel="Stay"
+        confirmLabel="Open Copy"
+        onCancel={() => setSavedCopy(null)}
+        onConfirm={() => {
+          const targetId = savedCopy?.id;
+          setSavedCopy(null);
+          if (!targetId) return;
+          closePreview();
+          router.replace(`/editor/${targetId}`);
+        }}
       />
 
       <ConfirmDialog
@@ -1136,7 +1125,7 @@ export default function VersionHistoryScreen() {
         icon="diamond-outline"
         tone="pro"
         title="Pro Pass required"
-        message="Your backups are saved safely. Activate Pro Pass to view and restore past drafts."
+        message="Your backups are saved safely. Activate Pro Pass to view, copy, and save copies of past drafts."
         cancelLabel="Cancel"
         confirmLabel="Activate Pro Pass"
         onCancel={() => setProGate(false)}
@@ -1198,10 +1187,50 @@ const makeStyles = (c) => ({
     paddingHorizontal: spacing.sm,
     paddingTop: spacing.xs,
   },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: spacing.sm,
+  },
+  timelineRail: {
+    width: 18,
+    alignItems: 'center',
+  },
+  railSpacer: {
+    height: 22,
+  },
+  railLineTop: {
+    width: 2,
+    height: 22,
+    backgroundColor: c.line,
+  },
+  railLine: {
+    width: 2,
+    flex: 1,
+    backgroundColor: c.line,
+  },
+  railSpacerFlex: {
+    flex: 1,
+  },
+  timelineDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: c.inkMuted,
+    backgroundColor: c.background,
+    marginVertical: 2,
+  },
+  timelineDotCurrent: {
+    borderColor: c.success,
+    backgroundColor: c.success,
+  },
   card: {
+    flex: 1,
     backgroundColor: c.surface,
     borderRadius: radius.lg,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 4,
     marginBottom: spacing.sm + 2,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.line,
@@ -1210,15 +1239,7 @@ const makeStyles = (c) => ({
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-  },
-  cardIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: c.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.sm,
   },
   cardBody: { flex: 1 },
   titleRow: {
@@ -1244,9 +1265,29 @@ const makeStyles = (c) => ({
     color: c.accentDeep,
   },
   cardMeta: {
-    fontSize: 12,
+    fontSize: 11,
     color: c.inkMuted,
     marginTop: 2,
+  },
+  cardWords: {
+    fontSize: 11,
+    color: c.inkFaint,
+    marginTop: 1,
+  },
+  btnCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: c.surfaceMuted,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 8,
+    flexShrink: 0,
+  },
+  btnCompactText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: c.ink,
   },
   cardActions: {
     flexDirection: 'row',

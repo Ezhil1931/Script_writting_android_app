@@ -43,6 +43,7 @@ import { FilenameDialog } from '../../components/FilenameDialog';
 import { NavDrawer } from '../../components/NavDrawer';
 import { SceneDetailsSection } from '../../components/SceneDetailsSection';
 import { saveCurrentScriptVersion } from '../../db/versions';
+import { clearDraftClip, getDraftClip, subscribeDraftClip } from '../../utils/draftClipboard';
 import { exportScript, exportProject, EXPORT_FORMATS } from '../../exporters/exportService';
 import { SCREENPLAY_FORMATS, buildBlockStyle } from '../../format/screenplayFormats';
 import { formatLook } from '../../format/formatTheme';
@@ -252,6 +253,7 @@ export default function EditorScreen() {
   // native share sheet. Chosen by the two action buttons in the Export sheet.
   const [filenameMode, setFilenameMode] = useState('save');
   const [drawerVisible, setDrawerVisible] = useState(false);
+  const draftClip = useSyncExternalStore(subscribeDraftClip, getDraftClip);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
@@ -633,6 +635,28 @@ export default function EditorScreen() {
     );
   };
 
+  const pasteDraftClip = useCallback(() => {
+    if (!draftClip || !draftClip.blocks?.length) return;
+    const inserted = draftClip.blocks.map((b) => createBlock(b.type, b.text, formatId));
+    let nextFocus = 0;
+    commitBlocks(
+      (prev) => {
+        if (!prev.length) {
+          nextFocus = inserted.length - 1;
+          return inserted;
+        }
+        const idx = Math.min(Math.max(focusedIndex, 0), prev.length - 1);
+        const replaceCurrent = !String(prev[idx]?.text || '').trim();
+        const before = replaceCurrent ? prev.slice(0, idx) : prev.slice(0, idx + 1);
+        const after = prev.slice(idx + 1);
+        nextFocus = before.length + inserted.length - 1;
+        return [...before, ...inserted, ...after];
+      },
+      `paste-draft:${(seqRef.current += 1)}`
+    );
+    setFocusedIndex(nextFocus);
+    clearDraftClip();
+  }, [draftClip, formatId, commitBlocks, focusedIndex]);
   // Session key: same block id keeps one undo step per typing burst.
   const prevTextSessionId = (block) => block?.id ?? 'none';
 
@@ -2047,6 +2071,30 @@ export default function EditorScreen() {
           offset={{ opened: insets.bottom }}
           style={[styles.toolbarSlot, (dialogOpen || hideToolbar) && styles.toolbarHidden]}
         >
+          {draftClip && draftClip.blocks.length > 0 && draftClip.formatId === formatId ? (
+            <View style={styles.pasteClipRow}>
+              <Pressable
+                onPress={pasteDraftClip}
+                style={({ pressed }) => [styles.pasteClipBtn, pressed && { opacity: 0.8 }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Paste copied ${draftClip.label.toLowerCase()}`}
+              >
+                <Ionicons name="clipboard-outline" size={15} color={colors.surface} />
+                <Text style={styles.pasteClipText} numberOfLines={1}>
+                  Paste {draftClip.label}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={clearDraftClip}
+                hitSlop={8}
+                style={({ pressed }) => [styles.pasteClipClose, pressed && { opacity: 0.7 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss copied draft"
+              >
+                <Ionicons name="close" size={15} color={colors.inkMuted} />
+              </Pressable>
+            </View>
+          ) : null}
           {scriptElementsToolbar}
         </KeyboardStickyView>
       </View>
@@ -2610,7 +2658,7 @@ function BlockRow({
         onSubmitEditing={handleSubmit}
         onKeyPress={handleKey}
         selectionColor={colors.accent}
-        autoCapitalize={isUppercaseElement(block.type, formatId) ? 'characters' : undefined}
+        autoCapitalize={isUppercaseElement(block.type, formatId) ? 'characters' : block.type === ELEMENTS.PARENTHETICAL ? 'none' : 'sentences'}
         placeholder={inputPlaceholder}
         placeholderTextColor={colors.editorMuted}
         autoCorrect={false}
@@ -2631,7 +2679,7 @@ function BlockRow({
           style={[styles.sceneHeadingBg, { opacity: sceneBgOpacity }]}
         />
       ) : null}
-      <View style={[styles.parentheticalRow, isParenthetical && { paddingLeft, paddingRight }]}>
+      <View style={[styles.parentheticalRow, (isParenthetical || block.type === ELEMENTS.DIALOGUE) && { paddingLeft, paddingRight }]}>
         {cueTag ? (
           // A box exactly one text line tall, with the label centred in it,
           // so the label lines up with the middle of the line's first row.
@@ -2859,6 +2907,40 @@ const makeStyles = (c) => ({
     paddingBottom: 0,
     color: c.editorInk,
     textAlignVertical: 'top',
+  },
+  pasteClipRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xs + 3,
+  },
+  pasteClipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: c.ink,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  pasteClipText: {
+    color: c.surface,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pasteClipClose: {
+    width: 30,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: c.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   exportToastWrap: {
     position: 'absolute',

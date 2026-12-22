@@ -54,7 +54,7 @@ export default function TrashScreen() {
         ListEmptyComponent={
           loading ? null : (
             <EmptyState
-              icon="🗑"
+              ionIcon="trash-outline"
               title="Trash is empty"
               message="Deleted scripts will appear here and are removed after 10 days."
             />
@@ -117,9 +117,9 @@ export default function TrashScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Delete Forever?"
-        message={`"${deleteTarget?.title}" will be permanently deleted. This cannot be undone.`}
-        confirmLabel="Delete Forever"
+        title="Delete forever?"
+        message={`"${deleteTarget?.title}" will be permanently deleted.\nThis cannot be undone.`}
+        confirmLabel="Delete"
         onCancel={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!deleteTarget) return;

@@ -32,7 +32,7 @@ const DRAWER_WIDTH_RATIO = 0.84;
 // and `badge` (text) shows that format under the title.
 // `brand` shows the app lockup (logo + two-tone name) instead of a plain title.
 export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, look, brand = false, showThemeToggle = false, items = [] }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0);
@@ -45,6 +45,13 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
   // animation started before its view exists can skip straight to the end.
   const [opacity] = useState(() => new Animated.Value(0));
   const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    if (!visible && !mounted) return;
+    const barStyle = isDark ? 'light-content' : 'dark-content';
+    const raf = requestAnimationFrame(() => StatusBar.setBarStyle(barStyle, false));
+    return () => cancelAnimationFrame(raf);
+  }, [visible, mounted, isDark]);
 
   useEffect(() => {
     if (!visible) return;

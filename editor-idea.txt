@@ -1,0 +1,40 @@
+PDF Preview Editor — Simple Implementation Plan
+================================================
+
+Goal
+----
+Let users adjust how their script looks only for PDF preview and PDF export,
+without changing the main writing editor or other export formats.
+
+What to Add (Keep It Simple)
+----------------------------
+1. A small PDF Style button inside the Preview page with:
+   - Font size: Small / Normal / Large
+   - Line spacing: Tight / Normal / Wide
+   - Font family: default script font plus optional alternate font(s)
+   - New page per scene: On / Off
+
+2. Optional exact page breaks:
+   - Either a "Start on new page" option on a scene/line, or
+   - A special "Page Break" marker line users can insert between scenes or lines.
+
+What to Avoid
+-------------
+- Do not use blank empty lines to push text onto the next page, because later
+  edits or font size changes shift those empty lines and leave awkward gaps.
+- Do not add free text editing inside the PDF preview, because keeping manual
+  line breaks identical between preview and exported PDF is complex and fragile.
+
+Step-by-Step Implementation Way
+-------------------------------
+1. Choose whether PDF style settings are saved per script or as one app-wide
+   default.
+2. Add a simple bottom sheet in the Preview page with the Font size, Line
+   spacing, Font family, and New page per scene controls.
+3. Apply the chosen settings to the shared PDF layout logic so Preview and the
+   exported PDF always match.
+4. Refresh the Preview automatically whenever a user changes a setting.
+5. (Optional) Add a simple Page Break marker or "Start on new page" toggle for
+   exact control over where pages break.
+6. Test Preview and exported PDF side-by-side on a phone for both short and
+   long scripts across all formats.

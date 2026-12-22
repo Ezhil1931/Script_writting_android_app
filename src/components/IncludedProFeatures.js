@@ -8,15 +8,14 @@ import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 const sections = [
   { name: 'Exports', features: [
   { icon: 'document-text-outline', title: 'Export Final Draft', extension: '.fdx', description: 'Keep editing your script in Final Draft.' },
-  { icon: 'archive-outline', title: 'Export Key Scripts Backup', extension: '.keyscript', description: 'Back up your whole project in one file: the screenplay, script notes, characters, locations, props and scene details.' },
+  { icon: 'archive-outline', title: 'Export Key Scripts Backup', extension: '.keyscript', description: 'Full project backup: script, notes, characters, locations, props and scene details.' },
   ] },
   { name: 'Script tools', features: [
   { icon: 'location-outline', title: 'Locations', description: 'Track where each scene takes place.' },
   { icon: 'film-outline', title: 'Sets', description: 'List the sets used in your script.' },
   { icon: 'cube-outline', title: 'Props', description: 'Keep track of the props each scene needs.' },
   { icon: 'people-outline', title: 'Characters', description: 'Manage character profiles and relationships.' },
-  { icon: 'stats-chart-outline', title: 'Script Details', description: 'See timing or cast stats for your script format.' },
-  { icon: 'time-outline', title: 'Past Drafts', description: 'View and restore auto-saved backups of your script.' },
+  { icon: 'time-outline', title: 'Past Drafts', description: 'View and copy older auto-saved versions of your script.' },
   ] },
 ];
 
@@ -37,8 +36,8 @@ export const IncludedProFeatures = memo(function IncludedProFeatures() {
             <Text accessibilityRole="header" style={styles.sectionName}>{name}</Text>
             <View style={styles.rule} />
           </View>
-          {features.map(({ icon, title, extension, description }) => (
-            <View key={title} accessible accessibilityLabel={`${title}${extension ? ` (${extension})` : ''}. ${description}`} style={styles.row}>
+          {features.map(({ icon, title, extension, description }, idx) => (
+            <View key={title} accessible accessibilityLabel={`${title}${extension ? ` (${extension})` : ''}. ${description}`} style={[styles.row, idx > 0 && styles.rowDivider]}>
               <Ionicons name={icon} size={22} color={colors.proGold} accessible={false} />
               <View style={styles.copy}>
                 <View style={styles.titleRow}>
@@ -64,7 +63,8 @@ const makeStyles = c => ({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs },
   sectionName: { color: c.proGold, fontWeight: '700', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs + 2 },
+  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
   copy: { flex: 1, gap: 2 },
   titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
   description: { color: c.inkMuted, fontSize: 12, lineHeight: 17 },

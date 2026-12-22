@@ -277,9 +277,9 @@ export default function HomeScreen() {
       <ConfirmDialog
         visible={!!trashTarget}
         title="Move to Trash?"
-        message={`"${trashTarget?.title}" will be kept in Trash for 10 days before permanent deletion.`}
+        message={`"${trashTarget?.title}" will stay in Trash for 10 days.\nAfter that, it is permanently deleted.`}
         cancelLabel="Cancel"
-        confirmLabel="Move to Trash"
+        confirmLabel="Move"
         onCancel={() => setTrashTarget(null)}
         onConfirm={async () => {
           if (!trashTarget) return;

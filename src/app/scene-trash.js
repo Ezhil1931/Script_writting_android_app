@@ -94,7 +94,7 @@ export default function SceneTrashScreen() {
         ListEmptyComponent={
           loaded ? (
             <EmptyState
-              icon="🗑"
+              ionIcon="trash-outline"
               title={`No deleted ${nounLower}s`}
               message={`${noun}s you delete will appear here and can be restored for 10 days.`}
             />
@@ -151,9 +151,9 @@ export default function SceneTrashScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Delete Forever?"
-        message={`"${deleteTarget?.name || deleteTarget?.heading || 'This scene'}" will be permanently deleted. This cannot be undone.`}
-        confirmLabel="Delete Forever"
+        title="Delete forever?"
+        message={`"${deleteTarget?.name || deleteTarget?.heading || `This ${nounLower}`}" will be permanently deleted.\nThis cannot be undone.`}
+        confirmLabel="Delete"
         onCancel={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!deleteTarget) return;
