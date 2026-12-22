@@ -431,3 +431,46 @@ PRE-SUBMISSION CHECKLIST STATUS:
 13. Target API level within one year of the latest major Android release.
 
 *End of file.*
+
+
+---
+
+## 17. Policy Updates & Requirements (Appended 2026-12-22)
+
+> **Sources:** Official Google Play Policy Announcements (`support.google.com/googleplay/android-developer`) & Android Developer documentation (`developer.android.com`).
+
+### A. Policy Announcement — October 29, 2026
+1. **Local Network Permission (`ACCESS_LOCAL_NETWORK`)**
+   - Restricted to apps that require local network access for **core functionality** where system device pickers are insufficient.
+   - Apps targeting **Android 17+ (API level 37+)** must submit a Play Console declaration.
+2. **Manage Contacts Permission**
+   - Restricted to core functionality when system pickers are insufficient.
+   - Apps must submit a Play Console declaration; otherwise use narrowly scoped platform intents.
+3. **AppFunctions API**
+   - Apps exposing AppFunctions (including to AI agents) must comply with all existing Google Play policies.
+   - Strictly prohibited from manipulating or deceiving AI agents, bypassing security controls, or interfering with other apps.
+4. **Subscriptions with Ongoing Eligibility-Based Discounts**
+   - Ongoing eligibility-based discounts (e.g., student plans) must clearly disclose eligibility criteria, verification process, and post-eligibility price/benefit changes.
+
+### B. Developer Program Announcement — December 9, 2026
+1. **Deceptive Behavior Policy Clarification**
+   - Explicitly includes **government seals** among prohibited items that facilitate dishonest/deceptive behavior.
+2. **Google Play Product Requirements — Performance & Stability (Deadline: February 15, 2027)**
+   - **Memory Usage Optimization:** Apps and games must keep dynamic memory usage (anonymous RSS + swap) and bitmap memory usage below documented **90th percentile (P90)** thresholds on mobile and tablet devices by RAM tier.
+   - **DEX Code Optimization:** Apps with **>10 MB** of DEX code (and games with **>50 MB**) must achieve at least **25% coverage** across code optimization, shrinking, and obfuscation (e.g., R8) across all form factors.
+   - Monitor daily metrics via **Android vitals** and **App bundle explorer** in Google Play Console.
+
+### C. Technical Enforcement Dates (2026–2027)
+1. **Target API Level Requirements (Effective August 31, 2026)**
+   - **New apps & app updates:** Must target **Android 16 (API level 36)** or higher (Wear OS / Automotive: API 35+; TV / XR: API 34+).
+   - **Existing apps (discoverability):** Must target **Android 15 (API level 35)** or higher to remain discoverable to new users on newer Android versions.
+   - Play Console extensions typically available up to November 1 of the enforcement year.
+2. **16 KB Memory Page Size Compatibility (Deadline: February 1, 2027)**
+   - All new apps and app updates targeting **Android 15 (API level 35)+** that include native `.so` libraries (C/C++, NDK, React Native, Flutter, third-party SDKs) **must support 16 KB memory page sizes** or updates will be blocked on Google Play.
+   - Check all active tracks (internal, closed, open, production) for leftover non-compliant builds.
+3. **Android Developer Verification**
+   - Identity verification required via Google Play Console (or Android Developer Console outside Play).
+   - User-facing protections began **September 30, 2026** in initial regions (Brazil, Indonesia, Singapore, Thailand); global expansion slated for **2027**.
+   - Local development/testing via Android Studio or ADB is unaffected.
+
+*Appended on 2026-12-22 without modifying sections 0–16.*

@@ -177,7 +177,7 @@ export default function VersionHistoryScreen() {
   const scriptId = typeof scriptParam === 'string' ? scriptParam : '';
   const passActive = useProPassActive();
   // Set to `true` to require Pro Pass for Past Drafts after testing.
-  const requireProPass = false;
+  const requireProPass = true;
   const locked = requireProPass && passActive === false;
 
   const [scriptInfo, setScriptInfo] = useState(null);
