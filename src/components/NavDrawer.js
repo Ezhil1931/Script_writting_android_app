@@ -170,7 +170,7 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
               {brand ? (
                 <View style={styles.lockup}>
                   <View style={styles.logoWrap}>
-                    <Image source={require('../../assets/main_icon.png')} style={styles.logo} resizeMode="contain" />
+                    <Image source={require('../../assets/menu_icon.png')} style={styles.logo} resizeMode="contain" />
                   </View>
                   <View style={styles.lockupText}>
                     <Text style={styles.appName} numberOfLines={1}>

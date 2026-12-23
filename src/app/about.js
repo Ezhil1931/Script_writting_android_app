@@ -49,7 +49,7 @@ export default function AboutScreen() {
       <ScrollView contentContainerStyle={styles.body} bounces={false}>
         <View style={[styles.card, { width: contentWidth }]}>
           <View style={styles.logoWrap}>
-            <Image source={require('../../assets/main_icon.png')} style={styles.logo} resizeMode="contain" />
+            <Image source={require('../../assets/menu_icon.png')} style={styles.logo} resizeMode="contain" />
           </View>
 
           <Text style={styles.appName}>{appName}</Text>

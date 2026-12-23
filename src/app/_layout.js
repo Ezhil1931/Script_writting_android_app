@@ -94,7 +94,7 @@ function App() {
   return (
     <>
       <Image
-        source={require('../../assets/main_icon.png')}
+        source={require('../../assets/menu_icon.png')}
         style={styles.hiddenMenuLogo}
         resizeMode="contain"
         pointerEvents="none"
