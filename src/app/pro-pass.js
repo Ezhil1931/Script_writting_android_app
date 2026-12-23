@@ -83,23 +83,28 @@ export default function ProPassScreen() {
 
   useEffect(() => {
     const tick = () => {
+      if (flow.busy) return;
       const stamp = Date.now();
       setNow(stamp);
       setState(current => {
         const synced = syncPassState(current, stamp);
         if (synced.rollback !== rollback) setRollback(synced.rollback);
-        const changed = synced.rollback || synced.expiredNow
-          || synced.state.lastSeenTime !== current.lastSeenTime
-          || synced.state.adsWatchedCount !== current.adsWatchedCount
-          || synced.state.proExpiry !== current.proExpiry;
-        if (changed) savePassState(synced.state).catch(() => {});
-        return changed ? synced.state : current;
+        // Only persist real state transitions (rollback/expiry), never every
+        // 1-second tick — otherwise a stale timer write can overwrite a fresh
+        // +8 hr reward saved right when a rewarded ad finishes.
+        if (synced.rollback || synced.expiredNow) {
+          savePassState(synced.state).catch(() => {});
+          return synced.state;
+        }
+        return current;
       });
     };
     const timer = setInterval(tick, 1000);
-    const sub = AppState.addEventListener('change', next => { if (next === 'active') tick(); });
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active' && !flow.busy) tick();
+    });
     return () => { clearInterval(timer); sub.remove(); };
-  }, [rollback]);
+  }, [rollback, flow.busy]);
 
   useEffect(() => {
     if (adReady && !rollback && loaded) preloadRewardedAd();

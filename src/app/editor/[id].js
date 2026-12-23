@@ -2174,6 +2174,7 @@ export default function EditorScreen() {
         transparent
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setExportAlert(null)}
       >
         <Pressable style={styles.alertBackdrop} onPress={() => setExportAlert(null)}>

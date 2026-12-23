@@ -2,9 +2,11 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { Suspense, useEffect } from 'react';
-import { AppState, Image, Platform, StatusBar, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/database';
@@ -83,22 +85,11 @@ function Startup() {
 
 function App() {
   const { colors, isDark } = useTheme();
-  const barStyle = isDark ? 'light-content' : 'dark-content';
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
-    const applyStatusBar = () => {
-      StatusBar.setBarStyle(barStyle, false);
-      if (Platform.OS === 'android') {
-        StatusBar.setTranslucent(true);
-        StatusBar.setBackgroundColor(colors.background, false);
-      }
-    };
-    applyStatusBar();
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') applyStatusBar();
-    });
-    return () => sub.remove();
-  }, [barStyle, colors.background]);
+    SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
+  }, [colors.background]);
 
   return (
     <>
@@ -111,7 +102,7 @@ function App() {
         importantForAccessibility="no-hide-descendants"
       />
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <StatusBar translucent backgroundColor={colors.background} barStyle={barStyle} />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack
           screenOptions={{
             headerShown: false,
@@ -120,6 +111,15 @@ function App() {
             contentStyle: { backgroundColor: colors.background },
           }}
         />
+        {insets.top > 0 ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.statusBarBackdrop,
+              { height: insets.top, backgroundColor: colors.background },
+            ]}
+          />
+        ) : null}
       </View>
     </>
   );
@@ -175,7 +175,40 @@ function Shell() {
   );
 }
 
+export function ErrorBoundary({ error, retry }) {
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  return (
+    <View style={styles.errorWrap}>
+      <Text style={styles.errorTitle}>Something went wrong</Text>
+      <Text style={styles.errorBody}>
+        Your scripts are safe. Tap Try again to reload.
+      </Text>
+      {error?.message ? (
+        <Text selectable style={styles.errorDetail}>
+          {error.message}
+        </Text>
+      ) : null}
+      <Pressable
+        onPress={retry}
+        style={({ pressed }) => [styles.errorBtn, pressed && { opacity: 0.85 }]}
+        accessibilityRole="button"
+      >
+        <Text style={styles.errorBtnText}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  statusBarBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
   hiddenMenuLogo: {
     position: 'absolute',
     top: 0,
@@ -183,5 +216,43 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     opacity: 0,
+  },
+  errorWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 28,
+    backgroundColor: '#F4F3EF',
+  },
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1C1B1A',
+    textAlign: 'center',
+  },
+  errorBody: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#5F5D59',
+    textAlign: 'center',
+  },
+  errorDetail: {
+    marginTop: 12,
+    fontSize: 12,
+    color: '#8C8984',
+    textAlign: 'center',
+  },
+  errorBtn: {
+    marginTop: 22,
+    backgroundColor: '#1C1B1A',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 999,
+  },
+  errorBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
   },
 });

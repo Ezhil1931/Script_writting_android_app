@@ -85,11 +85,16 @@ export async function readPassState() {
   }
 }
 
+let saveChain = Promise.resolve();
+
 export function savePassState(state) {
   const normalized = normalize(state);
-  return signState(normalized).then(signature =>
-    SecureStore.setItemAsync(stateKey, JSON.stringify({ ...normalized, signature }))
-  );
+  const next = saveChain.catch(() => {}).then(async () => {
+    const signature = await signState(normalized);
+    await SecureStore.setItemAsync(stateKey, JSON.stringify({ ...normalized, signature }));
+  });
+  saveChain = next;
+  return next;
 }
 
 export async function readPassExpiry() {

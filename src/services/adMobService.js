@@ -233,10 +233,13 @@ export const showRewardedAd = () => {
     const ad = rewardedAd;
     let settled = false;
     let earnedReward = false;
+    let closedAfterShow = false;
     let watchdog = null;
+    let rewardGrace = null;
 
     const cleanup = () => {
       if (watchdog) clearTimeout(watchdog);
+      if (rewardGrace) clearTimeout(rewardGrace);
       rewardListener();
       closeListener();
     };
@@ -258,12 +261,22 @@ export const showRewardedAd = () => {
       ads.RewardedAdEventType.EARNED_REWARD,
       () => {
         earnedReward = true;
+        // If CLOSED arrived slightly before EARNED_REWARD on Android, finish
+        // immediately now that the reward has been confirmed.
+        if (closedAfterShow) finish(true);
       }
     );
     // CLOSED only fires for an ad that was actually presented, so it is the
-    // signal that the user saw the video.
+    // signal that the user saw the video. On Android, EARNED_REWARD can arrive
+    // slightly after CLOSED across the bridge, so wait briefly before giving up.
     const closeListener = ad.addAdEventListener(ads.AdEventType.CLOSED, () => {
-      finish(true);
+      if (earnedReward) {
+        finish(true);
+        return;
+      }
+      closedAfterShow = true;
+      if (rewardGrace) clearTimeout(rewardGrace);
+      rewardGrace = setTimeout(() => finish(true), 500);
     });
 
     // Watchdog: a rewarded ad is at most a minute long, so if CLOSED never
