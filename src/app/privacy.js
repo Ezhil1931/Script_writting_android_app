@@ -143,7 +143,7 @@ const SECTIONS = [
       'This same privacy policy is also published online for Google Play and web access.',
     ],
     links: [
-      { label: 'Privacy Policy (Web)', url: 'https://v-predict.netlify.app/privacy' },
+      { label: 'Privacy Policy (Web)', url: 'https://keyscripts.netlify.app/privacy' },
     ],
   },
 ];

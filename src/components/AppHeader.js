@@ -54,8 +54,8 @@ const useStyles = () => {
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: spacing.md,
-      paddingTop: spacing.lg + 4,
-      paddingBottom: spacing.md,
+      paddingTop: spacing.sm + 4,
+      paddingBottom: spacing.sm + 2,
       gap: spacing.sm,
     },
     left: {

@@ -4,8 +4,16 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { Suspense, useEffect } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Suspense, useEffect, useLayoutEffect } from 'react';
+import {
+  Image,
+  Platform,
+  Pressable,
+  StatusBar as NativeStatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -86,10 +94,23 @@ function Startup() {
 function App() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  // Solid black status bar area in dark mode for crisp white icons; matches
+  // the warm paper background in light mode for crisp dark icons.
+  const statusBarBg = isDark ? '#000000' : colors.background;
 
-  useEffect(() => {
-    SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
-  }, [colors.background]);
+  useLayoutEffect(() => {
+    // Keep the native Android root window in sync with the active theme before
+    // paint (used behind the transparent status bar on Android 15+ edge-to-edge).
+    SystemUI.setBackgroundColorAsync(statusBarBg).catch(() => {});
+    // On Android 14 and below, expo-status-bar leaves `backgroundColor` and
+    // `translucent` unset so RN falls back to its default values. Updating those
+    // defaults here (without touching barStyle) keeps older Android identical
+    // to edge-to-edge while expo-status-bar remains the sole icon-style owner.
+    if (Platform.OS === 'android') {
+      NativeStatusBar.setTranslucent(true);
+      NativeStatusBar.setBackgroundColor(statusBarBg, false);
+    }
+  }, [statusBarBg]);
 
   return (
     <>
@@ -116,7 +137,7 @@ function App() {
             pointerEvents="none"
             style={[
               styles.statusBarBackdrop,
-              { height: insets.top, backgroundColor: colors.background },
+              { height: insets.top, backgroundColor: statusBarBg },
             ]}
           />
         ) : null}
@@ -129,10 +150,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* Keyboard Controller owns every keyboard/inset calculation in the app.
-          The app draws edge to edge (translucent status bar + SafeAreaView edges
-          on every screen), so the provider is told about both translucent bars
-          here instead of on the StatusBar components. Keyboard preloading is off
-          so the IME never flashes up on launch. */}
+          Keyboard preloading is off so the IME never flashes up on launch. */}
       <KeyboardProvider preload={false}>
         <SafeAreaProvider>
           <Suspense fallback={null}>

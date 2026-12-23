@@ -1,3 +1,4 @@
+import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import {
   Animated,
@@ -32,7 +33,7 @@ const DRAWER_WIDTH_RATIO = 0.84;
 // and `badge` (text) shows that format under the title.
 // `brand` shows the app lockup (logo + two-tone name) instead of a plain title.
 export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, look, brand = false, showThemeToggle = false, items = [] }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0);
@@ -147,6 +148,7 @@ export function NavDrawer({ visible, onRequestClose, title, subtitle, badge, loo
           root insets can read 0 inside a translucent Modal, which left the brand
           lockup pressed against the status bar. Fall back to the root insets. */}
       <SafeAreaProvider>
+        <ExpoStatusBar style={isDark ? 'light' : 'dark'} />
         <SafeAreaInsetsContext.Consumer>
           {(modalInsets) => {
             const topPad = Math.max(modalInsets?.top ?? 0, topInset);
