@@ -75,7 +75,7 @@ const SECTIONS = [
       'You can opt out of ad personalisation in your device settings, and Google apps and sites that show ads respect that choice.',
     ],
     links: [
-      { label: 'Google My Ad Settings', url: 'https://myadsettings.google.com/' },
+      { label: 'Google My Ad Center', url: 'https://myadcenter.google.com/' },
       { label: 'Google Ads settings', url: 'https://adssettings.google.com/myads' },
     ],
   },

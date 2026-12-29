@@ -1,15 +1,24 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, BackHandler, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import {
+  Alert,
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { AppHeader } from '../components/AppHeader';
 import { FormatPicker } from '../components/FormatPicker';
 import { KeyboardScrollView } from '../components/KeyboardScrollView';
 import { createScript } from '../db/scripts';
 import { formatLook } from '../format/formatTheme';
-import { getScriptFormat } from '../format/scriptFormats';
 import { radius, spacing } from '../theme/colors';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
@@ -20,18 +29,20 @@ export default function NewScriptScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [author, setAuthor] = useState('');
-  // Two steps, like the desktop app: 1) choose a format, 2) enter the details.
+  const [focusedField, setFocusedField] = useState(null);
+  // Two steps: 1) choose a format, 2) enter the script details.
   const [step, setStep] = useState('format');
   const [format, setFormat] = useState(null);
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useStyles();
   const [saving, setSaving] = useState(false);
   const { width } = useWindowDimensions();
-  const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.lg * 2);
+  const formWidth = Math.min(CONTENT_MAX_WIDTH, width - spacing.md * 2);
 
   const canCreate = title.trim().length > 0 && !saving && !!format;
-  const profile = format ? getScriptFormat(format) : null;
   const look = format ? formatLook(colors, format) : null;
+  const accentFg = look ? look.fg : colors.ink;
+  const onAccentText = look ? (isDark ? colors.background : '#FFFFFF') : colors.surface;
 
   // The system back button steps back from Details to Format first.
   useEffect(() => {
@@ -48,8 +59,6 @@ export default function NewScriptScreen() {
     setSaving(true);
     try {
       const script = await createScript(db, { title, description, author, format });
-      // Close the keyboard before leaving so no screen inherits a stale
-      // "keyboard open" layout.
       await KeyboardController.dismiss();
       router.replace(`/editor/${script.id}`);
     } catch (_e) {
@@ -64,129 +73,240 @@ export default function NewScriptScreen() {
         title="New Script"
         onBack={() => (step === 'details' && !saving ? setStep('format') : router.back())}
       />
+
       <KeyboardScrollView
         style={styles.flex}
         contentContainerStyle={styles.form}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.card, { width: formWidth }]}>
-          <View style={styles.steps} accessibilityLabel="New script steps">
-            <StepPill number="1" label="Format" active={step === 'format'} done={step === 'details'} />
-            <StepPill number="2" label="Details" active={step === 'details'} done={false} />
+        <View style={[styles.column, { width: formWidth }]}>
+          {/* Two-step progress header: active uses the selected format colour,
+              completed uses the app's main accent colour */}
+          <View style={styles.stepper} accessibilityLabel="New script steps">
+            <StepPill
+              number="1"
+              label="Format"
+              active={step === 'format'}
+              done={step === 'details'}
+              accentBg={look ? look.bg : colors.surfaceMuted}
+              accentFg={look ? look.fg : colors.ink}
+              badgeBg={look ? look.fg : colors.ink}
+              doneBg={colors.accentSoft}
+              doneFg={colors.accentDeep}
+              doneBadgeBg={colors.accent}
+              badgeText={onAccentText}
+              styles={styles}
+              colors={colors}
+            />
+            <View
+              style={[
+                styles.stepConnector,
+                step === 'details' && { backgroundColor: colors.accent },
+              ]}
+            />
+            <StepPill
+              number="2"
+              label="Details"
+              active={step === 'details'}
+              done={false}
+              accentBg={look ? look.bg : colors.surfaceMuted}
+              accentFg={look ? look.fg : colors.ink}
+              badgeBg={look ? look.fg : colors.ink}
+              doneBg={colors.accentSoft}
+              doneFg={colors.accentDeep}
+              doneBadgeBg={colors.accent}
+              badgeText={onAccentText}
+              styles={styles}
+              colors={colors}
+            />
           </View>
 
-          {step === 'format' ? (
-            <>
-              <Text style={styles.heading}>Choose a Format</Text>
-              <Text style={styles.message}>
-                Every format has its own elements, editor layout and exports. Pick one to continue.
-              </Text>
+          <View style={styles.card}>
+            {step === 'format' ? (
+              <>
+                <Text style={styles.heading}>Choose a Format</Text>
+                <Text style={styles.message}>
+                  Pick a script format to set up your elements, layout, and exports.
+                </Text>
 
-              <FormatPicker value={format} onChange={setFormat} />
+                <FormatPicker value={format} onChange={setFormat} />
 
-              <View style={styles.actions}>
-                <Pressable style={styles.cancelBtn} onPress={() => router.back()}>
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.createBtn, !format && styles.createBtnDisabled]}
-                  onPress={() => setStep('details')}
-                  disabled={!format}
-                >
-                  <Text style={styles.createText}>Continue</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <>
-              <View style={styles.detailsHead}>
-                <View style={styles.detailsHeadText}>
-                  <Text style={styles.heading}>Script Details</Text>
-                  <Text style={styles.message}>
-                    Add a title and optional details for your {profile?.label} script.
-                  </Text>
-                </View>
-                <Pressable
-                  style={styles.changeBtn}
-                  onPress={() => setStep('format')}
-                  disabled={saving}
-                  accessibilityLabel="Choose a different writing format"
-                >
-                  <View style={[styles.changePill, { backgroundColor: look?.bg }]}>
-                    <Text style={[styles.changePillText, { color: look?.fg }]} numberOfLines={1}>
-                      {profile?.shortLabel}
+                <View style={styles.actions}>
+                  <Pressable
+                    style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
+                    onPress={() => router.back()}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.cancelText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      look && { backgroundColor: look.fg },
+                      !format && styles.primaryBtnDisabled,
+                      pressed && format && styles.pressed,
+                    ]}
+                    onPress={() => setStep('details')}
+                    disabled={!format}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.primaryText, look && { color: onAccentText }]}>
+                      Continue
                     </Text>
-                  </View>
-                  <Text style={styles.changeText}>Change</Text>
-                </Pressable>
-              </View>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={16}
+                      color={look ? onAccentText : colors.surface}
+                    />
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.heading}>Script Details</Text>
+                <Text style={styles.message}>
+                  Give your script a title and optional details to get started.
+                </Text>
 
-              <View style={styles.field}>
-                <Text style={styles.label}>Title *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={title}
-                  onChangeText={setTitle}
-                  placeholder="e.g. My Movie Script"
-                  placeholderTextColor={colors.inkFaint}
-                  autoFocus
-                  returnKeyType="next"
-                />
-              </View>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Title *</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      focusedField === 'title' && { borderColor: accentFg, borderWidth: 1.5 },
+                    ]}
+                    value={title}
+                    onChangeText={setTitle}
+                    onFocus={() => setFocusedField('title')}
+                    onBlur={() => setFocusedField(null)}
+                    placeholder="e.g. My Movie Script"
+                    placeholderTextColor={colors.inkFaint}
+                    autoFocus
+                    returnKeyType="next"
+                  />
+                </View>
 
-              <View style={styles.field}>
-                <Text style={styles.label}>Description</Text>
-                <TextInput
-                  style={[styles.input, styles.multiline]}
-                  value={description}
-                  onChangeText={setDescription}
-                  placeholder="A short summary of the story…"
-                  placeholderTextColor={colors.inkFaint}
-                  multiline
-                />
-              </View>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Description</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      styles.multiline,
+                      focusedField === 'desc' && { borderColor: accentFg, borderWidth: 1.5 },
+                    ]}
+                    value={description}
+                    onChangeText={setDescription}
+                    onFocus={() => setFocusedField('desc')}
+                    onBlur={() => setFocusedField(null)}
+                    placeholder="A short summary of the story…"
+                    placeholderTextColor={colors.inkFaint}
+                    multiline
+                  />
+                </View>
 
-              <View style={styles.field}>
-                <Text style={styles.label}>Author (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={author}
-                  onChangeText={setAuthor}
-                  placeholder="Written by…"
-                  placeholderTextColor={colors.inkFaint}
-                />
-              </View>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Author (optional)</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      focusedField === 'author' && { borderColor: accentFg, borderWidth: 1.5 },
+                    ]}
+                    value={author}
+                    onChangeText={setAuthor}
+                    onFocus={() => setFocusedField('author')}
+                    onBlur={() => setFocusedField(null)}
+                    placeholder="Written by…"
+                    placeholderTextColor={colors.inkFaint}
+                  />
+                </View>
 
-              <View style={styles.actions}>
-                <Pressable style={styles.cancelBtn} onPress={() => setStep('format')} disabled={saving}>
-                  <Text style={styles.cancelText}>Back</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.createBtn, !canCreate && styles.createBtnDisabled]}
-                  onPress={handleCreate}
-                  disabled={!canCreate}
-                >
-                  <Text style={styles.createText}>{saving ? 'Creating…' : 'Create Script'}</Text>
-                </Pressable>
-              </View>
-            </>
-          )}
+                <View style={styles.actions}>
+                  <Pressable
+                    style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
+                    onPress={() => setStep('format')}
+                    disabled={saving}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.cancelText}>Back</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      look && { backgroundColor: look.fg },
+                      !canCreate && styles.primaryBtnDisabled,
+                      pressed && canCreate && styles.pressed,
+                    ]}
+                    onPress={handleCreate}
+                    disabled={!canCreate}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.primaryText, look && { color: onAccentText }]}>
+                      {saving ? 'Creating…' : 'Create Script'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
+          </View>
         </View>
       </KeyboardScrollView>
     </SafeAreaView>
   );
 }
 
-// "1 Format  2 Details" progress pills at the top of the card.
-function StepPill({ number, label, active, done }) {
-  const styles = useStyles();
+function StepPill({
+  number,
+  label,
+  active,
+  done,
+  accentBg,
+  accentFg,
+  badgeBg,
+  doneBg,
+  doneFg,
+  doneBadgeBg,
+  badgeText,
+  styles,
+  colors,
+}) {
   return (
-    <View style={[styles.step, active && styles.stepActive]}>
-      <Text style={[styles.stepNum, active && styles.stepNumActive, done && styles.stepNumDone]}>
-        {number}
+    <View
+      style={[
+        styles.step,
+        active && { backgroundColor: accentBg },
+        done && { backgroundColor: doneBg },
+      ]}
+    >
+      <View
+        style={[
+          styles.stepBadge,
+          active && { backgroundColor: badgeBg },
+          done && { backgroundColor: doneBadgeBg },
+        ]}
+      >
+        {done ? (
+          <Ionicons name="checkmark" size={11} color={colors.surface} />
+        ) : (
+          <Text
+            style={[
+              styles.stepNum,
+              active && { color: badgeText },
+            ]}
+          >
+            {number}
+          </Text>
+        )}
+      </View>
+      <Text
+        style={[
+          styles.stepLabel,
+          active && { color: accentFg, fontWeight: '700' },
+          done && { color: doneFg, fontWeight: '700' },
+        ]}
+      >
+        {label}
       </Text>
-      <Text style={[styles.stepLabel, active && styles.stepLabelActive]}>{label}</Text>
     </View>
   );
 }
@@ -201,106 +321,88 @@ const makeStyles = (c) => ({
     flex: 1,
   },
   form: {
-    padding: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xl,
     alignItems: 'center',
   },
-  card: {
+  column: {
     alignSelf: 'center',
-    backgroundColor: c.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
   },
-  steps: {
+  stepper: {
     flexDirection: 'row',
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+    paddingHorizontal: spacing.sm,
   },
   step: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: c.surfaceMuted,
   },
-  stepActive: {
-    backgroundColor: c.accentSoft,
+  stepConnector: {
+    width: 28,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: c.line,
+    marginHorizontal: spacing.xs,
+  },
+  stepBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.lineStrong,
   },
   stepNum: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '800',
-    color: c.inkFaint,
-  },
-  stepNumActive: {
-    color: c.accentDeep,
-  },
-  stepNumDone: {
-    color: c.success,
+    color: c.surface,
   },
   stepLabel: {
     fontSize: 12,
     fontWeight: '600',
     color: c.inkMuted,
   },
-  stepLabelActive: {
-    color: c.accentDeep,
+  card: {
+    backgroundColor: c.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.line,
+    padding: spacing.lg,
   },
   heading: {
     fontSize: 18,
     fontWeight: '700',
     color: c.ink,
+    letterSpacing: -0.2,
   },
   message: {
     fontSize: 13,
+    lineHeight: 19,
     color: c.inkMuted,
     marginTop: 4,
-    marginBottom: spacing.lg,
-  },
-  detailsHead: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-  },
-  detailsHeadText: {
-    flex: 1,
-  },
-  changeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
-    backgroundColor: c.surfaceMuted,
-  },
-  changePill: {
-    borderRadius: radius.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  changePillText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  changeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: c.ink,
+    marginBottom: spacing.md + 2,
   },
   field: {
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: c.inkMuted,
-    marginBottom: spacing.sm,
+    marginBottom: 6,
   },
   input: {
-    backgroundColor: c.surface,
+    backgroundColor: c.surfaceMuted,
     borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: c.line,
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
@@ -313,35 +415,42 @@ const makeStyles = (c) => ({
   },
   actions: {
     flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.md,
+    gap: spacing.sm + 2,
+    marginTop: spacing.lg,
   },
   cancelBtn: {
     flex: 1,
     backgroundColor: c.surfaceMuted,
     borderRadius: radius.pill,
-    paddingVertical: 14,
+    paddingVertical: 13,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   cancelText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
     color: c.ink,
   },
-  createBtn: {
-    flex: 1,
+  primaryBtn: {
+    flex: 1.25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
     backgroundColor: c.ink,
     borderRadius: radius.pill,
-    paddingVertical: 14,
-    alignItems: 'center',
+    paddingVertical: 13,
   },
-  createBtnDisabled: {
+  primaryBtnDisabled: {
     opacity: 0.4,
   },
-  createText: {
-    fontSize: 15,
+  primaryText: {
+    fontSize: 14,
     fontWeight: '700',
     color: c.surface,
+  },
+  pressed: {
+    opacity: 0.85,
   },
 });
 

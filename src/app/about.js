@@ -171,7 +171,7 @@ export default function AboutScreen() {
             <LinkRow
               icon="options-outline"
               label="Ad personalisation settings"
-              onPress={() => openUrl('https://myadsettings.google.com/')}
+              onPress={() => openUrl('https://myadcenter.google.com/')}
               divider
               styles={styles}
               colors={colors}

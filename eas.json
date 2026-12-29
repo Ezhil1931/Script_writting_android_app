@@ -22,6 +22,15 @@
         "gradleCommand": ":app:assembleRelease"
       }
     },
+    "closed-test": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_USE_TEST_ADS": "1"
+      }
+    },
     "production": {
       "autoIncrement": true
     }

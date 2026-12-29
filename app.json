@@ -9,10 +9,10 @@
     "scheme": "scriptwriter",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.scriptapp.screenwriter"
+      "bundleIdentifier": "com.keyscripts.indiecraft"
     },
     "android": {
-      "package": "com.scriptapp.screenwriter",
+      "package": "com.keyscripts.indiecraft",
       "backgroundColor": "#F4F3EF",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",

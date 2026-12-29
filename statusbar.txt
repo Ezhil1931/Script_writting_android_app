@@ -1,0 +1,150 @@
+Expo / React Native Android Status Bar Fix Guide
+=================================================
+
+Works reliably across BOTH:
+- Older Android (Android 12–14, non-edge-to-edge)
+- Newer Android (Android 15/16+, mandatory edge-to-edge)
+- Light and Dark themes (including in-app theme toggles stored in SQLite / AsyncStorage)
+
+Why Status Bar Breaks by Default
+--------------------------------
+1. `expo-status-bar` only passes `barStyle` (icon color) to React Native's
+   native `StatusBar` — it does NOT pass `translucent` or `backgroundColor`.
+2. On Android 14 and below, React Native defaults `translucent` to `false` and
+   `backgroundColor` to the native window color from `app.json` (which causes
+   white icons on a light bar in dark mode, black-on-black, or double top
+   spacing when paired with `<SafeAreaView edges={['top']}>`).
+3. On Android 15+ edge-to-edge, `StatusBar.setColor()` and
+   `StatusBar.setTranslucent()` are ignored by the OS — the root native window
+   color (`expo-system-ui`) and the view behind the status bar determine what
+   shows behind the icons.
+4. Calling `SystemUI.setBackgroundColorAsync()` inside `useEffect` can lag one
+   frame behind a theme toggle. Using `useLayoutEffect` keeps it in sync before
+   paint.
+5. Opening a React Native `<Modal>` creates a separate Android window that may
+   inherit the app's static `userInterfaceStyle` (causing wrong icon color or a
+   1-frame blink in dark mode).
+
+Required Packages
+-----------------
+- `expo-status-bar`
+- `expo-system-ui` (install with `npx expo install expo-system-ui`)
+- `react-native-safe-area-context`
+
+Step 1: `app.json`
+------------------
+- Keep `"expo-status-bar"` in `plugins` as a plain string (do NOT force a
+  hardcoded `{ "style": "dark" }` or `"style": "light"` plugin option, and do
+  NOT put a hardcoded `extra.expo-status-bar.style` override).
+- Set `"android.backgroundColor"` to match your app's default launch theme
+  (e.g., `"#F4F3EF"` for light default or `"#000000"` for dark default).
+- Remove any conflicting `statusBarTranslucent` / `navigationBarTranslucent`
+  props from `<KeyboardProvider>` if using `react-native-keyboard-controller`.
+
+Step 2: Root Layout (`src/app/_layout.js` or `_layout.tsx`)
+-----------------------------------------------------------
+Keep ALL status bar control centralized in ONE place (no `StatusBar.set*` calls
+scattered across individual screens).
+
+```js
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useLayoutEffect } from 'react';
+import {
+  Platform,
+  StatusBar as NativeStatusBar,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+function AppShell() {
+  const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+
+  // Solid #000000 in dark mode guarantees high contrast with white icons;
+  // match your light page background in light mode for dark icons.
+  const statusBarBg = isDark ? '#000000' : colors.background;
+
+  useLayoutEffect(() => {
+    // 1. Update native root window color (Android 15+ edge-to-edge + transitions).
+    SystemUI.setBackgroundColorAsync(statusBarBg).catch(() => {});
+
+    // 2. Keep Android 14 and below translucent with exact theme bar color
+    //    without touching barStyle (expo-status-bar stays sole icon-style owner).
+    if (Platform.OS === 'android') {
+      NativeStatusBar.setTranslucent(true);
+      NativeStatusBar.setBackgroundColor(statusBarBg, false);
+    }
+  }, [statusBarBg]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+
+      {/* 3. Guaranteed solid status bar backdrop inside the top inset band only
+             (never overlaps headers because screens pad with SafeAreaView edges=['top']). */}
+      {insets.top > 0 ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.statusBarBackdrop,
+            { height: insets.top, backgroundColor: statusBarBg },
+          ]}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  statusBarBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+});
+```
+
+Wrap `<AppShell />` inside `<SafeAreaProvider>` (and your `<ThemeProvider>`).
+
+Step 3: Screen Safe Area & Header Spacing
+-----------------------------------------
+- Every screen uses `<SafeAreaView edges={['top', 'left', 'right']}>` (or
+  `'bottom'` too when there is no separate inset-aware footer).
+- Keep `AppHeader` top padding modest (e.g. `paddingTop: 12`,
+  `paddingBottom: 10`) since `SafeAreaView` already clears the status bar.
+- Avoid putting extra large `paddingTop` (like `24+`) inside headers, which
+  creates excess empty space under the status bar.
+
+Step 4: Drawers, Sheets, and Modals
+-----------------------------------
+- Every full-screen or dimmed `<Modal>` should include both:
+  `statusBarTranslucent` AND `navigationBarTranslucent`
+  so the backdrop stretches behind both system bars on Android 15/16.
+- Inside a `<Modal>` that measures its own safe area (like a side drawer),
+  wrap content in `<SafeAreaProvider>` and compute:
+  `const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0);`
+- If a `<Modal>` shows wrong status bar icon colors in dark mode, render
+  `<StatusBar style={isDark ? 'light' : 'dark'} />` from `expo-status-bar`
+  inside the modal (do NOT pass `backgroundColor` or `translucent` there so it
+  cannot overwrite the root window config).
+- Best way to avoid ANY 1-frame icon blink when opening a side drawer:
+  render the drawer as an absolute full-screen overlay `<View>` in the same
+  window instead of a separate Android `<Modal>` window.
+
+Step 5: Build & Test Checklist
+------------------------------
+- Rebuild the native APK/dev build after installing `expo-system-ui` (it is a
+  native module).
+- Test on BOTH:
+  - Android 12–14 device (non-edge-to-edge)
+  - Android 15/16 device or emulator (edge-to-edge)
+- Verify in BOTH Light and Dark themes:
+  - Icons contrast clearly on every screen (never black-on-black or white-on-white).
+  - Toggling Light <-> Dark updates icons and top bar background immediately.
+  - No double top gap or overlap with the status bar.
+  - Opening menus, drawers, sheets, and dialogs keeps both status bar and
+    navigation bar looking consistent.

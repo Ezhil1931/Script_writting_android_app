@@ -14,11 +14,11 @@ const TAGLINES = {
   audio: 'Speakers, sound and music cues',
 };
 
-// Script format chooser for the New Script screen. One calm card per format:
-// the format's coloured icon, its name, a short line about it, and a tick on the
-// one that is picked. Same card, border and accent tokens as the rest of the app.
+// Script format chooser for the New Script screen. Each selected card uses its
+// own format colour (soft tint + matching border and check) instead of a fixed
+// red accent, so every format feels distinct and cohesive across both steps.
 export function FormatPicker({ value, onChange }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   return (
     <View style={styles.list} accessibilityRole="radiogroup">
       {SCRIPT_FORMAT_LIST.map((f) => {
@@ -34,20 +34,28 @@ export function FormatPicker({ value, onChange }) {
             style={({ pressed }) => [
               styles.card,
               {
-                borderColor: on ? colors.accent : colors.line,
-                backgroundColor: on ? colors.accentSoft : colors.surface,
+                borderColor: on ? look.fg : colors.line,
+                backgroundColor: on ? look.bg : colors.surface,
               },
               pressed && styles.pressed,
             ]}
           >
-            <View style={[styles.icon, { backgroundColor: look.bg }]}>
+            <View
+              style={[
+                styles.icon,
+                { backgroundColor: on ? colors.surface : look.bg },
+              ]}
+            >
               <Ionicons name={look.icon} size={18} color={look.fg} />
             </View>
             <View style={styles.text}>
               <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
                 {f.shortLabel}
               </Text>
-              <Text style={[styles.desc, { color: colors.inkMuted }]} numberOfLines={1}>
+              <Text
+                style={[styles.desc, { color: on ? colors.inkMuted : colors.inkMuted }]}
+                numberOfLines={1}
+              >
                 {TAGLINES[f.id] ?? f.description}
               </Text>
             </View>
@@ -55,11 +63,17 @@ export function FormatPicker({ value, onChange }) {
               style={[
                 styles.check,
                 on
-                  ? { backgroundColor: colors.accent, borderColor: colors.accent }
+                  ? { backgroundColor: look.fg, borderColor: look.fg }
                   : { backgroundColor: 'transparent', borderColor: colors.lineStrong },
               ]}
             >
-              {on ? <Ionicons name="checkmark" size={12} color={colors.surface} /> : null}
+              {on ? (
+                <Ionicons
+                  name="checkmark"
+                  size={13}
+                  color={isDark ? colors.background : '#FFFFFF'}
+                />
+              ) : null}
             </View>
           </Pressable>
         );
@@ -69,31 +83,31 @@ export function FormatPicker({ value, onChange }) {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: spacing.sm, marginBottom: spacing.md },
+  list: { gap: spacing.sm },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm + 4,
     borderWidth: 1.5,
     borderRadius: radius.md,
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: spacing.md,
   },
   pressed: { opacity: 0.85 },
   icon: {
-    width: 34,
-    height: 34,
+    width: 38,
+    height: 38,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  text: { flex: 1 },
+  text: { flex: 1, gap: 1 },
   title: { fontSize: 14, fontWeight: '700' },
   desc: { fontSize: 12, lineHeight: 16 },
   check: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
