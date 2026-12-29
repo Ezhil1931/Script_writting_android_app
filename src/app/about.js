@@ -128,7 +128,7 @@ export default function AboutScreen() {
                 <Ionicons name="person-outline" size={18} color={colors.accentDeep} />
               </View>
               <View style={styles.rowBody}>
-                <Text style={styles.rowLabel}>Ezhil</Text>
+                <Text style={styles.rowLabel}>Ezhilarasan</Text>
                 <Text style={styles.rowSublabel}>Creator &amp; Developer</Text>
               </View>
             </View>
@@ -142,17 +142,10 @@ export default function AboutScreen() {
               colors={colors}
             />
             <LinkRow
-              icon="logo-github"
-              label="GitHub"
-              onPress={() => openUrl('https://github.com/Ezhil1931')}
-              divider
-              styles={styles}
-              colors={colors}
-            />
-            <LinkRow
-              icon="globe-outline"
-              label="Portfolio"
-              onPress={() => openUrl('https://ezhil-portfolio.netlify.app/')}
+              icon="mail-outline"
+              label="Secondary Email"
+              sublabel="ezhilbruce@gmail.com"
+              onPress={() => openUrl('mailto:ezhilbruce@gmail.com')}
               divider
               styles={styles}
               colors={colors}
@@ -210,7 +203,7 @@ export default function AboutScreen() {
           </View>
 
           <Text style={styles.footer}>
-            © {new Date().getFullYear()} Ezhil · {appName}. All rights reserved.
+            © {new Date().getFullYear()} Ezhilarasan · {appName}. All rights reserved.
           </Text>
 
           {/* DEVELOPMENT ONLY: never shown in release builds. */}
