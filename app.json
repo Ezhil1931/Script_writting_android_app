@@ -4,7 +4,7 @@
     "slug": "script_app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/main_icon.png",
+    "icon": "./assets/app_icon.png",
     "userInterfaceStyle": "light",
     "scheme": "scriptwriter",
     "ios": {
@@ -15,8 +15,8 @@
       "package": "com.keyscripts.indiecraft",
       "backgroundColor": "#F4F3EF",
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/main_icon.png",
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/app_icon.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "softwareKeyboardLayoutMode": "resize",
@@ -55,7 +55,12 @@
       ],
       "expo-asset",
       "expo-font",
-      "expo-status-bar",
+      [
+        "expo-status-bar",
+        {
+          "style": "dark"
+        }
+      ],
       [
         "expo-splash-screen",
         {

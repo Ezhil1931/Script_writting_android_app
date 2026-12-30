@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { Suspense, useEffect, useLayoutEffect } from 'react';
 import {
+  AppState,
   Image,
   Platform,
   Pressable,
@@ -97,20 +98,32 @@ function App() {
   // Solid black status bar area in dark mode for crisp white icons; matches
   // the warm paper background in light mode for crisp dark icons.
   const statusBarBg = isDark ? '#000000' : colors.background;
+  const barStyle = isDark ? 'light-content' : 'dark-content';
 
   useLayoutEffect(() => {
-    // Keep the native Android root window in sync with the active theme before
-    // paint (used behind the transparent status bar on Android 15+ edge-to-edge).
-    SystemUI.setBackgroundColorAsync(statusBarBg).catch(() => {});
-    // On Android 14 and below, expo-status-bar leaves `backgroundColor` and
-    // `translucent` unset so RN falls back to its default values. Updating those
-    // defaults here (without touching barStyle) keeps older Android identical
-    // to edge-to-edge while expo-status-bar remains the sole icon-style owner.
-    if (Platform.OS === 'android') {
-      NativeStatusBar.setTranslucent(true);
-      NativeStatusBar.setBackgroundColor(statusBarBg, false);
-    }
-  }, [statusBarBg]);
+    const applySystemBars = () => {
+      // Keep the native Android root window in sync with the active theme before
+      // paint (used behind the transparent status bar on Android 15+ edge-to-edge).
+      SystemUI.setBackgroundColorAsync(statusBarBg).catch(() => {});
+      if (Platform.OS === 'android') {
+        // Explicitly re-lock barStyle so RN's StatusBar default and the Android
+        // windowLightStatusBar flag cannot drift back to white icons in Light Mode.
+        NativeStatusBar.setBarStyle(barStyle, false);
+        // On Android 14 (API 34) and below, keep status bar translucent and
+        // synced; on Android 15+ (API 35+) edge-to-edge handles it natively.
+        if (Platform.Version < 35) {
+          NativeStatusBar.setTranslucent(true);
+          NativeStatusBar.setBackgroundColor(statusBarBg, false);
+        }
+      }
+    };
+
+    applySystemBars();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') applySystemBars();
+    });
+    return () => sub.remove();
+  }, [barStyle, statusBarBg]);
 
   return (
     <>

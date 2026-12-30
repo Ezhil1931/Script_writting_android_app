@@ -141,15 +141,6 @@ export default function AboutScreen() {
               styles={styles}
               colors={colors}
             />
-            <LinkRow
-              icon="mail-outline"
-              label="Secondary Email"
-              sublabel="ezhilbruce@gmail.com"
-              onPress={() => openUrl('mailto:ezhilbruce@gmail.com')}
-              divider
-              styles={styles}
-              colors={colors}
-            />
           </View>
 
           {/* Advertising */}
