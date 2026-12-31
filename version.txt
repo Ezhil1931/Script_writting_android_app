@@ -1,0 +1,7 @@
+App version: 1.0.0
+Last used versionCode (Google Play): 2
+Next Android versionCode to set: 3
+
+Note: eas.json uses appVersionSource "remote" with autoIncrement: true.
+Run: npx eas-cli@latest build:version:set -p android --profile closed-test
+(If you set 3 before building, autoIncrement bumps the build to 4.)

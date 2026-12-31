@@ -97,7 +97,7 @@ function App() {
   const insets = useSafeAreaInsets();
   // Solid black status bar area in dark mode for crisp white icons; matches
   // the warm paper background in light mode for crisp dark icons.
-  const statusBarBg = isDark ? '#000000' : colors.background;
+  const statusBarBg = colors.background;
   const barStyle = isDark ? 'light-content' : 'dark-content';
 
   useLayoutEffect(() => {
