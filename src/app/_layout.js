@@ -4,7 +4,7 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { Suspense, useEffect, useLayoutEffect } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import {
   AppState,
   Image,
@@ -92,7 +92,7 @@ function Startup() {
   return null;
 }
 
-function App() {
+function App({ splashHidden }) {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   // Solid black status bar area in dark mode for crisp white icons; matches
@@ -119,11 +119,23 @@ function App() {
     };
 
     applySystemBars();
+    // After the dark native splash closes, Android can reset status bar icons
+    // back to white; re-apply once on the next frame and briefly after fade-out.
+    let rafId = null;
+    let timerId = null;
+    if (splashHidden) {
+      rafId = requestAnimationFrame(applySystemBars);
+      timerId = setTimeout(applySystemBars, 120);
+    }
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') applySystemBars();
     });
-    return () => sub.remove();
-  }, [barStyle, statusBarBg]);
+    return () => {
+      if (rafId != null) cancelAnimationFrame(rafId);
+      if (timerId != null) clearTimeout(timerId);
+      sub.remove();
+    };
+  }, [barStyle, splashHidden, statusBarBg]);
 
   return (
     <>
@@ -181,17 +193,22 @@ export default function RootLayout() {
 
 function Shell() {
   const [fontsLoaded] = useFonts(courierFonts);
+  const [splashHidden, setSplashHidden] = useState(false);
 
   // The native (system) splash stays up until the database and fonts are ready.
   useEffect(() => {
     if (!fontsLoaded) return;
-    SplashScreen.hideAsync().catch(() => {});
+    SplashScreen.hideAsync()
+      .catch(() => {})
+      .finally(() => setSplashHidden(true));
   }, [fontsLoaded]);
 
   useEffect(() => {
     // Fail-safe so the app can never get stuck behind the splash.
     const failSafe = setTimeout(() => {
-      SplashScreen.hideAsync().catch(() => {});
+      SplashScreen.hideAsync()
+        .catch(() => {})
+        .finally(() => setSplashHidden(true));
     }, 5000);
     return () => clearTimeout(failSafe);
   }, []);
@@ -201,7 +218,7 @@ function Shell() {
   return (
     <>
       <Startup />
-      <App />
+      <App splashHidden={splashHidden} />
     </>
   );
 }
